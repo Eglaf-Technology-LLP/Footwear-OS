@@ -64,17 +64,17 @@ export function CustomerProfile({ customer, notify, onGone }: { customer: Party;
         </p>
       ))}
 
-      <Card title="Offers on WhatsApp">
+      <Card title="WhatsApp messages from the shop">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm text-slate-700">
-            {customer.marketingConsent ? 'Said yes to offers' : customer.consentAt ? 'Does not want offers' : 'Not asked yet'}
+            {customer.marketingConsent ? 'Said yes to messages' : customer.consentAt ? 'Does not want messages' : 'Not asked yet'}
             {customer.consentAt ? ` on ${formatDate(customer.consentAt)}` : ''}
             {who ? `, written by ${who}` : ''}
           </p>
           {customer.marketingConsent ? (
-            <Button onClick={() => attempt(notify, () => (recordConsent(customer.id, false, me.id), 'Offers stopped for this customer'))}>Stop offers</Button>
+            <Button onClick={() => attempt(notify, () => (recordConsent(customer.id, false, me.id), 'Messages stopped for this customer'))}>Stop messages</Button>
           ) : (
-            <Button tone="success" onClick={() => attempt(notify, () => (recordConsent(customer.id, true, me.id), 'Yes to offers saved'))}>Customer said yes</Button>
+            <Button tone="success" onClick={() => attempt(notify, () => (recordConsent(customer.id, true, me.id), 'Yes to messages saved'))}>Customer said yes</Button>
           )}
         </div>
       </Card>

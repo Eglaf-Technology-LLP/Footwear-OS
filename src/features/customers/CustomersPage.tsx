@@ -8,13 +8,13 @@ import { isValidMobile } from '../../lib/util';
 import { Field, inputClass } from '../stockin/Field';
 import { CustomerForm } from './CustomerForm';
 import { CustomerProfile } from './CustomerProfile';
-import { OffersTab } from './OffersTab';
+import { MessagesTab } from './MessagesTab';
 
 export function CustomersPage({ notify }: ModuleProps) {
   const me = useMe();
   const senior = isSenior(me.role);
   const parties = useData((s) => s.parties);
-  const [tab, setTab] = useState<'find' | 'offers'>('find');
+  const [tab, setTab] = useState<'find' | 'messages'>('find');
   const [query, setQuery] = useState('');
   const [openId, setOpenId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -29,7 +29,7 @@ export function CustomersPage({ notify }: ModuleProps) {
     <Page
       icon={Heart}
       title="Customers"
-      hint={senior ? 'Sizes, points, birthdays and WhatsApp offers' : 'Find one customer at a time by mobile or name'}
+      hint={senior ? 'Sizes, points, birthdays and WhatsApp messages' : 'Find one customer at a time by mobile or name'}
       actions={
         <Button tone="primary" onClick={() => setAdding(true)}>
           <UserPlus size={16} /> Add customer
@@ -37,11 +37,11 @@ export function CustomersPage({ notify }: ModuleProps) {
       }
     >
       {senior ? (
-        <Tabs value={tab} onChange={setTab} options={[{ id: 'find', label: 'Find a customer' }, { id: 'offers', label: 'Groups and offers' }]} />
+        <Tabs value={tab} onChange={setTab} options={[{ id: 'find', label: 'Find a customer' }, { id: 'messages', label: 'WhatsApp messages' }]} />
       ) : null}
 
-      {tab === 'offers' && senior ? (
-        <OffersTab notify={notify} />
+      {tab === 'messages' && senior ? (
+        <MessagesTab notify={notify} />
       ) : (
         <>
           <Card>
@@ -78,7 +78,7 @@ export function CustomersPage({ notify }: ModuleProps) {
               columns={[
                 { head: 'Name', cell: (p) => <button type="button" className="font-medium text-indigo-700 hover:underline" onClick={() => setOpenId(p.id)}>{p.name}</button> },
                 { head: 'Mobile', cell: (p) => <span className="num">{p.mobile ?? ''}</span> },
-                { head: 'Offers', cell: (p) => (p.marketingConsent ? 'Yes' : 'No') },
+                { head: 'Messages allowed', cell: (p) => (p.marketingConsent ? 'Yes' : 'No') },
               ]}
             />
           ) : null}

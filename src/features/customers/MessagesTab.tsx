@@ -11,7 +11,7 @@ import { formatDate, formatDateTime } from '../../lib/util';
 import { CATEGORIES } from '../counter/ProductGrid';
 import { Field, RupeeInput, inputClass } from '../stockin/Field';
 
-export function OffersTab({ notify }: { notify: Notify }) {
+export function MessagesTab({ notify }: { notify: Notify }) {
   const me = useMe();
   const data = useData();
   const store = useCustomers();
@@ -66,14 +66,14 @@ export function OffersTab({ notify }: { notify: Notify }) {
           </label>
           {spentAbove === null ? <p className="mt-2 text-sm text-rose-700">Check the amount</p> : null}
           <p className="mt-3 text-sm">
-            <b>{group.all.length}</b> customer(s) match, <b>{group.allowed.length}</b> said yes to offers.
+            <b>{group.all.length}</b> customer(s) match, <b>{group.allowed.length}</b> said yes to messages.
           </p>
           <p className="mt-1 text-xs text-slate-500">{group.all.slice(0, 12).map((f) => f.customer.name).join(', ')}{group.all.length > 12 ? '…' : ''}</p>
         </Card>
         <Card title="2. Write the message">
           <div className="space-y-3">
             <Field label="Campaign name (only for you)">
-              <input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} placeholder="Diwali offer" />
+              <input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} placeholder="New wedding mojdi" />
             </Field>
             <Field label="Message" hint="{name} becomes the customer's first name. Shop name and how to stop are added at the end.">
               <textarea className={`${inputClass} h-24`} value={text} onChange={(e) => setText(e.target.value)} placeholder="Namaste {name}, new mojdi in your size are here." />
@@ -157,7 +157,7 @@ export function OffersTab({ notify }: { notify: Notify }) {
                         <MessageCircle size={15} /> WhatsApp
                       </Button>
                     ) : (
-                      <span className="text-xs text-slate-500">Does not want offers now</span>
+                      <span className="text-xs text-slate-500">Does not want messages now</span>
                     )}
                   </li>
                 );

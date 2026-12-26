@@ -26,9 +26,10 @@ export interface TeamRules {
   allChannels: boolean;
 }
 
+/** No incentive until the owner sets one: staff read these rules as a promise. */
 export const DEFAULT_RULES: TeamRules = {
   shiftStart: '10:30', graceMinutes: 10, halfDayHours: 4, paidDaysOff: 4, latesPerHalfDay: 0,
-  incentiveBps: 100, perPair: 0, oldLotDays: 90, oldLotPerPair: 2_000, allChannels: false,
+  incentiveBps: 0, perPair: 0, oldLotDays: 90, oldLotPerPair: 0, allChannels: false,
 };
 
 export interface Punch {
@@ -134,7 +135,7 @@ export function rulesInWords(r: TeamRules): string[] {
     `One day's pay is the monthly salary divided by 30. The first ${r.paidDaysOff} days off in a month (weekly off and leave together) are paid; every day after that cuts one day's pay, a half day cuts half.`,
     `Shift starts at ${r.shiftStart}. Coming more than ${r.graceMinutes} minutes after that is a late mark.${r.latesPerHalfDay > 0 ? ` Every ${r.latesPerHalfDay} late marks cut half a day's pay.` : ' Late marks do not cut pay.'}`,
     ...(r.halfDayHours > 0 ? [`Less than ${r.halfDayHours} hours between check in and check out is a half day.`] : []),
-    `Incentive: ${r.incentiveBps / 100}% of own sales (bill value with GST)${r.perPair ? `, ${formatINR(r.perPair)} for every pair` : ''}${r.oldLotPerPair ? `, ${formatINR(r.oldLotPerPair)} extra for every pair from a lot older than ${r.oldLotDays} days` : ''}. Returned and cancelled pairs do not count. ${r.allChannels ? 'Online and wholesale bills count too.' : 'Online and wholesale bills do not count.'}`,
+    r.incentiveBps + r.perPair + r.oldLotPerPair === 0 ? 'No incentive is set.' : `Incentive: ${r.incentiveBps / 100}% of own sales (bill value with GST)${r.perPair ? `, ${formatINR(r.perPair)} for every pair` : ''}${r.oldLotPerPair ? `, ${formatINR(r.oldLotPerPair)} extra for every pair from a lot older than ${r.oldLotDays} days` : ''}. Returned and cancelled pairs do not count. ${r.allChannels ? 'Online and wholesale bills count too.' : 'Online and wholesale bills do not count.'}`,
   ];
 }
 

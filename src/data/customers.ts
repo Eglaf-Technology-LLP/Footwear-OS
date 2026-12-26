@@ -16,7 +16,7 @@ export interface CustomerFacts {
   spent: Paise;
   lastSeen?: string;
   points: { earned: number; used: number; balance: number };
-  /** Sizes bought (net of nothing: a returned size is still a hint) and family sizes. */
+  /** Sizes bought (a returned one is still a hint) and family sizes. */
   sizes: Set<string>;
   categories: Set<string>;
 }
@@ -36,10 +36,9 @@ export const isSenior = (role: StaffRole | undefined): boolean => role === 'owne
  */
 export function factsFor(customer: Party, d: CustomerData, unlinked: ReadonlySet<string> = new Set()): CustomerFacts {
   const mine = d.bills
-    .filter((b) => (b.customerId ? b.customerId === customer.id : Boolean(customer.mobile) && b.customerMobile === customer.mobile && !unlinked.has(b.id)))
-    .map((b) => ({ ...b, customerId: customer.id }));
+    .filter((b) => (b.customerId ? b.customerId === customer.id : Boolean(customer.mobile) && b.customerMobile === customer.mobile && !unlinked.has(b.id)));
   const ids = new Set(mine.map((b) => b.id));
-  const returns = d.salesReturns.filter((r) => ids.has(r.billId)).map((r) => ({ ...r, customerId: customer.id }));
+  const returns = d.salesReturns.filter((r) => ids.has(r.billId));
   const bills = mine.filter((b) => b.status !== 'cancelled').sort((a, b) => b.billedAt.localeCompare(a.billedAt));
   const variants = new Map(d.variants.map((v) => [v.id, v]));
   const designs = new Map(d.designs.map((x) => [x.id, x]));
@@ -56,7 +55,8 @@ export function factsFor(customer: Party, d: CustomerData, unlinked: ReadonlySet
   return {
     customer, bills, returns, sizes, categories,
     spent: bills.reduce((a, b) => a + b.total, 0) - returns.reduce((a, r) => a + r.total, 0),
-    points: loyaltyPoints(mine, returns, customer.id),
+    // The same count the counter and saveBill use, so points shown here can always be spent.
+    points: loyaltyPoints(d.bills, d.salesReturns, customer.id),
     ...(seen ? { lastSeen: seen } : {}),
   };
 }

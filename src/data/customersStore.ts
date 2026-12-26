@@ -87,13 +87,13 @@ export function matchSegment(segment: Segment, staffId: string): { all: Customer
 }
 
 export function startCampaign(input: { name: string; text: string; segment: Segment }, staffId: string): Campaign {
-  requireSenior(staffId, 'send offers');
+  requireSenior(staffId, 'send messages');
   const name = input.name.trim();
   if (!name) throw new Error('Give the campaign a name');
   if (input.text.trim().length < 10) throw new Error('Write the message');
   if (useCustomers.getState().campaigns.some((c) => c.name.toLowerCase() === name.toLowerCase())) throw new Error('A campaign with this name exists. Open it below, or choose another name.');
   const audience = matchSegment(input.segment, staffId).allowed.map((f) => f.customer.id);
-  if (audience.length === 0) throw new Error('No customer in this group has said yes to offers');
+  if (audience.length === 0) throw new Error('No customer in this group has said yes to messages');
   const campaign: Campaign = { id: uid(), name, text: input.text.trim(), createdAt: nowIso(), createdBy: staffId, audience };
   useCustomers.setState((s) => ({ campaigns: [campaign, ...s.campaigns] }));
   useData.getState().log('module', `Campaign ${name} started for ${audience.length} customer(s)`, staffId);
@@ -102,12 +102,12 @@ export function startCampaign(input: { name: string; text: string; segment: Segm
 
 /** Checks consent again, writes the log and gives the message to open in WhatsApp. */
 export function messageCustomer(campaignId: string, customerId: string, staffId: string): { mobile: string; text: string } {
-  requireSenior(staffId, 'send offers');
+  requireSenior(staffId, 'send messages');
   const s = useCustomers.getState();
   const campaign = s.campaigns.find((c) => c.id === campaignId);
   if (!campaign?.audience.includes(customerId)) throw new Error('This customer is not in the campaign');
   const c = findCustomer(customerId);
-  if (!c.marketingConsent || !c.mobile) throw new Error(`${c.name} does not want offers`);
+  if (!c.marketingConsent || !c.mobile) throw new Error(`${c.name} does not want messages`);
   if (s.messages.some((m) => m.campaignId === campaignId && m.customerId === customerId)) throw new Error(`${c.name} already got this message`);
   useCustomers.setState({ messages: [{ campaignId, customerId, at: nowIso(), staffId }, ...s.messages] });
   const { businessName, phone } = useData.getState().settings;
@@ -119,7 +119,7 @@ export function customerListRows(staffId: string): (string | number)[][] {
   const list = matchSegment({}, staffId).all;
   useData.getState().log('module', `Customer list exported (${list.length})`, staffId);
   return [
-    ['Name', 'Mobile', 'Birthday', 'Family sizes', 'Bills', 'Spent (₹)', 'Last visit', 'Points', 'Offers allowed'],
+    ['Name', 'Mobile', 'Birthday', 'Family sizes', 'Bills', 'Spent (₹)', 'Last visit', 'Points', 'Messages allowed'],
     ...list.map((f) => [
       f.customer.name, f.customer.mobile ?? '', f.customer.birthday ?? '',
       Object.entries(f.customer.sizes ?? {}).map(([who, size]) => `${who} ${size}`).join('; '),
@@ -144,15 +144,15 @@ export function personalDataRows(customerId: string, staffId: string): (string |
     ['Address', c.address ?? '', ''],
     ['Birthday', c.birthday ?? '', ''],
     ...Object.entries(c.sizes ?? {}).map(([who, size]) => ['Family size', `${who}: ${size}`, '']),
-    ['Offers on WhatsApp', c.marketingConsent ? 'yes' : 'no', c.consentAt ?? ''],
-    ...s.consents.filter((x) => x.customerId === c.id).map((x) => ['Answer about offers', x.given ? 'yes' : 'no', x.at]),
+    ['WhatsApp messages allowed', c.marketingConsent ? 'yes' : 'no', c.consentAt ?? ''],
+    ...s.consents.filter((x) => x.customerId === c.id).map((x) => ['Answer about messages', x.given ? 'yes' : 'no', x.at]),
     ['Points', f.points.balance, ''],
     ...openMoney(allVouchers(d), c.id).map((m) => [m.name, formatINR(m.amount), '']),
     ...openNotes(d.creditNotes, f).map((n) => ['Credit note', `${n.no}: ${formatINR(n.amount - n.used)} left`, n.issuedAt]),
     ...f.bills.map((b) => ['Bill', `${b.billNo}: ${formatINR(b.total)}`, b.billedAt]),
     ...f.returns.map((r) => ['Return', `${r.returnNo}: ${formatINR(r.total)}`, r.at]),
     ...orders.map((o) => ['Online order', `${o.no}: ${formatINR(o.total)}${o.address ? `, ${o.address}` : ''}`, o.at]),
-    ...s.messages.filter((m) => m.customerId === c.id).map((m) => ['Offer sent', s.campaigns.find((x) => x.id === m.campaignId)?.name ?? '', m.at]),
+    ...s.messages.filter((m) => m.customerId === c.id).map((m) => ['Message sent', s.campaigns.find((x) => x.id === m.campaignId)?.name ?? '', m.at]),
   ];
 }
 

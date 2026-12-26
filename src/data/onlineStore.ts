@@ -17,9 +17,9 @@ interface OnlineState {
 }
 
 export const useOnline = createModuleStore<OnlineState>('online', () => ({
-  // The demo designs, so the catalog is not empty on the first day.
-  published: ['d-WM-101', 'd-WM-102', 'd-RM-201', 'd-JT-301', 'd-KP-401', 'd-SD-501', 'd-KD-601'],
-  config: { takingOrders: true, delivery: true, deliveryNote: 'Delivery in the city, 1 to 2 days', holdHours: 24 },
+  // Nothing is shown and no delivery is promised until the shop says so.
+  published: [],
+  config: { takingOrders: true, delivery: false, deliveryNote: '', holdHours: 24 },
   orders: [],
 }));
 
@@ -42,6 +42,16 @@ export function setPublished(designId: string, on: boolean, staffId: string): vo
   if (!design) throw new Error('This design no longer exists');
   useOnline.setState((s) => ({ published: on ? [...new Set([...s.published, designId])] : s.published.filter((x) => x !== designId) }));
   useData.getState().log('module', `${design.name} ${on ? 'shown in' : 'taken off'} the online catalog`, staffId);
+}
+
+export function publishAll(staffId: string): number {
+  requireSenior(staffId);
+  const { designs, variants, log } = useData.getState();
+  const ids = designs.filter((d) => variants.some((v) => v.designId === d.id)).map((d) => d.id);
+  if (ids.length === 0) throw new Error('No design has been received yet');
+  useOnline.setState({ published: ids });
+  log('module', `All ${ids.length} designs shown in the online catalog`, staffId);
+  return ids.length;
 }
 
 export function saveOnlineConfig(config: OnlineConfig, staffId: string): void {
