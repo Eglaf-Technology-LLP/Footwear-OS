@@ -1,0 +1,595 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { MessageCircle, Printer, ScanBarcode, Search, TriangleAlert } from 'lucide-react';
+import { Button, Modal, PrintPortal } from '../../components/ui';
+import { formatINR, rupees, type Paise } from '../../domain/money';
+import {
+  availableByBatch,
+  buildLookups,
+  computeCart,
+  evaluateBillDiscount,
+  evaluatePrice,
+  findByTag,
+  newLine,
+  pickBatchForVariant,
+  taxRuleFor,
+} from '../../data/cart';
+import { cartQtyByBatch, findOpenShift, stockByBatch } from '../../data/selectors';
+import { APPROVAL_MINUTES, useApprovals, useCounter, useData } from '../../data/store';
+import type { ApprovalRequest, Bill, CartLine, Design, Payment, SavedLine, Staff, Variant } from '../../data/types';
+import { formatTime, isValidMobile, printWithPage, uid } from '../../lib/util';
+import { matchesWords, parseQuery, searchText } from '../../lib/search';
+import { go } from '../../lib/router';
+import { CATEGORIES, ProductGrid } from './ProductGrid';
+import { SizePicker } from './SizePicker';
+import { PriceEditor } from './PriceEditor';
+import { CartPanel } from './CartPanel';
+import { Receipt, whatsAppLink } from './Receipt';
+
+type Notify = (message: string, tone?: 'info' | 'warn' | 'error') => void;
+
+export function makeRequest(fields: Omit<ApprovalRequest, 'id' | 'createdAt' | 'expiresAt' | 'status'>): ApprovalRequest {
+  const created = new Date();
+  return {
+    ...fields,
+    id: uid(),
+    createdAt: created.toISOString(),
+    expiresAt: new Date(created.getTime() + APPROVAL_MINUTES * 60_000).toISOString(),
+    status: 'pending',
+  };
+}
+
+/**
+ * The billing screen. Prices that need approval are sent to the owner's or a manager's phone;
+ * nothing is approved at the counter, because a PIN on a shared counter only says who is selling.
+ */
+export function CounterPage({ notify }: { notify: Notify }) {
+  const settings = useData((s) => s.settings);
+  const staffList = useData((s) => s.staff);
+  const designs = useData((s) => s.designs);
+  const variants = useData((s) => s.variants);
+  const batches = useData((s) => s.batches);
+  const movements = useData((s) => s.movements);
+  const shifts = useData((s) => s.shifts);
+  const saveBill = useData((s) => s.saveBill);
+  const log = useData((s) => s.log);
+
+  const activeStaffId = useCounter((s) => s.activeStaffId);
+  const lines = useCounter((s) => s.lines);
+  const addLine = useCounter((s) => s.addLine);
+  const updateLine = useCounter((s) => s.updateLine);
+  const removeLine = useCounter((s) => s.removeLine);
+  const clearCart = useCounter((s) => s.clearCart);
+  const customerMobile = useCounter((s) => s.customerMobile);
+  const setCustomerMobile = useCounter((s) => s.setCustomerMobile);
+  const billDiscount = useCounter((s) => s.billDiscount);
+  const billApproval = useCounter((s) => s.billApproval);
+  const setBillDiscount = useCounter((s) => s.setBillDiscount);
+  const setBillApproval = useCounter((s) => s.setBillApproval);
+
+  const requests = useApprovals((s) => s.requests);
+  const addRequest = useApprovals((s) => s.add);
+
+  const lookups = useMemo(
+    () => buildLookups({ designs, variants, batches, staff: staffList }),
+    [designs, variants, batches, staffList],
+  );
+  const stock = useMemo(() => stockByBatch(movements), [movements]);
+  const available = useMemo(() => availableByBatch(stock, cartQtyByBatch(lines)), [stock, lines]);
+  const active = activeStaffId ? lookups.staff.get(activeStaffId) : undefined;
+  const openShift = findOpenShift(shifts);
+
+  const [query, setQuery] = useState('');
+  const [category, setCategory] = useState('all');
+  const [sizeFor, setSizeFor] = useState<Design | null>(null);
+  const [editingKey, setEditingKey] = useState<string | null>(null);
+  const [discountOpen, setDiscountOpen] = useState(false);
+  const [receipt, setReceipt] = useState<Bill | null>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  const variantsByDesign = useMemo(() => {
+    const map = new Map<string, Variant[]>();
+    for (const v of variants) map.set(v.designId, [...(map.get(v.designId) ?? []), v]);
+    return map;
+  }, [variants]);
+
+  const pairsByVariant = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const b of batches) map.set(b.variantId, (map.get(b.variantId) ?? 0) + Math.max(0, available.get(b.id) ?? 0));
+    return map;
+  }, [batches, available]);
+
+  const pairsByDesign = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const v of variants) map.set(v.designId, (map.get(v.designId) ?? 0) + (pairsByVariant.get(v.id) ?? 0));
+    return map;
+  }, [variants, pairsByVariant]);
+
+  const parsed = useMemo(() => parseQuery(query), [query]);
+  const shown = useMemo(
+    () =>
+      designs.filter((d) => {
+        if (category !== 'all' && d.category !== category) return false;
+        const dvs = variantsByDesign.get(d.id) ?? [];
+        const text = searchText([d.name, d.designNo, d.category, d.occasion, d.searchTerms, ...new Set(dvs.map((v) => v.colour))]);
+        if (!matchesWords(parsed, text)) return false;
+        if (parsed.size && !dvs.some((v) => v.size.toUpperCase() === parsed.size)) return false;
+        return true;
+      }),
+    [designs, variantsByDesign, category, parsed],
+  );
+
+  const result = useMemo(() => {
+    try {
+      return computeCart(lines, lookups, settings, billDiscount);
+    } catch {
+      return null;
+    }
+  }, [lines, lookups, settings, billDiscount]);
+
+  // Expire unanswered approval requests.
+  useEffect(() => {
+    const t = window.setInterval(() => useApprovals.getState().expireOld(), 5_000);
+    return () => window.clearInterval(t);
+  }, []);
+
+  // Apply decisions coming back from the owner's or manager's phone.
+  useEffect(() => {
+    for (const line of lines) {
+      if (line.state !== 'pending' || !line.approval?.requestId) continue;
+      const req = requests.find((r) => r.id === line.approval?.requestId);
+      if (!req || req.status === 'pending') continue;
+      const name = lookups.staff.get(req.decidedBy ?? '')?.name ?? 'Owner';
+      if (req.status === 'approved') {
+        updateLine(line.key, { state: 'ok', approval: { ...line.approval, approvedBy: req.decidedBy } });
+        notify(`${name} approved ${formatINR(line.unitPrice, true)}`);
+      } else if (req.status === 'countered' && req.decided !== undefined) {
+        updateLine(line.key, { state: 'ok', unitPrice: req.decided, approval: { ...line.approval, approvedBy: req.decidedBy } });
+        notify(`${name} offered ${formatINR(req.decided, true)} instead`, 'warn');
+      } else if (req.status === 'rejected') {
+        updateLine(line.key, { state: 'rejected' });
+        notify(`${name} rejected the price`, 'error');
+      } else if (req.status === 'expired') {
+        updateLine(line.key, { state: 'needs_approval', approval: { ...line.approval, requestId: undefined } });
+        notify('Approval request expired; ask again', 'warn');
+      }
+    }
+    if (billApproval?.state === 'pending' && billApproval.approval.requestId) {
+      const req = requests.find((r) => r.id === billApproval.approval.requestId);
+      if (req && req.status !== 'pending') {
+        if (req.status === 'approved' || req.status === 'countered') {
+          const amount = req.status === 'countered' && req.decided !== undefined ? req.decided : billDiscount;
+          setBillDiscount(amount, { state: 'ok', approval: { ...billApproval.approval, approvedBy: req.decidedBy } });
+          notify(req.status === 'approved' ? 'Bill discount approved' : `Allowed ${formatINR(amount, true)} off instead`);
+        } else if (req.status === 'rejected') {
+          setBillApproval({ ...billApproval, state: 'rejected' });
+          notify('Bill discount rejected', 'error');
+        } else {
+          setBillApproval({ ...billApproval, state: 'needs_approval', approval: { ...billApproval.approval, requestId: undefined } });
+        }
+      }
+    }
+  }, [requests, lines, billApproval, billDiscount, lookups, updateLine, setBillDiscount, setBillApproval, notify]);
+
+  // Keyboard: "/" jumps to search (a scanner types into it and presses Enter).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
+      if (e.key === '/' && !typing) {
+        e.preventDefault();
+        searchRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const requireStaff = useCallback((): Staff | null => {
+    if (!active) {
+      notify('Enter your PIN first', 'warn');
+      return null;
+    }
+    return active;
+  }, [active, notify]);
+
+  const addVariant = (variant: Variant) => {
+    const staff = requireStaff();
+    if (!staff) return;
+    const batch = pickBatchForVariant(variant.id, batches, available);
+    if (!batch) {
+      notify('No pair left in this size', 'warn');
+      return;
+    }
+    addLine(newLine(batch, variant, staff.id, false));
+    setSizeFor(null);
+  };
+
+  const onScan = (code: string) => {
+    const staff = requireStaff();
+    if (!staff) return;
+    const found = findByTag(code, variants, batches);
+    if (!found) {
+      notify('Tag not recognised. Check the code or pick from photos.', 'error');
+      return;
+    }
+    if ((available.get(found.batch.id) ?? 0) <= 0) {
+      notify('System shows no pair left in this lot; added anyway — check the stock count', 'warn');
+    }
+    addLine(newLine(found.batch, found.variant, staff.id, true));
+  };
+
+  const applyPrice = (line: CartLine, price: Paise, salesperson: Staff, extraPatch: Partial<CartLine> = {}): string | null => {
+    const outcome = evaluatePrice(line, price, salesperson);
+    if (outcome.kind === 'blocked') return outcome.message;
+    updateLine(line.key, { ...outcome.patch, ...extraPatch });
+    return null;
+  };
+
+  const onPriceConfirm = (line: CartLine, price: Paise): string | null => {
+    if (!requireStaff()) return 'Enter your PIN first';
+    const salesperson = lookups.staff.get(line.salespersonId);
+    if (!salesperson) return 'Unknown salesperson';
+    const err = applyPrice(line, price, salesperson);
+    if (!err) setEditingKey(null);
+    return err;
+  };
+
+  const onCycleSalesperson = (line: CartLine) => {
+    if (!requireStaff()) return;
+    const i = staffList.findIndex((s) => s.id === line.salespersonId);
+    const next = staffList[(i + 1) % staffList.length];
+    if (!next) return;
+    if (line.unitPrice >= line.listPrice || line.approval?.approvedBy) {
+      updateLine(line.key, { salespersonId: next.id });
+      return;
+    }
+    // Re-check the price against the new salesperson's limit.
+    const err = applyPrice(line, line.unitPrice, next, { salespersonId: next.id });
+    if (err) notify(err, 'error');
+  };
+
+  const onAskApproval = (line: CartLine) => {
+    if (!line.approval) return;
+    const req = makeRequest({
+      requestedBy: line.salespersonId,
+      approverRole: line.approval.approver,
+      reason: line.approval.reason,
+      qty: line.qty,
+      lineKey: line.key,
+      variantId: line.variantId,
+      batchId: line.batchId,
+      listPrice: line.listPrice,
+      floorPrice: line.floorPrice,
+      landedCost: line.landedCost,
+      asked: line.unitPrice,
+      discountPercent: line.approval.discountPercent,
+    });
+    addRequest(req);
+    updateLine(line.key, { state: 'pending', approval: { ...line.approval, requestId: req.id } });
+    notify(`Sent to the ${line.approval.approver === 'owner' ? "owner's" : "manager's and owner's"} phone`);
+  };
+
+  const onRemove = (line: CartLine) => {
+    removeLine(line.key);
+    const design = lookups.designs.get(lookups.variants.get(line.variantId)?.designId ?? '');
+    log('line_removed', `${design?.name ?? 'Item'} removed from the bill before saving`, active?.id, line.unitPrice);
+  };
+
+  const onAskBillApproval = () => {
+    if (!billApproval || !result) return;
+    const req = makeRequest({
+      requestedBy: active?.id ?? '',
+      approverRole: billApproval.approval.approver,
+      reason: 'bill_discount',
+      qty: 1,
+      listPrice: result.listTotal,
+      floorPrice: lines.reduce((a, l) => a + l.floorPrice * l.qty, 0),
+      landedCost: lines.reduce((a, l) => a + l.landedCost * l.qty, 0),
+      asked: billDiscount,
+      discountPercent: billApproval.approval.discountPercent,
+    });
+    addRequest(req);
+    setBillApproval({ state: 'pending', approval: { ...billApproval.approval, requestId: req.id } });
+    notify('Bill discount sent for approval');
+  };
+
+  const onBillDiscount = (amount: Paise): string | null => {
+    const staff = requireStaff();
+    if (!staff) return 'Enter your PIN first';
+    if (amount === 0) {
+      setBillDiscount(0, null);
+      return null;
+    }
+    const outcome = evaluateBillDiscount(lines, lookups, settings, amount, staff);
+    if (outcome.kind === 'blocked') return outcome.message;
+    if (outcome.kind === 'ok') {
+      setBillDiscount(amount, null);
+      return null;
+    }
+    setBillDiscount(amount, {
+      state: 'needs_approval',
+      approval: { reason: outcome.reason, approver: outcome.approver, discountPercent: outcome.discountPercent },
+    });
+    return null;
+  };
+
+  const blockers: string[] = [];
+  if (!active) blockers.push('Enter your PIN');
+  if (!openShift) blockers.push('Open the shift first');
+  if (lines.length === 0) blockers.push('Add an item');
+  if (lines.some((l) => l.state === 'needs_approval' || l.state === 'pending')) blockers.push('Waiting for approval');
+  if (lines.some((l) => l.state === 'rejected')) blockers.push('Fix the rejected price');
+  if (billApproval && billApproval.state !== 'ok') blockers.push('Bill discount needs approval');
+  if (customerMobile && !isValidMobile(customerMobile)) blockers.push('Check the mobile number');
+  if (!result && lines.length > 0) blockers.push('Bill discount is larger than the bill');
+
+  const onSave = (payments: Payment[]) => {
+    if (!result || !active || !openShift || blockers.length > 0) return;
+    const saved: SavedLine[] = lines.map((l) => {
+      const r = result.lines.find((x) => x.key === l.key);
+      if (!r) throw new Error('Line missing from bill result');
+      return {
+        variantId: l.variantId,
+        batchId: l.batchId,
+        qty: l.qty,
+        listPrice: l.listPrice,
+        unitPrice: l.unitPrice,
+        mrp: l.mrp,
+        landedCost: l.landedCost,
+        floorPrice: l.floorPrice,
+        billDiscountShare: r.billDiscountShare,
+        rate: r.rate,
+        taxable: r.taxable,
+        tax: r.tax,
+        gross: r.gross,
+        salespersonId: l.salespersonId,
+        approvalId: l.approval?.requestId,
+        approvedBy: l.approval?.approvedBy,
+      };
+    });
+    const bill = saveBill({
+      shiftId: openShift.id,
+      createdBy: active.id,
+      customerMobile: customerMobile || undefined,
+      priceMode: settings.priceMode,
+      docType: result.docType,
+      lines: saved,
+      listTotal: result.listTotal,
+      lineDiscount: result.lineDiscount,
+      billDiscount: result.billDiscount,
+      billApprovalId: billApproval?.approval.requestId,
+      taxable: result.taxable,
+      tax: result.tax,
+      cgst: result.cgst,
+      sgst: result.sgst,
+      igst: result.igst,
+      byRate: result.byRate,
+      roundOff: result.roundOff,
+      total: result.total,
+      profit: result.profit,
+      payments,
+    });
+    clearCart();
+    setReceipt(bill);
+    notify(`Bill ${bill.billNo} saved at ${formatTime(bill.billedAt)}`);
+  };
+
+  const editing = editingKey ? lines.find((l) => l.key === editingKey) : undefined;
+  const editingVariant = editing ? lookups.variants.get(editing.variantId) : undefined;
+  const editingDesign = editingVariant ? lookups.designs.get(editingVariant.designId) : undefined;
+  const editingSalesperson = editing ? lookups.staff.get(editing.salespersonId) : undefined;
+
+  return (
+    <div className="grid h-full min-h-0 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_400px]">
+      <section className="min-h-0 overflow-y-auto p-4">
+        {!openShift ? (
+          <div className="mb-3 flex items-center justify-between gap-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-200">
+            <span className="flex items-center gap-2">
+              <TriangleAlert size={16} /> Open the shift (count the opening cash) before saving bills.
+            </span>
+            <Button tone="warning" onClick={() => go('shift')}>
+              Open shift
+            </Button>
+          </div>
+        ) : null}
+        <div className="flex items-center gap-2 rounded-2xl bg-white px-3 ring-1 ring-slate-200 focus-within:ring-2 focus-within:ring-indigo-500">
+          <Search size={18} className="text-slate-400" />
+          <input
+            ref={searchRef}
+            className="w-full bg-transparent py-3 text-base outline-none"
+            placeholder='Search "mojdi kaali 8", design no., or scan a tag  ( / )'
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && /^\d{12}$/.test(query.trim())) {
+                onScan(query.trim());
+                setQuery('');
+              }
+            }}
+          />
+          <ScanBarcode size={18} className="text-slate-400" />
+        </div>
+        <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
+          {CATEGORIES.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              onClick={() => setCategory(c.id)}
+              className={`shrink-0 rounded-full px-3.5 py-1.5 text-sm font-medium ${
+                category === c.id ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              {c.label}
+            </button>
+          ))}
+        </div>
+        <div className="mt-4">
+          <ProductGrid designs={shown} variantsByDesign={variantsByDesign} pairsByDesign={pairsByDesign} onPick={setSizeFor} />
+        </div>
+      </section>
+
+      <aside className="min-h-0 border-t border-slate-200 bg-white lg:border-t-0 lg:border-l">
+        <CartPanel
+          lines={lines}
+          lookups={lookups}
+          settings={settings}
+          result={result}
+          customerMobile={customerMobile}
+          billDiscount={billDiscount}
+          billApproval={billApproval}
+          blockers={blockers}
+          onCustomerMobile={setCustomerMobile}
+          onEditPrice={(l) => setEditingKey(l.key)}
+          onRemove={onRemove}
+          onCycleSalesperson={onCycleSalesperson}
+          onAskApproval={onAskApproval}
+          onResetPrice={(l) => updateLine(l.key, { unitPrice: l.listPrice, state: 'ok', approval: undefined })}
+          onOpenBillDiscount={() => setDiscountOpen(true)}
+          onAskBillApproval={onAskBillApproval}
+          onClear={() => {
+            if (lines.length > 0) log('line_removed', `Bill cleared before saving (${lines.length} item(s))`, active?.id);
+            clearCart();
+          }}
+          onSave={onSave}
+          showMargin={active?.role === 'owner'}
+        />
+      </aside>
+
+      {sizeFor ? (
+        <SizePicker
+          design={sizeFor}
+          variants={variantsByDesign.get(sizeFor.id) ?? []}
+          pairsByVariant={pairsByVariant}
+          highlightSize={parsed.size}
+          onPick={addVariant}
+          onClose={() => setSizeFor(null)}
+        />
+      ) : null}
+
+      {editing && editingSalesperson && active ? (
+        <PriceEditor
+          line={editing}
+          design={editingDesign}
+          variant={editingVariant}
+          salesperson={editingSalesperson}
+          showMoney={active.role === 'owner'}
+          codeWord={settings.codeWord}
+          taxRule={taxRuleFor(editingDesign, settings)}
+          priceMode={settings.priceMode}
+          onConfirm={(price) => onPriceConfirm(editing, price)}
+          onClose={() => setEditingKey(null)}
+        />
+      ) : null}
+
+      {discountOpen ? (
+        <BillDiscountDialog
+          current={billDiscount}
+          onApply={(amount) => {
+            const err = onBillDiscount(amount);
+            if (!err) setDiscountOpen(false);
+            return err;
+          }}
+          onClose={() => setDiscountOpen(false)}
+        />
+      ) : null}
+
+      {receipt ? <ReceiptDialog bill={receipt} onClose={() => setReceipt(null)} /> : null}
+    </div>
+  );
+}
+
+function BillDiscountDialog({
+  current,
+  onApply,
+  onClose,
+}: {
+  current: Paise;
+  onApply: (amount: Paise) => string | null;
+  onClose: () => void;
+}) {
+  const [value, setValue] = useState(current ? String(current / 100) : '');
+  const [error, setError] = useState<string | null>(null);
+  const submit = () => {
+    const err = onApply(rupees(Number(value) || 0));
+    if (err) setError(err);
+  };
+  return (
+    <Modal
+      title="Discount on the whole bill"
+      size="sm"
+      onClose={onClose}
+      footer={
+        <div className="flex justify-end gap-2">
+          {current > 0 ? (
+            <Button onClick={() => onApply(0)} tone="ghost">
+              Remove
+            </Button>
+          ) : null}
+          <Button tone="primary" onClick={submit}>
+            Apply
+          </Button>
+        </div>
+      }
+    >
+      <label className="text-sm font-medium text-slate-700" htmlFor="bill-discount">
+        Amount off (₹)
+      </label>
+      <input
+        id="bill-discount"
+        autoFocus
+        inputMode="decimal"
+        className="num mt-1 w-full rounded-xl px-3 py-3 text-2xl font-bold ring-2 ring-indigo-500 outline-none"
+        value={value}
+        onChange={(e) => {
+          setValue(e.target.value.replace(/[^\d.]/g, ''));
+          setError(null);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') submit();
+        }}
+      />
+      <p className="mt-2 text-xs text-slate-500">
+        The discount is spread over the items by value. Above your limit it needs approval from a phone; if it takes any pair
+        below its floor price, the owner must approve.
+      </p>
+      {error ? <p className="mt-2 text-sm font-medium text-rose-600">{error}</p> : null}
+    </Modal>
+  );
+}
+
+export function ReceiptDialog({ bill, onClose }: { bill: Bill; onClose: () => void }) {
+  const settings = useData((s) => s.settings);
+  const wa = whatsAppLink(bill, settings);
+  return (
+    <Modal
+      title={`Bill ${bill.billNo}`}
+      onClose={onClose}
+      footer={
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button onClick={() => printWithPage('margin: 0')}>
+            <Printer size={16} /> Print
+          </Button>
+          {wa ? (
+            <a
+              href={wa}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-emerald-700"
+            >
+              <MessageCircle size={16} /> WhatsApp
+            </a>
+          ) : null}
+          <Button tone="primary" onClick={onClose}>
+            New bill
+          </Button>
+        </div>
+      }
+    >
+      <div className="rounded-xl bg-slate-50 p-3">
+        <Receipt bill={bill} />
+      </div>
+      <PrintPortal>
+        <Receipt bill={bill} />
+      </PrintPortal>
+    </Modal>
+  );
+}

@@ -1,0 +1,118 @@
+# Design decisions
+
+Each entry records what was decided, why, and what it costs. Newest last.
+
+## 1. Stack: React + Supabase (27 Dec 2026)
+
+**Decision.** React, Vite and TypeScript with Tailwind for every screen (counter, back office, owner view), on Supabase (Postgres, auth, row-level security, Realtime, storage).
+
+**Why.** The blueprint left the stack to "what the team knows". The team's recent projects (balance-and-sell, Salon-Os, T2-laundry, isha-style-hub) all use this stack, so it is the fastest to build and hire for. One language covers the browser, the business rules and the edge functions.
+
+**Cost.** Printing from a browser is less direct than from a native app. Receipts and tags print through the printer driver with print CSS. Silent printing needs Chrome kiosk printing on counter PCs, or a small local print helper later.
+
+## 2. A new codebase, not balance-and-sell (27 Dec 2026)
+
+**Decision.** Start fresh and borrow ideas, not code, from balance-and-sell.
+
+**Why.** balance-and-sell serves one business per database (no `business_id` in its 42 tables). It is built around VAT, not GST and HSN, and has no size-colour variants. It also appears to have been delivered to another client.
+
+## 3. Multi-tenant from the first line (27 Dec 2026)
+
+**Decision.** Every row carries `business_id`. Row-level security isolates businesses, and composite foreign keys `(business_id, id)` stop a row in one business pointing at a row in another.
+
+**Why.** The product will serve many businesses; adding tenancy later means rewriting every query and policy.
+
+## 4. Money in integer paise (27 Dec 2026)
+
+**Decision.** All amounts are whole paise: `bigint` in the database, integers in TypeScript.
+
+**Why.** Floating-point rupees drift (₹0.1 + ₹0.2 ≠ ₹0.3). GST rounding must give the same answer on the device and on the server.
+
+## 5. Stock is a ledger (27 Dec 2026)
+
+**Decision.** Stock is the sum of `stock_movements` (purchase, sale, return, transfer, adjustment). Nothing stores or overwrites a stock number.
+
+**Why.** Every pair can be traced, offline devices sync without overwriting each other, and a cancelled bill reverses with a new movement instead of an edit.
+
+## 6. Tag barcode = variant + lot (27 Dec 2026)
+
+**Decision.** Tags carry 12 digits: a 6-digit variant number, a 5-digit lot number (one per purchase) and a Luhn check digit, printed as Code 128C.
+
+**Why.** Variant plus lot identifies the batch, so a scan knows its exact cost, MRP and floor price. Numbering lots per purchase rather than per batch keeps 5 digits enough for decades. The check digit rejects a misread scan.
+
+## 7. GST slab inside the billing logic (27 Dec 2026)
+
+**Decision.** The GST rate of each line is worked out per pair from the value after all discounts, using the business's tax classes. Footwear today is 5% up to ₹2,500 per pair and 18% above (since 22 Sep 2025).
+
+**Why.** In footwear a discount can move a pair from 18% to 5%, so the slab cannot be a fixed rate on the item.
+
+**Open.** Two readings need the client's CA. Tax-inclusive prices are tested at the low rate first, so a pair stays at 5% up to ₹2,625 inclusive. A bill discount is spread by value before the test.
+
+## 8. Discount control: limits, floor, approvals (27 Dec 2026, revised after review)
+
+**Decision.**
+- Each person has a discount limit in percent; the owner's own counter limit is 15% by default.
+- Each batch has a floor price.
+- Above the limit needs a manager (up to the manager's own limit) or the owner.
+- Below the floor needs the owner.
+- Nobody is exempt at a counter, the owner included.
+- The counter only asks. Every approval comes from the owner's or a manager's own phone login (`decide_approval`), which refuses device logins.
+- An approval covers one bill line, for the number of pairs asked, once; a unique index makes that hold even when two counters sync at the same moment.
+- A bill discount within the bill-maker's limit needs nothing. Above it, it needs an approval, used once. If it takes any pair below its floor, that approval must be the owner's.
+
+**Why.** The first version let a manager or owner approve by PIN at the counter and exempted the owner. The security review showed that a counter device could then approve its own requests "as the owner" and sell at any price. The PIN cannot prove who is typing.
+
+## 9. PIN identifies, login authorises (27 Dec 2026, revised after review)
+
+**Decision.**
+- A counter device logs in once with its own Supabase account (role `device`, one login per device, `current_device()`).
+- Staff switch by 4-digit PIN without logging out. The PIN only records who is selling.
+- PINs are stored as salted SHA-256 (`set_staff_pin`, owner only, unique per business). Only a counter device can read them (`counter_staff()`), so it can check PINs offline. Clients cannot select the hash columns at all.
+- A device can save bills only in its own series and its own open shift, and can close only its own shift. Un-approving a device shuts it out at once.
+
+**Why.** Three or four people share one counter, so logging in and out for every sale would never be used. Attribution by PIN is good enough for "who sold what"; anything that moves money needs a real login.
+
+## 10. Bills are never edited or deleted (27 Dec 2026)
+
+**Decision.**
+- Triggers allow a saved bill to change only into "cancelled". Every other column must stay as it was.
+- Triggers block edits and deletes of bill lines, payments, stock movements and audit rows, and block TRUNCATE on them.
+- A counter cannot cancel; it files a cancellation request.
+- An owner or manager approves it from their phone (`decide_approval`), or cancels directly from their own app (`cancel_bill`).
+- Stock comes back through a reversing movement.
+
+**Why.** Editing or deleting a bill after taking the cash is the most common counter fraud. Cancelled bills still count in GSTR-1 Table 13.
+
+## 11. GST bill numbers per device series (27 Dec 2026)
+
+**Decision.** `PREFIX/FY/SEQ`, exactly 16 characters, for example `S1C1/2627/000123`. Each device has its own prefix.
+
+**Why.** CGST Rule 46 allows at most 16 characters, unique per financial year. A prefix per device means bills made offline never clash after sync.
+
+## 12. Prototype runs on localStorage (27 Dec 2026)
+
+**Decision.** Until Supabase is connected, the prototype keeps data in three localStorage stores shaped like the tables. The counter writes catalog, bills and shifts; the counter asks and the owner tab decides approvals. Another tab rereads a store when it changes.
+
+**Cost.** Two counter tabs on one browser would overwrite each other. This is a demo limit, and it ends when sync moves to Supabase.
+
+## 13. The server recomputes every amount (27 Dec 2026)
+
+**Decision.** `post_bill` does all of the following and refuses a bill when any number differs from the device's:
+- takes the list price from the catalog;
+- works out the GST slab, taxable value, tax, CGST/SGST/IGST and round-off itself (`line_tax`, the same rules as `src/domain/gst.ts`);
+- checks that bill-discount shares add up;
+- checks the bill time against the open shift and the financial year against the bill number.
+
+**Why.** The review saved a ₹3,000 sale with a ₹1 total, zero GST and a hidden discount, because the first version trusted the device's numbers.
+
+## 14. Cash, credit and payments (27 Dec 2026)
+
+**Decision.**
+- Every bill belongs to the device's open shift, so shift close sees all its cash.
+- Cash moves only into an open shift. A counter may take out up to the business's cash-out limit (₹2,000 by default); larger amounts need an owner or manager login.
+- Credit (udhaar) bills need a customer within their credit limit. A counter can add a walk-in customer, but only with no credit and the retail price list.
+- Credit notes are refused as payment until credit notes exist in the system.
+
+**Open.**
+- Stock may go negative when counters sell offline. Reports flag it instead of refusing a sale that already happened.
+- Wholesale price lists will need `post_bill` to accept the party's list price, not only the catalog one.

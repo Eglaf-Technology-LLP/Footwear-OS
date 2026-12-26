@@ -1,0 +1,127 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Delete, Lock } from 'lucide-react';
+import type { Staff } from '../data/types';
+
+/**
+ * 4-digit PIN entry. Used to take over the counter (no logout) and for a manager or the owner to
+ * approve something at the counter. onSubmit returns an error message, or null when accepted.
+ */
+export function PinPad({
+  title,
+  subtitle,
+  onSubmit,
+  onCancel,
+  hintStaff,
+}: {
+  title: string;
+  subtitle?: string;
+  onSubmit: (pin: string) => string | null;
+  onCancel?: () => void;
+  /** Demo only: shows the PINs so a client can try the prototype. */
+  hintStaff?: readonly Staff[];
+}) {
+  const [pin, setPin] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
+  // onSubmit runs outside any state updater: React may call updaters twice in development,
+  // and a PIN approval must never be recorded twice.
+  const press = useCallback(
+    (digit: string) => {
+      if (pin.length >= 4) return;
+      const next = pin + digit;
+      setError(null);
+      if (next.length < 4) {
+        setPin(next);
+        return;
+      }
+      const err = onSubmit(next);
+      if (err) {
+        setError(err);
+        setPin('');
+      } else {
+        setPin(next);
+      }
+    },
+    [pin, onSubmit],
+  );
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (/^\d$/.test(e.key)) press(e.key);
+      else if (e.key === 'Backspace') setPin((p) => p.slice(0, -1));
+      else if (e.key === 'Escape' && onCancel) onCancel();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [press, onCancel]);
+
+  const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9'];
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/70 p-4">
+      <div className="w-full max-w-xs rounded-2xl bg-white p-6 shadow-2xl">
+        <div className="flex flex-col items-center text-center">
+          <div className="mb-2 rounded-full bg-indigo-50 p-2.5 text-indigo-600">
+            <Lock size={20} />
+          </div>
+          <h2 className="text-lg font-semibold">{title}</h2>
+          {subtitle ? <p className="mt-1 text-sm text-slate-500">{subtitle}</p> : null}
+        </div>
+        <div className="my-5 flex justify-center gap-3" aria-label={`${pin.length} of 4 digits entered`}>
+          {[0, 1, 2, 3].map((i) => (
+            <span
+              key={i}
+              className={`h-3.5 w-3.5 rounded-full ${i < pin.length ? 'bg-indigo-600' : 'bg-slate-200'}`}
+            />
+          ))}
+        </div>
+        <p className="mb-3 h-5 text-center text-sm font-medium text-rose-600">{error}</p>
+        <div className="grid grid-cols-3 gap-2">
+          {keys.map((k) => (
+            <button
+              key={k}
+              type="button"
+              onClick={() => press(k)}
+              className="num h-14 rounded-xl bg-slate-100 text-xl font-semibold hover:bg-slate-200 active:bg-slate-300"
+            >
+              {k}
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={() => (onCancel ? onCancel() : setPin(''))}
+            className="h-14 rounded-xl text-sm font-medium text-slate-500 hover:bg-slate-100"
+          >
+            {onCancel ? 'Cancel' : 'Clear'}
+          </button>
+          <button
+            type="button"
+            onClick={() => press('0')}
+            className="num h-14 rounded-xl bg-slate-100 text-xl font-semibold hover:bg-slate-200 active:bg-slate-300"
+          >
+            0
+          </button>
+          <button
+            type="button"
+            onClick={() => setPin((p) => p.slice(0, -1))}
+            className="flex h-14 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100"
+            aria-label="Delete digit"
+          >
+            <Delete size={20} />
+          </button>
+        </div>
+        {hintStaff ? (
+          <div className="mt-5 rounded-xl bg-amber-50 p-3 text-xs text-amber-900">
+            <div className="mb-1 font-semibold">Demo PINs</div>
+            <div className="grid grid-cols-2 gap-x-3 gap-y-0.5">
+              {hintStaff.map((s) => (
+                <span key={s.id}>
+                  {s.name} ({s.role}): <span className="num font-semibold">{s.pin}</span>
+                </span>
+              ))}
+            </div>
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}
