@@ -58,8 +58,8 @@ export function App() {
   const unsynced = bills.filter((b) => !b.synced).map((b) => b.id);
   const unsyncedKey = unsynced.join(',');
   useEffect(() => {
-    // Only the counter tab syncs; the owner's-phone tab must never write the counter's data.
-    if (!online || unsyncedKey === '' || route === 'owner') return;
+    // Only the counter tab syncs; the owner's phone and a customer's catalog must never write the counter's data.
+    if (!online || unsyncedKey === '' || route === 'owner' || route === 'catalog') return;
     const ids = unsyncedKey.split(',');
     const t = window.setTimeout(() => markSynced(ids), 1200);
     return () => window.clearTimeout(t);
@@ -68,7 +68,7 @@ export function App() {
   // A cancellation approved on a phone is applied by the counter, which owns the bill data.
   // (In production decide_approval() cancels the bill on the server in the same step.)
   useEffect(() => {
-    if (route === 'owner') return;
+    if (route === 'owner' || route === 'catalog') return;
     for (const r of requests) {
       if (r.reason !== 'cancel_bill' || r.status !== 'approved' || !r.billId || !r.decidedBy) continue;
       const bill = bills.find((b) => b.id === r.billId);
