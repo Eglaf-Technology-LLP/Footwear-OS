@@ -1,0 +1,222 @@
+import { useMemo, useState } from 'react';
+import { ArrowLeft, Printer } from 'lucide-react';
+import { attempt, Card, useMe, type Notify } from '../../components/kit';
+import { cellClass, PrintDialog } from '../../components/PrintDialog';
+import { GroupTitle, ScanBox, SizeInputs } from '../../components/SizeGrid';
+import { Button } from '../../components/ui';
+import { addScan, designColours, freeStock, NOTHING_PICKED, setTyped, sumByVariant, type LotQty } from '../../data/lots';
+import { useCounter, useData } from '../../data/store';
+import {
+  canActFor, onTheWay, pairsOf, SHORT_REASONS, STATUS_LABEL, transferStatus, useTransfers, type ShortReason, type Transfer,
+} from '../../data/transfersStore';
+import { formatINR } from '../../domain/money';
+import { formatDate, formatDateTime } from '../../lib/util';
+import { Field, inputClass } from '../stockin/Field';
+
+export function TransferDetail({ transfer: t, notify, onBack }: { transfer: Transfer; notify: Notify; onBack: () => void }) {
+  const me = useMe();
+  const { locations, designs, variants, batches, movements, staff, settings } = useData();
+  const cart = useCounter((s) => s.lines);
+  const picked = useTransfers((s) => s.picked[t.id]) ?? NOTHING_PICKED;
+  const actions = useTransfers.getState();
+  const [carrier, setCarrier] = useState('');
+  const [place, setPlace] = useState(t.to);
+  const [reason, setReason] = useState<ShortReason | ''>(t.shortage?.reason ?? '');
+  const [why, setWhy] = useState('');
+  const [printing, setPrinting] = useState(false);
+
+  const status = transferStatus(t);
+  const name = (id: string) => locations.find((l) => l.id === id)?.name ?? '?';
+  const who = (id: string) => staff.find((s) => s.id === id)?.name ?? '?';
+  const sending = status === 'requested';
+  const receiving = status === 'in_transit' || status === 'short';
+  const way = useMemo(() => sumByVariant(batches, onTheWay(t)), [batches, t]);
+  const free = useMemo(() => sumByVariant(batches, freeStock(movements, t.from, cart, settings.locationId)), [batches, movements, t.from, cart, settings.locationId]);
+  const asked = new Map(t.lines.map((l) => [l.variantId, l.qty]));
+  const limit = sending ? asked : way;
+  const groups = designColours(designs, variants)
+    .map((g) => ({ ...g, variants: g.variants.filter((v) => limit.has(v.id)) }))
+    .filter((g) => g.variants.length > 0);
+  const total = Object.values(picked.count).reduce((a, n) => a + n, 0);
+  const left = [...way.values()].reduce((a, n) => a + n, 0) - total;
+  const mayAct = sending ? canActFor(t.from, me.role, settings.locationId) : canActFor(place, me.role, settings.locationId);
+  const senior = me.role === 'owner' || me.role === 'manager';
+
+  const words = (lots: readonly LotQty[]) => {
+    const sum = sumByVariant(batches, new Map(lots.map((l) => [l.batchId, l.qty])));
+    return designColours(designs, variants)
+      .map((g) => ({ g, own: g.variants.filter((v) => sum.has(v.id)) }))
+      .filter((x) => x.own.length > 0)
+      .map(({ g, own }) => ({ key: g.key, name: `${g.design.designNo} ${g.design.name}${g.colour ? `, ${g.colour}` : ''}`, hsn: g.design.hsn, sizes: own.map((v) => `${v.size}×${sum.get(v.id)}`).join(', '), pairs: own.reduce((a, v) => a + (sum.get(v.id) ?? 0), 0) }));
+  };
+  const line = (lots: readonly LotQty[]) => words(lots).map((w) => `${w.name}: ${w.sizes}`).join('; ');
+
+  return (
+    <div className="h-full overflow-y-auto">
+      <div className="mx-auto max-w-5xl space-y-3 p-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button tone="ghost" onClick={onBack}><ArrowLeft size={16} /> Transfers</Button>
+          <h1 className="text-xl font-semibold">{t.no}</h1>
+          <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${status === 'short' ? 'bg-rose-100 text-rose-800' : status === 'done' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-700'}`}>{STATUS_LABEL[status]}</span>
+          {t.dispatch ? <Button className="ml-auto" onClick={() => setPrinting(true)}><Printer size={16} /> Delivery challan</Button> : null}
+        </div>
+        <p className="text-sm font-medium">{name(t.from)} → {name(t.to)}</p>
+
+        {sending || receiving ? (
+          <>
+            <Card title={sending ? 'What is going into the carton' : 'What is in the carton'}>
+              <div className="space-y-3">
+                {receiving ? (
+                  <Field label="The pairs are now at">
+                    <select className={`${inputClass} sm:w-80`} value={place} onChange={(e) => setPlace(e.target.value)}>
+                      <option value={t.to}>{name(t.to)}</option>
+                      <option value={t.from}>{name(t.from)} (came back)</option>
+                    </select>
+                  </Field>
+                ) : null}
+                <ScanBox
+                  notify={notify}
+                  onScan={(batch, v) => {
+                    if ((picked.count[v.id] ?? 0) + 1 > (limit.get(v.id) ?? 0)) {
+                      return notify(sending ? `Size ${v.size}: not asked, or already enough` : `Size ${v.size}: more than was sent. Keep it aside and call ${name(t.from)}.`, 'error');
+                    }
+                    actions.setPicked(t.id, addScan(picked, batch));
+                    notify(`Size ${v.size}: ${(picked.count[v.id] ?? 0) + 1}`);
+                  }}
+                />
+                {groups.map((g) => (
+                  <section key={g.key} aria-label={g.design.name} className="flex flex-wrap items-center gap-3 border-t border-slate-100 pt-3">
+                    <div className="w-56"><GroupTitle group={g} /></div>
+                    <SizeInputs
+                      variants={g.variants}
+                      label={sending ? 'Pairs to send' : 'Pairs received'}
+                      value={(id) => picked.count[id] ?? 0}
+                      onChange={(id, n) => actions.setPicked(t.id, setTyped(picked, id, n, batches))}
+                      hint={(id) => {
+                        const n = picked.count[id] ?? 0;
+                        return sending
+                          ? { text: `of ${asked.get(id)}, have ${free.get(id) ?? 0}`, warn: n > (asked.get(id) ?? 0) || n > (free.get(id) ?? 0) }
+                          : { text: `of ${way.get(id)} sent`, warn: n > (way.get(id) ?? 0) };
+                      }}
+                    />
+                  </section>
+                ))}
+              </div>
+            </Card>
+            <Card>
+              <div className="flex flex-wrap items-end gap-3">
+                {sending ? (
+                  <Field label="Sent with (driver, vehicle)" className="w-full sm:w-64">
+                    <input className={inputClass} value={carrier} onChange={(e) => setCarrier(e.target.value)} />
+                  </Field>
+                ) : place === t.to && left > 0 ? (
+                  <Field label={`Why are ${left} pairs short?`} className="w-full sm:w-64">
+                    <select className={inputClass} value={reason} onChange={(e) => setReason(e.target.value as ShortReason | '')}>
+                      <option value="">Choose…</option>
+                      {Object.entries(SHORT_REASONS).map(([id, text]) => <option key={id} value={id}>{text}</option>)}
+                    </select>
+                  </Field>
+                ) : null}
+                <span className="num ml-auto text-sm font-semibold">{total} pairs</span>
+                {sending ? (
+                  <Button
+                    onClick={() => {
+                      let p = NOTHING_PICKED;
+                      for (const l of t.lines) p = setTyped(p, l.variantId, Math.max(0, Math.min(l.qty, free.get(l.variantId) ?? 0)), batches);
+                      actions.setPicked(t.id, p);
+                    }}
+                  >
+                    Fill all
+                  </Button>
+                ) : null}
+                {mayAct ? (
+                  <Button
+                    tone="primary"
+                    onClick={() =>
+                      attempt(notify, () => {
+                        if (sending) {
+                          actions.dispatch(t.id, carrier, me.id);
+                          setPlace(t.to);
+                          return `${total} pairs are on the way to ${name(t.to)}`;
+                        }
+                        actions.receive(t.id, place, reason || undefined, me.id);
+                        return `${total} pairs received at ${name(place)}`;
+                      })
+                    }
+                  >
+                    {sending ? 'Send' : 'Receive'}
+                  </Button>
+                ) : null}
+              </div>
+              {!mayAct ? (
+                <p className="mt-2 text-sm text-amber-800">
+                  {senior ? `Only ${name(sending ? t.from : place)} or the owner can do this step.` : 'What you scan is kept. The owner or a manager must enter their PIN to finish.'}
+                </p>
+              ) : null}
+            </Card>
+          </>
+        ) : null}
+
+        {status === 'short' && senior ? (
+          <Card title="Settle the missing pairs">
+            <p className="text-sm text-slate-600">
+              Still missing: {line([...onTheWay(t)].map(([batchId, qty]) => ({ batchId, qty })))}. Found them? Receive them above. Lost for good? Write them off as a loss.
+            </p>
+            <div className="mt-2 flex flex-wrap items-end gap-3">
+              <Field label="Reason for the loss" className="w-full sm:w-72">
+                <input className={inputClass} value={why} onChange={(e) => setWhy(e.target.value)} />
+              </Field>
+              <Button tone="danger" onClick={() => attempt(notify, () => { actions.writeOff(t.id, why, me.id); return 'Written off as a loss'; })}>Write off</Button>
+            </div>
+          </Card>
+        ) : null}
+
+        {sending && (senior || t.requestedBy === me.id) ? (
+          <Card title="Not needed any more?">
+            <div className="flex flex-wrap items-end gap-3">
+              <Field label="Reason" className="w-full sm:w-72">
+                <input className={inputClass} value={why} onChange={(e) => setWhy(e.target.value)} />
+              </Field>
+              <Button onClick={() => attempt(notify, () => { actions.cancel(t.id, why, me.id); return `${t.no} cancelled`; })}>Cancel transfer</Button>
+            </div>
+          </Card>
+        ) : null}
+
+        <Card title="What happened">
+          <ol className="space-y-1.5 text-sm">
+            <li>{formatDateTime(t.requestedAt)} · {who(t.requestedBy)} asked for {pairsOf(t.lines)} pairs{t.note ? `: ${t.note}` : ''}</li>
+            {t.cancelled ? <li>{formatDateTime(t.cancelled.at)} · {who(t.cancelled.by)} cancelled: {t.cancelled.reason}</li> : null}
+            {t.dispatch ? <li>{formatDateTime(t.dispatch.at)} · {who(t.dispatch.by)} sent {pairsOf(t.dispatch.lots)} pairs{t.dispatch.carrier ? ` with ${t.dispatch.carrier}` : ''} ({line(t.dispatch.lots)})</li> : null}
+            {t.receipts.map((r) => <li key={r.at}>{formatDateTime(r.at)} · {who(r.by)} received {pairsOf(r.lots)} pairs at {name(r.place)} ({line(r.lots)})</li>)}
+            {t.shortage ? <li>{formatDateTime(t.shortage.at)} · {who(t.shortage.by)} reported a shortage: {SHORT_REASONS[t.shortage.reason]}</li> : null}
+            {t.writeOffs.map((r) => <li key={r.at}>{formatDateTime(r.at)} · {who(r.by)} wrote off {pairsOf(r.lots)} pairs: {r.reason}{me.role === 'owner' ? ` (${formatINR(r.value)})` : ''}</li>)}
+          </ol>
+        </Card>
+      </div>
+
+      {printing && t.dispatch ? (
+        <PrintDialog title={`Delivery challan ${t.no}`} onClose={() => setPrinting(false)}>
+          <div className="text-center">
+            <div className="text-lg font-bold">{settings.businessName}</div>
+            <div>GSTIN {settings.gstin}</div>
+            <div className="mt-1 font-bold">DELIVERY CHALLAN (moved between our own places, not a sale)</div>
+          </div>
+          <div className="my-3 flex justify-between gap-4">
+            <div>From: {name(t.from)}<br />To: {name(t.to)}</div>
+            <div className="text-right">No. {t.no}<br />Date {formatDate(t.dispatch.at)}{t.dispatch.carrier ? <><br />With {t.dispatch.carrier}</> : null}</div>
+          </div>
+          <table className="w-full border-collapse">
+            <thead><tr>{['Design', 'HSN', 'Sizes', 'Pairs', 'Received'].map((h) => <th key={h} className={`${cellClass} text-left`}>{h}</th>)}</tr></thead>
+            <tbody>
+              {words(t.dispatch.lots).map((w) => (
+                <tr key={w.key}><td className={cellClass}>{w.name}</td><td className={cellClass}>{w.hsn}</td><td className={cellClass}>{w.sizes}</td><td className={`${cellClass} num text-right`}>{w.pairs}</td><td className={cellClass} /></tr>
+              ))}
+              <tr><td className={`${cellClass} font-bold`} colSpan={3}>Total</td><td className={`${cellClass} num text-right font-bold`}>{pairsOf(t.dispatch.lots)}</td><td className={cellClass} /></tr>
+            </tbody>
+          </table>
+          <div className="mt-12 flex justify-between"><span>Sent by</span><span>Received by</span></div>
+        </PrintDialog>
+      ) : null}
+    </div>
+  );
+}
