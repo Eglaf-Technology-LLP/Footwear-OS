@@ -58,7 +58,7 @@ describe('transfer', () => {
     type(2);
     // The manager's device is at the sending store, so it cannot say the pairs arrived elsewhere.
     expect(() => t().receive(one().id, GODOWN, 'missing', 'st-manager')).toThrow(/Only Godown/);
-    expect(() => t().receive(one().id, GODOWN, undefined, 'st-owner')).toThrow(/1 pair\(s\) are short/);
+    expect(() => t().receive(one().id, GODOWN, undefined, 'st-owner')).toThrow(/1 pair short/);
     t().receive(one().id, GODOWN, 'missing', 'st-owner');
     expect(transferStatus(one())).toBe('short');
     expect(at(GODOWN, L1)).toBe(2);

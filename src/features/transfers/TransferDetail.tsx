@@ -4,7 +4,7 @@ import { attempt, Card, useMe, type Notify } from '../../components/kit';
 import { cellClass, PrintDialog } from '../../components/PrintDialog';
 import { GroupTitle, ScanBox, SizeInputs } from '../../components/SizeGrid';
 import { Button } from '../../components/ui';
-import { addScan, designColours, freeStock, NOTHING_PICKED, setTyped, sumByVariant, type LotQty } from '../../data/lots';
+import { addScan, designColours, freeStock, nPairs, NOTHING_PICKED, setTyped, sumByVariant, type LotQty } from '../../data/lots';
 import { useCounter, useData } from '../../data/store';
 import {
   canActFor, onTheWay, pairsOf, SHORT_REASONS, STATUS_LABEL, transferStatus, useTransfers, type ShortReason, type Transfer,
@@ -110,14 +110,14 @@ export function TransferDetail({ transfer: t, notify, onBack }: { transfer: Tran
                     <input className={inputClass} value={carrier} onChange={(e) => setCarrier(e.target.value)} />
                   </Field>
                 ) : place === t.to && left > 0 ? (
-                  <Field label={`Why are ${left} pairs short?`} className="w-full sm:w-64">
+                  <Field label={`${nPairs(left)} short. Why?`} className="w-full sm:w-64">
                     <select className={inputClass} value={reason} onChange={(e) => setReason(e.target.value as ShortReason | '')}>
                       <option value="">Choose…</option>
                       {Object.entries(SHORT_REASONS).map(([id, text]) => <option key={id} value={id}>{text}</option>)}
                     </select>
                   </Field>
                 ) : null}
-                <span className="num ml-auto text-sm font-semibold">{total} pairs</span>
+                <span className="num ml-auto text-sm font-semibold">{nPairs(total)}</span>
                 {sending ? (
                   <Button
                     onClick={() => {
@@ -137,10 +137,10 @@ export function TransferDetail({ transfer: t, notify, onBack }: { transfer: Tran
                         if (sending) {
                           actions.dispatch(t.id, carrier, me.id);
                           setPlace(t.to);
-                          return `${total} pairs are on the way to ${name(t.to)}`;
+                          return `${nPairs(total)} are on the way to ${name(t.to)}`;
                         }
                         actions.receive(t.id, place, reason || undefined, me.id);
-                        return `${total} pairs received at ${name(place)}`;
+                        return `${nPairs(total)} received at ${name(place)}`;
                       })
                     }
                   >
@@ -184,12 +184,12 @@ export function TransferDetail({ transfer: t, notify, onBack }: { transfer: Tran
 
         <Card title="What happened">
           <ol className="space-y-1.5 text-sm">
-            <li>{formatDateTime(t.requestedAt)} · {who(t.requestedBy)} asked for {pairsOf(t.lines)} pairs{t.note ? `: ${t.note}` : ''}</li>
+            <li>{formatDateTime(t.requestedAt)} · {who(t.requestedBy)} asked for {nPairs(pairsOf(t.lines))}{t.note ? `: ${t.note}` : ''}</li>
             {t.cancelled ? <li>{formatDateTime(t.cancelled.at)} · {who(t.cancelled.by)} cancelled: {t.cancelled.reason}</li> : null}
-            {t.dispatch ? <li>{formatDateTime(t.dispatch.at)} · {who(t.dispatch.by)} sent {pairsOf(t.dispatch.lots)} pairs{t.dispatch.carrier ? ` with ${t.dispatch.carrier}` : ''} ({line(t.dispatch.lots)})</li> : null}
-            {t.receipts.map((r) => <li key={r.at}>{formatDateTime(r.at)} · {who(r.by)} received {pairsOf(r.lots)} pairs at {name(r.place)} ({line(r.lots)})</li>)}
+            {t.dispatch ? <li>{formatDateTime(t.dispatch.at)} · {who(t.dispatch.by)} sent {nPairs(pairsOf(t.dispatch.lots))}{t.dispatch.carrier ? ` with ${t.dispatch.carrier}` : ''} ({line(t.dispatch.lots)})</li> : null}
+            {t.receipts.map((r) => <li key={r.at}>{formatDateTime(r.at)} · {who(r.by)} received {nPairs(pairsOf(r.lots))} at {name(r.place)} ({line(r.lots)})</li>)}
             {t.shortage ? <li>{formatDateTime(t.shortage.at)} · {who(t.shortage.by)} reported a shortage: {SHORT_REASONS[t.shortage.reason]}</li> : null}
-            {t.writeOffs.map((r) => <li key={r.at}>{formatDateTime(r.at)} · {who(r.by)} wrote off {pairsOf(r.lots)} pairs: {r.reason}{me.role === 'owner' ? ` (${formatINR(r.value)})` : ''}</li>)}
+            {t.writeOffs.map((r) => <li key={r.at}>{formatDateTime(r.at)} · {who(r.by)} wrote off {nPairs(pairsOf(r.lots))}: {r.reason}{me.role === 'owner' ? ` (${formatINR(r.value)})` : ''}</li>)}
           </ol>
         </Card>
       </div>

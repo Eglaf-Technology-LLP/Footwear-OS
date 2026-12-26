@@ -14,6 +14,9 @@ export interface Picked {
 }
 export const NOTHING_PICKED: Picked = { count: {}, scans: {} };
 
+/** "1 pair", "3 pairs". */
+export const nPairs = (n: number): string => `${n} ${n === 1 ? 'pair' : 'pairs'}`;
+
 export interface LotQty {
   batchId: string;
   qty: number;

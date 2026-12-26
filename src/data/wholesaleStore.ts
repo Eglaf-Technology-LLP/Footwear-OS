@@ -30,7 +30,29 @@ export interface DispatchInput {
   transport: Transport;
 }
 
+/** The order being typed, kept so that a phone call or a page change does not lose it. */
+export interface DraftGroup {
+  /** Design and colour, see designColours(). */
+  key: string;
+  /** Missing until typed: the price list rate is used. */
+  rate?: string;
+  set: string;
+  sets: string;
+  qty: Record<string, number>;
+}
+export interface OrderDraft {
+  partyId: string;
+  dueOn: string;
+  note: string;
+  brokerId: string;
+  bps: string;
+  groups: DraftGroup[];
+}
+export const EMPTY_ORDER: OrderDraft = { partyId: '', dueOn: '', note: '', brokerId: '', bps: '', groups: [] };
+
 interface WholesaleState {
+  draft: OrderDraft;
+  setDraft: (patch: Partial<OrderDraft>) => void;
   lists: PriceLists;
   orders: SalesOrder[];
   dispatches: Dispatch[];
@@ -76,6 +98,8 @@ export function lotsForPacking(order: SalesOrder, packing: Packing, dispatches: 
 }
 
 export const useWholesale = createModuleStore<WholesaleState>('wholesale', (set, get) => ({
+  draft: EMPTY_ORDER,
+  setDraft: (patch) => set((s) => ({ draft: { ...s.draft, ...patch } })),
   lists: {},
   orders: [],
   dispatches: [],

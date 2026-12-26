@@ -1,6 +1,6 @@
 import type { Paise } from '../domain/money';
 import { nowIso, uid } from '../lib/util';
-import { freeStock, NOTHING_PICKED, takeLots, variantLabel, type LotQty, type Picked } from './lots';
+import { freeStock, nPairs, NOTHING_PICKED, takeLots, variantLabel, type LotQty, type Picked } from './lots';
 import { createModuleStore } from './moduleStore';
 import { useCounter, useData } from './store';
 import type { Batch } from './types';
@@ -145,7 +145,7 @@ export const useTransfers = createModuleStore<TransfersState>('transfers', (set,
         lines, receipts: [], writeOffs: [], ...(input.note.trim() ? { note: input.note.trim() } : {}),
       };
       set((s) => ({ transfers: [t, ...s.transfers] }));
-      d.log('module', `${t.no}: ${placeName(t.to)} asked ${placeName(t.from)} for ${pairsOf(lines)} pairs`, staffId);
+      d.log('module', `${t.no}: ${placeName(t.to)} asked ${placeName(t.from)} for ${nPairs(pairsOf(lines))}`, staffId);
       return t;
     },
 
@@ -165,7 +165,7 @@ export const useTransfers = createModuleStore<TransfersState>('transfers', (set,
       if (lots.length === 0) throw new Error('Scan or type the pairs you are sending');
       d.addMovements(
         lots.map((l) => ({ ...l, qty: -l.qty, reason: 'transfer_out' as const, refId: id, locationId: t.from })),
-        `${t.no}: ${pairsOf(lots)} pairs sent from ${placeName(t.from)} to ${placeName(t.to)}`, staffId,
+        `${t.no}: ${nPairs(pairsOf(lots))} sent from ${placeName(t.from)} to ${placeName(t.to)}`, staffId,
       );
       save({ ...t, dispatch: { at: nowIso(), by: staffId, lots, ...(carrier.trim() ? { carrier: carrier.trim() } : {}) } });
     },
@@ -186,13 +186,13 @@ export const useTransfers = createModuleStore<TransfersState>('transfers', (set,
       const got = pairsOf(lots);
       const left = [...way.values()].reduce((a, n) => a + n, 0) - got;
       if (place === t.from && got === 0) throw new Error('Scan or type the pairs that came back');
-      if (place === t.to && left > 0 && !reason) throw new Error(`${left} pair(s) are short. Choose the reason.`);
+      if (place === t.to && left > 0 && !reason) throw new Error(`${nPairs(left)} short. Choose the reason.`);
       if (got > 0) {
         d.addMovements(
           lots.map((l) => ({ ...l, reason: 'transfer_in' as const, refId: id, locationId: place })),
-          `${t.no}: ${got} pairs received at ${placeName(place)}${left > 0 ? `, ${left} still open` : ''}`, staffId,
+          `${t.no}: ${nPairs(got)} received at ${placeName(place)}${left > 0 ? `, ${left} still open` : ''}`, staffId,
         );
-      } else d.log('module', `${t.no}: nothing arrived at ${placeName(place)}, ${left} pairs open`, staffId);
+      } else d.log('module', `${t.no}: nothing arrived at ${placeName(place)}, ${nPairs(left)} open`, staffId);
       const at = nowIso();
       const next: Transfer = { ...t, receipts: got > 0 ? [...t.receipts, { at, by: staffId, lots, place }] : t.receipts };
       if (place === t.to && left > 0 && reason) next.shortage = { at, by: staffId, reason };
@@ -212,7 +212,7 @@ export const useTransfers = createModuleStore<TransfersState>('transfers', (set,
       const d = useData.getState();
       const lots = [...onTheWay(t)].map(([batchId, qty]) => ({ batchId, qty }));
       const value = lots.reduce((a, l) => a + l.qty * (d.batches.find((b) => b.id === l.batchId)?.landedCost ?? 0), 0);
-      const text = `${t.no}: ${pairsOf(lots)} pairs lost on the way, ${reason.trim()}`;
+      const text = `${t.no}: ${nPairs(pairsOf(lots))} lost on the way, ${reason.trim()}`;
       if (value > 0) {
         d.postVoucher({
           kind: 'stock', text, refId: id, staffId,

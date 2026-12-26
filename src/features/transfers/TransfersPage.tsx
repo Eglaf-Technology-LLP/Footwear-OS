@@ -116,7 +116,7 @@ function NewTransfer({ draft, setDraft, notify, onSave }: { draft: Draft; setDra
   const there = useMemo(() => sumByVariant(batches, stockByBatch(movements, draft.from)), [batches, movements, draft.from]);
   const place = (label: string, key: 'from' | 'to') => (
     <Field label={label}>
-      <select className={inputClass} value={draft[key]} onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}>
+      <select aria-label={label} className={inputClass} value={draft[key]} onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}>
         {locations.map((l) => (
           <option key={l.id} value={l.id}>{l.name}</option>
         ))}
@@ -124,6 +124,7 @@ function NewTransfer({ draft, setDraft, notify, onSave }: { draft: Draft; setDra
     </Field>
   );
   const pairs = Object.values(draft.qty).reduce((a, n) => a + n, 0);
+  if (locations.length < 2) return <p className="p-6 text-center text-sm text-slate-500">There is only one place. The owner can add a store or godown in Settings.</p>;
   return (
     <>
       <Card>
