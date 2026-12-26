@@ -4,7 +4,9 @@ import type { Paise } from '../domain/money';
 import { closeShift as computeClose, type NoteCounts, type ShiftCloseResult } from '../domain/shift';
 import { financialYear, formatBillNumber } from '../domain/billNumber';
 import { DEMO_SETTINGS, DEMO_STAFF, buildDemoData } from './demo';
-import { findOpenShift, shiftFigures } from './selectors';
+import { planCount, type CountInput, type CountRows } from './count';
+import { planLotCorrection, type LotEdit } from './lotCorrection';
+import { findOpenShift, shiftFigures, stockByBatch } from './selectors';
 import { emptyDraft, planPurchase, purchasesFromBatches, type PurchaseDraft, type ReceiveInput } from './purchase';
 import type {
   ApprovalRequest,
@@ -18,10 +20,12 @@ import type {
   Design,
   LineApproval,
   LineState,
+  LotCorrection,
   Purchase,
   Settings,
   Shift,
   Staff,
+  StockCount,
   StockMovement,
   Variant,
   Vendor,
@@ -49,6 +53,8 @@ interface DataState {
   movements: StockMovement[];
   vendors: Vendor[];
   purchases: Purchase[];
+  stockCounts: StockCount[];
+  lotCorrections: LotCorrection[];
   bills: Bill[];
   shifts: Shift[];
   cashMovements: CashMovement[];
@@ -66,6 +72,10 @@ interface DataState {
   saveDesign: (design: Design, staffId: string) => void;
   addVendor: (vendor: Omit<Vendor, 'id'>, staffId: string) => Vendor;
   receivePurchase: (input: ReceiveInput, staffId: string) => Purchase;
+  /** Brings the system to the counted pairs. Owner or manager. */
+  saveCount: (input: CountInput, staffId: string) => StockCount;
+  /** Puts typing mistakes in a saved lot right. Owner only: it can lower a floor price. */
+  correctLot: (lotNo: number, edits: LotEdit[], reason: string, staffId: string) => { tagsChanged: boolean };
 }
 
 function freshData() {
@@ -73,6 +83,8 @@ function freshData() {
     settings: DEMO_SETTINGS,
     staff: DEMO_STAFF,
     ...buildDemoData(),
+    stockCounts: [] as StockCount[],
+    lotCorrections: [] as LotCorrection[],
     bills: [] as Bill[],
     shifts: [] as Shift[],
     cashMovements: [] as CashMovement[],
@@ -154,6 +166,34 @@ export const useData = create<DataState>()(
           audit: [auditEvent('stock_received', `Lot ${plan.purchase.lotNo}: ${pairs} pairs received`, staffId, value), ...s.audit],
         });
         return plan.purchase;
+      },
+
+      saveCount: (input, staffId) => {
+        requireStockRole(staffId);
+        const s = get();
+        const plan = planCount(input, { variants: s.variants, batches: s.batches, stock: stockByBatch(s.movements) }, staffId);
+        const value = plan.count.lines.reduce((a, l) => a + l.value, 0);
+        const wrong = plan.count.lines.filter((l) => l.counted !== l.expected).length;
+        commit({
+          stockCounts: [plan.count, ...s.stockCounts],
+          movements: [...s.movements, ...plan.movements],
+          audit: [auditEvent('stock_counted', `${plan.count.lines.length} sizes counted, ${wrong} different`, staffId, value), ...s.audit],
+        });
+        return plan.count;
+      },
+
+      correctLot: (lotNo, edits, reason, staffId) => {
+        const s = get();
+        if (s.staff.find((x) => x.id === staffId)?.role !== 'owner') throw new Error('Only the owner can correct a saved lot');
+        const plan = planLotCorrection(lotNo, edits, reason, s, staffId);
+        commit({
+          batches: plan.batches,
+          variants: plan.variants,
+          movements: [...s.movements, ...plan.movements],
+          lotCorrections: [plan.correction, ...s.lotCorrections],
+          audit: [auditEvent('lot_corrected', `Lot ${lotNo} corrected: ${plan.correction.reason}`, staffId), ...s.audit],
+        });
+        return { tagsChanged: plan.tagsChanged };
       },
 
       log: (kind, text, staffId, amount) =>
@@ -386,6 +426,32 @@ export const usePurchaseDraft = create<DraftState>()(
       clearDraft: () => set({ draft: emptyDraft() }),
     }),
     { name: 'fos-purchase-draft-v1', version: 1 },
+  ),
+);
+
+/** The count in progress. Several people can add to it before the owner or a manager saves it. */
+interface CountState {
+  rows: CountRows;
+  countedBy: string[];
+  setRow: (variantId: string, row: CountRows[string] | null, staffId: string) => void;
+  clearCount: () => void;
+}
+
+export const useStockCount = create<CountState>()(
+  persist(
+    (set) => ({
+      rows: {},
+      countedBy: [],
+      setRow: (variantId, row, staffId) =>
+        set((s) => {
+          const rows = { ...s.rows };
+          if (row) rows[variantId] = row;
+          else delete rows[variantId];
+          return { rows, countedBy: s.countedBy.includes(staffId) ? s.countedBy : [...s.countedBy, staffId] };
+        }),
+      clearCount: () => set({ rows: {}, countedBy: [] }),
+    }),
+    { name: 'fos-count-v1', version: 1 },
   ),
 );
 

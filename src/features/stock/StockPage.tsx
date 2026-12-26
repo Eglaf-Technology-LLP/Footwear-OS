@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Boxes, Pencil } from 'lucide-react';
+import { Boxes, ClipboardCheck, Pencil } from 'lucide-react';
 import { Button, Stat } from '../../components/ui';
 import { DesignImage } from '../../components/DesignImage';
 import { formatINR } from '../../domain/money';
@@ -7,6 +7,7 @@ import { stockByBatch } from '../../data/selectors';
 import { useCounter, useData } from '../../data/store';
 import type { Design } from '../../data/types';
 import { compareSizes } from '../../domain/sizes';
+import { go } from '../../lib/router';
 import { daysSince } from '../../lib/util';
 import { DesignDialog } from '../stockin/DesignDialog';
 
@@ -54,9 +55,14 @@ export function StockPage({ notify }: { notify: (message: string) => void }) {
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto max-w-6xl p-4">
-        <h1 className="flex items-center gap-2 text-xl font-semibold">
-          <Boxes size={22} /> Stock by size
-        </h1>
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="flex items-center gap-2 text-xl font-semibold">
+            <Boxes size={22} /> Stock by size
+          </h1>
+          <Button onClick={() => go('count')}>
+            <ClipboardCheck size={16} /> Count stock
+          </Button>
+        </div>
         <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
           <Stat label="Pairs in stock" value={String(view.pairs)} />
           <Stat label="Designs" value={String(view.rows.length)} />

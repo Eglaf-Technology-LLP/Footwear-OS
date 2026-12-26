@@ -96,7 +96,7 @@ export interface Purchase {
   createdAt: string;
 }
 
-export type MovementReason = 'opening' | 'purchase' | 'sale' | 'sale_return';
+export type MovementReason = 'opening' | 'purchase' | 'sale' | 'sale_return' | 'adjustment' | 'damage';
 
 export interface StockMovement {
   id: string;
@@ -105,6 +105,28 @@ export interface StockMovement {
   reason: MovementReason;
   refId?: string;
   at: string;
+}
+
+export type CountReason = 'not_found' | 'damaged' | 'found' | 'entry_mistake';
+
+/** A finished count of some sizes, with what the system said at that moment. */
+export interface StockCount {
+  id: string;
+  at: string;
+  countedBy: string[];
+  approvedBy: string;
+  note?: string;
+  lines: { variantId: string; expected: number; counted: number; value: Paise; reason?: CountReason }[];
+}
+
+/** A typing mistake put right in a saved lot, with the old and new values. */
+export interface LotCorrection {
+  id: string;
+  lotNo: number;
+  at: string;
+  staffId: string;
+  reason: string;
+  changes: string[];
 }
 
 export type LineState = 'ok' | 'needs_approval' | 'pending' | 'rejected';
@@ -231,6 +253,8 @@ export type AuditKind =
   | 'design_saved'
   | 'vendor_added'
   | 'stock_received'
+  | 'stock_counted'
+  | 'lot_corrected'
   | 'demo_reset';
 
 export interface AuditEvent {

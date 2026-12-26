@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Lock, PackagePlus, Plus, Search, Tags } from 'lucide-react';
+import { Lock, PackagePlus, Pencil, Plus, Search, Tags } from 'lucide-react';
 import { DesignImage } from '../../components/DesignImage';
 import { Button } from '../../components/ui';
 import { checkDraft, localDay, type DraftLine } from '../../data/purchase';
@@ -13,6 +13,7 @@ import { CATEGORY_DEFAULTS } from './catalog';
 import { DesignDialog } from './DesignDialog';
 import { Field, RupeeInput, inputClass } from './Field';
 import { LineCard } from './LineCard';
+import { LotDialog } from './LotDialog';
 import { VendorDialog } from './VendorDialog';
 
 type Notify = (message: string, tone?: 'info' | 'warn' | 'error') => void;
@@ -62,6 +63,8 @@ function StockIn({
   const [query, setQuery] = useState('');
   const [dialog, setDialog] = useState<'design' | 'vendor' | null>(null);
   const [showErrors, setShowErrors] = useState(false);
+  const [correcting, setCorrecting] = useState<number | null>(null);
+  const [retag, setRetag] = useState<number | null>(null);
   const [saved, setSaved] = useState<{ lotNo: number; pairs: number } | null>(null);
 
   const check = useMemo(
@@ -152,6 +155,17 @@ function StockIn({
             </span>
             <Button tone="success" onClick={() => onPrintTags(saved.lotNo)}>
               <Tags size={16} /> Print {saved.pairs} tags
+            </Button>
+          </div>
+        ) : null}
+
+        {retag !== null ? (
+          <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-amber-50 p-3 ring-1 ring-amber-200">
+            <span className="text-sm font-medium text-amber-900">
+              The MRP or floor price of lot {retag} changed, so the tags on its pairs are wrong. Print new ones before selling.
+            </span>
+            <Button tone="warning" onClick={() => onPrintTags(retag)}>
+              <Tags size={16} /> Print new tags
             </Button>
           </div>
         ) : null}
@@ -300,8 +314,21 @@ function StockIn({
           ) : null}
         </section>
 
-        <PastLots purchases={purchases} batches={batches} isOwner={isOwner} onPrintTags={onPrintTags} />
+        <PastLots purchases={purchases} batches={batches} isOwner={isOwner} onPrintTags={onPrintTags} onCorrect={setCorrecting} />
       </div>
+
+      {correcting !== null ? (
+        <LotDialog
+          lotNo={correcting}
+          staffId={staffId}
+          onClose={() => setCorrecting(null)}
+          onSaved={(tagsChanged) => {
+            notify(`Lot ${correcting} corrected`);
+            if (tagsChanged) setRetag(correcting);
+            setCorrecting(null);
+          }}
+        />
+      ) : null}
 
       {dialog === 'design' ? (
         <DesignDialog
@@ -332,11 +359,13 @@ function PastLots({
   batches,
   isOwner,
   onPrintTags,
+  onCorrect,
 }: {
   purchases: readonly Purchase[];
   batches: readonly Batch[];
   isOwner: boolean;
   onPrintTags: (lotNo: number) => void;
+  onCorrect: (lotNo: number) => void;
 }) {
   return (
     <section aria-label="Lots received">
@@ -367,7 +396,12 @@ function PastLots({
                   {isOwner ? (
                     <td className="num px-2 py-2 text-right">{formatINR(lot.reduce((a, b) => a + b.landedCost * b.qtyReceived, 0), true)}</td>
                   ) : null}
-                  <td className="px-3 py-2 text-right">
+                  <td className="px-3 py-2 text-right whitespace-nowrap">
+                    {isOwner ? (
+                      <Button tone="ghost" className="py-1" onClick={() => onCorrect(p.lotNo)} aria-label={`Correct lot ${p.lotNo}`}>
+                        <Pencil size={15} /> Correct
+                      </Button>
+                    ) : null}
                     <Button tone="ghost" className="py-1" onClick={() => onPrintTags(p.lotNo)}>
                       <Tags size={15} /> Tags
                     </Button>

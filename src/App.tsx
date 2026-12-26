@@ -2,13 +2,14 @@ import { useCallback, useEffect, useState } from 'react';
 import { Boxes, Footprints, LayoutGrid, PackagePlus, ReceiptText, RefreshCw, RotateCcw, Smartphone, Tags, Wallet, Wifi, WifiOff } from 'lucide-react';
 import { PinPad } from './components/PinPad';
 import { StaffBadge, Toast } from './components/ui';
-import { listenForOtherTabs, useApprovals, useCounter, useData, usePurchaseDraft } from './data/store';
+import { listenForOtherTabs, useApprovals, useCounter, useData, usePurchaseDraft, useStockCount } from './data/store';
 import { go, useRoute, type Route } from './lib/router';
 import { CounterPage } from './features/counter/CounterPage';
 import { OwnerPage } from './features/owner/OwnerPage';
 import { ShiftPage } from './features/shift/ShiftPage';
 import { TagsPage } from './features/tags/TagsPage';
 import { StockInPage } from './features/stockin/StockInPage';
+import { CountPage } from './features/count/CountPage';
 import { StockPage } from './features/stock/StockPage';
 import { BillsPage } from './features/bills/BillsPage';
 
@@ -92,6 +93,7 @@ export function App() {
     useApprovals.setState({ requests: [] });
     useCounter.getState().clearCart();
     usePurchaseDraft.getState().clearDraft();
+    useStockCount.getState().clearCount();
     setActiveStaff(null);
     go('counter');
   };
@@ -120,7 +122,7 @@ export function App() {
                 go(r);
               }}
               className={`relative inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-medium ${
-                route === r ? 'bg-indigo-50 text-indigo-700' : 'text-slate-600 hover:bg-slate-100'
+                route === r || (r === 'stock' && route === 'count') ? 'bg-indigo-50 text-indigo-700' : 'text-slate-600 hover:bg-slate-100'
               }`}
             >
               <Icon size={16} />
@@ -175,6 +177,7 @@ export function App() {
           />
         ) : null}
         {route === 'stock' ? <StockPage notify={notify} /> : null}
+        {route === 'count' ? <CountPage notify={notify} /> : null}
         {route === 'bills' ? <BillsPage notify={notify} /> : null}
       </main>
 

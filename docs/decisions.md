@@ -134,3 +134,21 @@ Each entry records what was decided, why, and what it costs. Newest last.
 **Open.**
 - Saving to Supabase needs one server function, so that a delivery is saved completely or not at all.
 - Costs are entered without GST where it is claimed back; the purchase GST itself is not recorded.
+
+## 16. Stock count and lot corrections (27 Dec 2026)
+
+**Decision.**
+- A size is counted as a whole. Scanned pairs stay in their own lot; for the rest, a missing pair is taken from the oldest lot, because untagged sales also take the oldest.
+- An empty size is "not counted" and never changes. None on the shelf must be typed as 0.
+- The count page does not show the system's figure. The owner or a manager reviews the differences, gives each a reason and saves.
+- If a size's stock moves after it was counted, it must be counted again. Nothing is saved while a bill is open on that counter.
+- Differences become new stock movements (`adjustment` or `damage`). Missing and extra pairs are valued separately, so one cannot hide the other.
+- Only the owner corrects a saved lot: pairs, cost, MRP, floor and selling price, with a reason. The old values are kept, and bills already made keep their cost.
+
+**Why.** A manager who could lower a floor price would not need the owner's approval to sell below it.
+
+**Cost.** The Stock page still shows quantities to everyone, so a salesperson who wants to know the system's figure can look there.
+
+**Open.**
+- The database needs tables for counts and corrections, and server functions to save them: lots and stock movements cannot be changed by clients today.
+- A lot size corrected to 0 pairs needs the database check `qty_received > 0` relaxed.
