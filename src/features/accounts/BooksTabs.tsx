@@ -23,10 +23,11 @@ export function DayBook({ vouchers, period, notify }: Books & { notify: Notify }
   const stored = useData((s) => s.vouchers);
   const moves = useData((s) => s.cashMovements);
   const parties = useData((s) => s.parties);
+  const staff = useData((s) => s.staff);
   const [wrong, setWrong] = useState<Voucher | null>(null);
   const [reason, setReason] = useState('');
   const rows = vouchers.filter((v) => inPeriod(v.at, period)).reverse();
-  const name = (id: string | undefined) => parties.find((p) => p.id === id)?.name;
+  const name = (id: string | undefined) => (parties.find((p) => p.id === id) ?? staff.find((p) => p.id === id))?.name;
 
   return (
     <>
@@ -88,12 +89,13 @@ export function DayBook({ vouchers, period, notify }: Books & { notify: Notify }
 
 export function LedgerTab({ vouchers, period, fixed }: Books & { fixed?: AccountId }) {
   const parties = useData((s) => s.parties);
+  const staff = useData((s) => s.staff);
   const [choice, setChoice] = useState<string>('a:sales');
   const picked = fixed ? `a:${fixed}` : choice;
   const id = picked.slice(2);
   const isParty = picked.startsWith('p:');
   const view = ledgerView(vouchers, period, (l) => (isParty ? l.partyId === id : l.account === id));
-  const title = isParty ? (parties.find((p) => p.id === id)?.name ?? '') : ACCOUNTS[id as AccountId].name;
+  const title = isParty ? ((parties.find((p) => p.id === id) ?? staff.find((p) => p.id === id))?.name ?? '') : ACCOUNTS[id as AccountId].name;
 
   return (
     <>
@@ -105,6 +107,9 @@ export function LedgerTab({ vouchers, period, fixed }: Books & { fixed?: Account
             </optgroup>
             <optgroup label="People">
               {parties.map((p) => <option key={p.id} value={`p:${p.id}`}>{p.name}</option>)}
+            </optgroup>
+            <optgroup label="Staff">
+              {staff.map((p) => <option key={p.id} value={`p:${p.id}`}>{p.name}</option>)}
             </optgroup>
           </select>
         </Field>

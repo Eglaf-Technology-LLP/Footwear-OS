@@ -9,6 +9,7 @@ import {
   MODE_NAMES, change, count, groupFacts, namesOf, paymentModes, percent, saleFacts, stockAge, totalFacts, type GroupBy, type GroupRow, type SaleFact,
 } from '../../data/reports';
 import { useData } from '../../data/store';
+import { inTransitByBatch, inTransitValue, useTransfers } from '../../data/transfersStore';
 import { formatINR } from '../../domain/money';
 import { formatDate } from '../../lib/util';
 import { Field, inputClass } from '../stockin/Field';
@@ -234,6 +235,8 @@ function PeopleTab({ facts, period }: { facts: SaleFact[]; period: Period }) {
 
 function StockTab({ store, showCost }: { store: string; showCost: boolean }) {
   const data = useData();
+  const transfers = useTransfers((s) => s.transfers);
+  const onWay = [...inTransitByBatch(transfers).values()].reduce((a, n) => a + n, 0);
   const { bands, lots } = useMemo(() => stockAge(data, store), [data, store]);
   const sum = (pick: (r: (typeof bands)[number]) => number) => bands.reduce((a, r) => a + pick(r), 0);
   const costColumn = <T extends { cost: number }>(): Column<T>[] => (showCost ? [{ head: 'At cost', right: true, cell: (r) => formatINR(r.cost) }] : []);
@@ -244,6 +247,7 @@ function StockTab({ store, showCost }: { store: string; showCost: boolean }) {
         {showCost ? <Stat label="Value at cost" value={money(sum((r) => r.cost))} /> : null}
         <Stat label="Value at selling price" value={money(sum((r) => r.selling))} />
       </div>
+      {onWay > 0 && !store ? <p className="text-sm text-slate-600">Not in these figures: {count(onWay, 'pair')} on the way between stores{showCost ? `, ${money(inTransitValue(transfers, data.batches))} at cost` : ''}.</p> : null}
       <Table
         rows={bands}
         keyOf={(r) => r.label}

@@ -7,7 +7,7 @@ import { allVouchers } from './books';
 import { drawerCash } from './accounts';
 import { inPeriod, quickPeriod, type Period, type QuickPeriod } from './period';
 import { findOpenShift, stockByBatch } from './selectors';
-import { count, groupFacts, namesOf, paymentModes, percent, saleFacts, stockAge, totalFacts, type SaleFact } from './reports';
+import { EXPENSE_ACCOUNTS, count, groupFacts, namesOf, paymentModes, percent, saleFacts, stockAge, totalFacts, type SaleFact } from './reports';
 import type { DataState } from './store';
 
 /*
@@ -134,8 +134,6 @@ export interface Answer {
   understood: string;
   lines: string[];
 }
-
-const EXPENSE_ACCOUNTS = ['rent', 'electricity', 'transport', 'other_expense', 'salary', 'commission'];
 
 export function answer(u: Extract<Understanding, { ok: true }>, d: DataState, viewer: StaffRole, today?: string): Answer {
   const p: Period = quickPeriod(u.period, today);

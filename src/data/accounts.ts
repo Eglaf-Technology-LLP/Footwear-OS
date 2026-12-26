@@ -96,6 +96,8 @@ export function reverseEntry(voucherId: string, reason: string, staffId: string)
   const state = reversalState(v, d.vouchers);
   if (state === 'reversed') throw new Error('This entry is already reversed');
   if (state === 'is_reversal') throw new Error('This is a reversal. Make the entry again instead.');
+  // The Staff page remembers which month is paid, so only it can undo a salary or an advance.
+  if (v.refId && v.lines.some((l) => l.account === 'salary' || l.account === 'staff_advance')) throw new Error('Undo a salary or a staff advance on the Staff page');
   const why = reason.trim();
   if (why.length < 3) throw new Error('Give a reason');
   const text = `Reversed "${v.text}": ${why}`;

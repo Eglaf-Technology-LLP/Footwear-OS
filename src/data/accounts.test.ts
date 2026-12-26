@@ -160,3 +160,8 @@ it('writes a Tally file that balances and survives odd names', () => {
   // Every ledger that an entry uses is in the ledgers file, but for Cash.
   for (const [, name] of vouchers.matchAll(/<LEDGERNAME>(.*?)<\/LEDGERNAME>/g)) if (name !== 'Cash') expect(ledgers).toContain(`<NAME>${name}</NAME>`);
 });
+
+it('leaves a salary to the Staff page, which knows the month is paid', () => {
+  const v = s().recordMoney({ direction: 'out', mode: 'upi', amount: 100, account: 'salary', text: 'Staff payment', staffId: OWNER, refId: 'run-1' });
+  expect(() => reverseEntry(v.id, 'Wrong', OWNER)).toThrow(/Staff page/);
+});

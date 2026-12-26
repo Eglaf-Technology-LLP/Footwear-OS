@@ -24,6 +24,13 @@ const PARTS: Record<string, string> = {
   'fos-count-v1': 'Stock count going on',
   'fos-accounts-v1': 'Bank statement lines',
   'fos-gst-v1': 'Addresses for e-invoice',
+  'fos-team-v1': 'Attendance and salary',
+  'fos-karigar-v1': 'Karigar jobs and material',
+  'fos-orders-v1': 'Wedding orders',
+  'fos-online-v1': 'Online orders',
+  'fos-webcart-v1': 'Catalog cart',
+  'fos-payables-v1': 'Vendor terms and debit notes',
+  'fos-customers-v1': 'Consents and WhatsApp messages',
   'fos-backup-v1': 'Last backup date',
 };
 const partName = (key: string) => PARTS[key] ?? key.replace(/^fos-|-v\d+$/g, '').replaceAll('-', ' ').replace(/^./, (c) => c.toUpperCase());

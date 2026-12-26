@@ -230,6 +230,9 @@ export function stockAge(d: Pick<DataState, 'movements' | 'batches' | 'variants'
   return { bands, lots: [...lots.values()].sort((a, b) => b.days - a.days || b.pairs - a.pairs) };
 }
 
+/** By account, not by voucher kind: material bought and karigar advances are also saved as kind "expense". */
+export const EXPENSE_ACCOUNTS: readonly string[] = ['rent', 'electricity', 'transport', 'other_expense', 'salary', 'commission'];
+
 /** Message for the owner at closing time. No profit in it: a phone gets shown around. */
 export function dailySummary(d: DataState, day: string): string {
   const p = { from: day, to: day };
@@ -241,7 +244,7 @@ export function dailySummary(d: DataState, day: string): string {
   const cancelled = d.bills.filter((b) => b.cancelledAt && inPeriod(b.cancelledAt, p));
   const returns = d.salesReturns.filter((r) => inPeriod(r.at, p));
   const spent = d.vouchers.filter((v) => inPeriod(v.at, p))
-    .flatMap((v) => v.lines).filter((l) => ['rent', 'electricity', 'transport', 'other_expense', 'salary'].includes(l.account)).reduce((a, l) => a + l.amount, 0);
+    .flatMap((v) => v.lines).filter((l) => EXPENSE_ACCOUNTS.includes(l.account)).reduce((a, l) => a + l.amount, 0);
   const shifts = d.shifts.filter((s) => s.closedAt && inPeriod(s.closedAt, p));
   const short = shifts.reduce((a, s) => a + (s.difference ?? 0), 0);
   const live = bills.filter((b) => b.status !== 'cancelled');
