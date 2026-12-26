@@ -104,7 +104,7 @@ export function Table<T>({ rows, columns, keyOf, empty }: { rows: readonly T[]; 
           {rows.map((r) => (
             <tr key={keyOf(r)} className="border-t border-slate-100">
               {columns.map((c, i) => (
-                <td key={i} className={`px-3 py-2 ${c.right ? 'num text-right' : ''}`}>
+                <td key={i} className={`px-3 py-2 ${c.right ? 'num text-right' : '[&>button]:text-left'}`}>
                   {c.cell(r)}
                 </td>
               ))}
