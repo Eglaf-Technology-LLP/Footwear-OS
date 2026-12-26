@@ -1,4 +1,5 @@
 import type { Paise } from '../domain/money';
+import { isMadeToOrder } from './selectors';
 import { designColours, sumByVariant, type DesignColour } from './lots';
 import { daysSince } from '../lib/util';
 import type { Batch, Bill, Design, SalesReturn, Variant } from './types';
@@ -129,7 +130,7 @@ export function suggestAll(
   const first = new Map<string, string>();
   for (const b of data.batches) if (b.receivedAt < (first.get(b.variantId) ?? '~')) first.set(b.variantId, b.receivedAt);
   return new Map(
-    data.variants.map((v) => {
+    data.variants.filter((v) => !isMadeToOrder(v)).map((v) => {
       const s = speed.get(v.id);
       const since = first.get(v.id);
       return [

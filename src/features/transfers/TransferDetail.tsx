@@ -33,7 +33,7 @@ export function TransferDetail({ transfer: t, notify, onBack }: { transfer: Tran
   const receiving = status === 'in_transit' || status === 'short';
   const way = useMemo(() => sumByVariant(batches, onTheWay(t)), [batches, t]);
   const webOrders = useOnline((s) => s.orders);
-  const free = useMemo(() => sumByVariant(batches, freeStock(movements, t.from, cart, settings.locationId, webOrders)), [batches, movements, t.from, cart, settings.locationId, webOrders]);
+  const free = useMemo(() => sumByVariant(batches, freeStock(movements, t.from, cart, settings.locationId, webOrders, { shelfOnly: true })), [batches, movements, t.from, cart, settings.locationId, webOrders]);
   const asked = new Map(t.lines.map((l) => [l.variantId, l.qty]));
   const limit = sending ? asked : way;
   const groups = designColours(designs, variants)

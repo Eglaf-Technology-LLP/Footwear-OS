@@ -156,7 +156,7 @@ export const useTransfers = createModuleStore<TransfersState>('transfers', (set,
       requirePlace(t.from, staffId, 'send these pairs');
       const d = useData.getState();
       const p = get().picked[id] ?? NOTHING_PICKED;
-      const free = freeStock(d.movements, t.from, useCounter.getState().lines, d.settings.locationId, useOnline.getState().orders);
+      const free = freeStock(d.movements, t.from, useCounter.getState().lines, d.settings.locationId, useOnline.getState().orders, { shelfOnly: true });
       const lots: LotQty[] = [];
       for (const [variantId, qty] of Object.entries(p.count)) {
         const asked = t.lines.find((l) => l.variantId === variantId)?.qty ?? 0;

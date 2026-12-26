@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { accountTotals, partyBalance } from '../domain/ledger';
 import { receiveJob, closeJob, useKarigar } from './karigarStore';
+import { deleteCustomer } from './customersStore';
 import { books } from './moneyRules';
+import { freeByBatch, publicCatalog } from './online';
 import { resetModuleStores } from './moduleStore';
 import { checkOrderPrice, isCovered, orderAlert, orderMessage, orderMoney, type Order } from './orders';
 import {
@@ -89,6 +91,27 @@ describe('order', () => {
     expect(() => takeFromStock(last.id, last.items[0]!.id, 'st-priya')).toThrow(/No free pair/); // four pairs, all promised
   });
 
+  it('keeps its pairs from every other sale until it is delivered or cancelled', () => {
+    const o = book();
+    ready(o);
+    const mine = s().batches.filter((b) => b.lotNo === Math.max(...s().batches.map((x) => x.lotNo)));
+    const free = (id: string) => freeByBatch(s().movements, [], 'loc-main', Date.now()).get(id);
+    expect(mine.map((b) => free(b.id))).toEqual([0, 0]);
+    expect(freeByBatch(s().movements, [], 'loc-main', Date.now(), undefined, { shelfOnly: true }).get(mine[0]!.id)).toBe(1); // may move to another store
+    const plan = planDelivery(o, 0, 'st-priya');
+    const sale = {
+      shiftId: 'x', createdBy: 'st-priya', priceMode: 'inclusive' as const, docType: plan.bill.docType, lines: plan.lines, listTotal: plan.bill.listTotal,
+      lineDiscount: 0, billDiscount: 0, taxable: plan.bill.taxable, tax: plan.bill.tax, cgst: plan.bill.cgst, sgst: plan.bill.sgst, igst: 0,
+      byRate: plan.bill.byRate, roundOff: 0, total: plan.bill.total, profit: 0, payments: [{ mode: 'upi' as const, amount: plan.bill.total }],
+    };
+    expect(() => s().saveBill(sale)).toThrow(/kept for a wedding order/);
+    expect(publicCatalog(s(), ['d-WM-101', 'd-KD-601'], [], Date.now()).flatMap((d) => d.sizes).some((x) => x.colour.includes('order'))).toBe(false);
+    expect(() => deleteCustomer(o.customerId, 'st-owner')).toThrow(/still open/);
+    cancelOrder({ orderId: o.id, reason: 'Wedding moved', refund: 100_000, pay: { how: 'cash' }, staffId: 'st-manager' });
+    expect(mine.map((b) => free(b.id))).toEqual([1, 1]);
+    deleteCustomer(o.customerId, 'st-owner');
+    expect(getOrder(o.id).items.map((i) => i.person)).toEqual(['Pair 1', 'Pair 2']);
+  });
   it('is made by a karigar, who is owed the wage', () => {
     const o = book();
     const rates = { [o.items[0]!.id]: 70_000, [o.items[1]!.id]: 20_000 };

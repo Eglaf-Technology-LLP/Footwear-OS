@@ -7,11 +7,13 @@ import { giveJob, useKarigar } from './karigarStore';
 import { books, checkPay, commitModule, payFields, payText, requireSenior, requireStaff, type Pay } from './moneyRules';
 import { createModuleStore } from './moduleStore';
 import {
-  approvalFrom, approvalKey, checkOrderPrice, familySizes, isCovered, itemBatch, itemColour, itemSize, orderMoney, orderNo, orderStage, orderTotal, usualPrice,
+  approvalFrom, approvalKey, checkOrderPrice, familySizes, isCovered, itemBatch, itemColour, keptPairs, itemSize, orderMoney, orderNo, orderStage, orderTotal, usualPrice,
   type Order, type OrderItem, type OrderPriceCheck,
 } from './orders';
+import { freeByBatch } from './online';
+import { useOnline } from './onlineStore';
 import { findVariant, localDay } from './purchase';
-import { findOpenShift, policyOf, stockByBatch } from './selectors';
+import { findOpenShift, policyOf, setKeptSource, stockByBatch } from './selectors';
 import { useApprovals, useData } from './store';
 import type { ApprovalRequest, Bill, Party, Payment, SavedLine } from './types';
 
@@ -20,6 +22,8 @@ interface OrdersState {
 }
 
 export const useOrders = createModuleStore<OrdersState>('orders', () => ({ orders: [] }));
+
+setKeptSource((locationId, options) => keptPairs(useOrders.getState().orders, useData.getState(), locationId, options));
 
 const data = () => useData.getState();
 const hereStock = () => stockByBatch(data().movements, data().settings.locationId);
@@ -214,24 +218,19 @@ export function takeFromStock(orderId: string, itemId: string, staffId: string):
   const stage = stageOf(o);
   if (stage !== 'booked' && !(stage === 'ready' && item.batchId)) throw new Error('This order has moved on and cannot be changed');
   if (item.batchId) {
-    const { batchId: _, ...rest } = item;
+    const { batchId: _, heldAt: _place, ...rest } = item;
     put({ ...o, items: o.items.map((i) => (i.id === itemId ? rest : i)) }, { by: staffId, text: `${item.person}: to be made, not from stock` });
     return;
   }
   const s = data();
   const variant = findVariant(s.variants, item.designId, itemSize(item), item.colour);
-  // A pair already promised to someone in another open order is not free.
-  const free = new Map(hereStock());
-  for (const x of useOrders.getState().orders) {
-    const stage = stageOf(x);
-    if (stage === 'delivered' || stage === 'cancelled') continue;
-    for (const i of x.items) if (i.batchId) free.set(i.batchId, (free.get(i.batchId) ?? 0) - 1);
-  }
+  // A pair already promised to someone else, here or online, is not free.
+  const free = freeByBatch(s.movements, useOnline.getState().orders, s.settings.locationId, Date.now());
   const batch = variant && pickBatchForVariant(variant.id, s.batches, free);
   if (!variant || !batch) throw new Error(`No free pair of size ${itemSize(item)}${item.colour ? ` ${item.colour}` : ''} in this store`);
   if (item.price > batch.mrp) throw new Error(`The agreed price is above the MRP ${formatINR(batch.mrp)} printed on that pair`);
   put(
-    { ...o, items: o.items.map((i) => (i.id === itemId ? { ...i, batchId: batch.id, listPrice: listPriceOf(variant, batch), floor: batch.floorPrice } : i)) },
+    { ...o, items: o.items.map((i) => (i.id === itemId ? { ...i, batchId: batch.id, heldAt: s.settings.locationId, listPrice: listPriceOf(variant, batch), floor: batch.floorPrice } : i)) },
     { by: staffId, text: `${item.person}: pair taken from lot ${batch.lotNo}` },
   );
 }
@@ -405,6 +404,24 @@ export function refundAdvance(orderId: string, amount: Paise, pay: Pay, staffId:
   if (amount > left) throw new Error(`Only ${formatINR(left)} of advance is left`);
   checkPay(pay, 'out', amount);
   giveBack(o, amount, pay, staffId, `order ${orderNo(o)}`);
+}
+
+/** For a customer who asks to be deleted: an open order stops it, finished ones lose names and photos. */
+export function hasOpenOrder(customerId: string): boolean {
+  return useOrders.getState().orders.some((o) => o.customerId === customerId && !['delivered', 'cancelled'].includes(stageOf(o)));
+}
+export function eraseFromBookings(customerId: string): void {
+  commitModule(useOrders, {
+    orders: useOrders.getState().orders.map((o) => {
+      if (o.customerId !== customerId) return o;
+      const { note: _n, ...rest } = o;
+      return {
+        ...rest,
+        items: o.items.map(({ photo: _p, details: _d, ...i }, n) => ({ ...i, person: `Pair ${n + 1}` })),
+        history: o.history.map((h) => ({ ...h, text: 'Removed on request' })),
+      };
+    }),
+  });
 }
 
 export const customerOf = (o: Order, parties: readonly Party[]): Party | undefined => parties.find((p) => p.id === o.customerId);

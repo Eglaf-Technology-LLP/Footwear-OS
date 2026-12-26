@@ -4,7 +4,8 @@ import { karigarMoney, partyBooks, receiptOfPurchase } from './karigarStore';
 import { books, checkPay, commitModule, payFields, payText, requireSenior, sideBalance, type Pay } from './moneyRules';
 import { createModuleStore } from './moduleStore';
 import { openBills, planPurchaseReturn, type DebitNote, type ReturnPlan, type VendorTerms } from './payables';
-import { stockByBatch } from './selectors';
+import { freeByBatch } from './online';
+import { useOnline } from './onlineStore';
 import { useData } from './store';
 import type { Batch } from './types';
 
@@ -95,7 +96,7 @@ export function previewReturn(purchaseId: string, lines: PurchaseReturnInput['li
       }
     : undefined;
   return planPurchaseReturn({
-    purchase, lines, lot: s.batches.filter((b) => b.lotNo === purchase.lotNo), stock: stockByBatch(s.movements, s.settings.locationId),
+    purchase, lines, lot: s.batches.filter((b) => b.lotNo === purchase.lotNo), stock: freeByBatch(s.movements, useOnline.getState().orders, s.settings.locationId, Date.now()),
     earlier: usePayables.getState().notes, ...(wageOf ? { wageOf } : {}),
   });
 }

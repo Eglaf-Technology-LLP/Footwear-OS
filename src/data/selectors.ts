@@ -1,6 +1,6 @@
 import type { ShiftFigures } from '../domain/shift';
 import type { StaffPolicy } from '../domain/pricing';
-import type { Bill, CartLine, CashMovement, PaymentMode, SalesReturn, Shift, Staff, StockMovement } from './types';
+import type { Bill, CartLine, CashMovement, PaymentMode, SalesReturn, Shift, Staff, StockMovement, Variant } from './types';
 
 export const MAIN_LOCATION = 'loc-main';
 
@@ -93,3 +93,21 @@ export function salesByStaff(bills: readonly Bill[]): Map<string, StaffSales> {
   }
   return map;
 }
+
+/** Leaves out one order (its own bill may take its pairs), or the pairs made for one person. */
+export interface KeptOptions {
+  exceptOrder?: string;
+  shelfOnly?: boolean;
+}
+let keptSource: (locationId: string, options: KeptOptions) => Map<string, number> = () => new Map();
+
+/** The wedding order store says here which pairs are promised, so that selling pages need not know it. */
+export function setKeptSource(source: typeof keptSource): void {
+  keptSource = source;
+}
+
+/** Pairs kept for wedding orders at one place, by lot. */
+export const keptByBatch = (locationId: string, options: KeptOptions = {}): Map<string, number> => keptSource(locationId, options);
+
+/** A pair made for one person's order has its own colour name, for example "Maroon (order 12-1)". */
+export const isMadeToOrder = (v: Pick<Variant, 'colour'>): boolean => /\(order \d+-\d+\)$/.test(v.colour);

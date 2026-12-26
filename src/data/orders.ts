@@ -4,6 +4,7 @@ import { decidePrice, discountPercent, type ApprovalReason, type StaffPolicy } f
 import { normaliseSize } from '../domain/sizes';
 import { formatDate } from '../lib/util';
 import { dayDiff } from './karigar';
+import { isMadeToOrder } from './selectors';
 import { findVariant } from './purchase';
 import type { ApprovalRequest, Batch, Bill, Party, Settings, Variant } from './types';
 
@@ -36,6 +37,8 @@ export interface OrderItem {
   floor: Paise;
   /** A pair taken from the shop's stock instead of being made. */
   batchId?: string;
+  /** Where that pair is kept. */
+  heldAt?: string;
 }
 
 export interface PriceApproval {
@@ -85,8 +88,6 @@ export function itemColour(o: Pick<Order, 'no' | 'items'>, item: OrderItem): str
   return `${item.colour.trim()} (order ${o.no}-${o.items.findIndex((i) => i.id === item.id) + 1})`.trim();
 }
 
-const MADE_TO_ORDER = /\(order \d+-\d+\)$/;
-
 export interface UsualPrice {
   list: Paise;
   floor: Paise;
@@ -94,7 +95,7 @@ export interface UsualPrice {
 
 /** Today's price of this size, or of the dearest size when this one was never stocked. */
 export function usualPrice(designId: string, size: string, colour: string, data: { variants: readonly Variant[]; batches: readonly Batch[] }): UsualPrice | null {
-  const own = data.variants.filter((v) => v.designId === designId && !MADE_TO_ORDER.test(v.colour));
+  const own = data.variants.filter((v) => v.designId === designId && !isMadeToOrder(v));
   const exact = own.find((v) => v.size.toLowerCase() === size.toLowerCase() && v.colour.toLowerCase() === colour.trim().toLowerCase());
   const variant = exact ?? [...own].sort((a, b) => b.listPrice - a.listPrice)[0];
   if (!variant) return null;
@@ -177,6 +178,29 @@ export function itemBatch(o: Order, item: OrderItem, data: { variants: readonly 
   if (item.batchId) return data.batches.find((b) => b.id === item.batchId && (stock.get(b.id) ?? 0) > 0);
   const v = findVariant(data.variants, item.designId, itemSize(item), itemColour(o, item));
   return v && data.batches.find((b) => b.variantId === v.id && (stock.get(b.id) ?? 0) > 0);
+}
+
+/** Pairs promised to people whose order is still open, by lot. */
+export function keptPairs(
+  orders: readonly Order[],
+  data: { variants: readonly Variant[]; batches: readonly Batch[]; bills: readonly Bill[] },
+  locationId: string,
+  options: { exceptOrder?: string; shelfOnly?: boolean },
+): Map<string, number> {
+  const map = new Map<string, number>();
+  const keep = (id: string) => map.set(id, (map.get(id) ?? 0) + 1);
+  for (const o of orders) {
+    if (o.cancelled || o.id === options.exceptOrder || data.bills.some((b) => b.orderId === o.id && b.status !== 'cancelled')) continue;
+    for (const i of o.items) {
+      if (i.batchId) {
+        if (!i.heldAt || i.heldAt === locationId) keep(i.batchId);
+      } else if (!options.shelfOnly) {
+        const v = findVariant(data.variants, i.designId, itemSize(i), itemColour(o, i));
+        for (const b of v ? data.batches.filter((x) => x.variantId === v.id) : []) keep(b.id);
+      }
+    }
+  }
+  return map;
 }
 
 export function orderStage(

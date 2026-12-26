@@ -4,7 +4,7 @@ import { pickRate, taxForLine } from '../domain/gst';
 import type { Paise } from '../domain/money';
 import { compareSizes } from '../domain/sizes';
 import { buildLookups, computeCart, listPriceOf, newLine, taxRuleFor } from './cart';
-import { stockByBatch } from './selectors';
+import { isMadeToOrder, keptByBatch, stockByBatch, type KeptOptions } from './selectors';
 import type { Batch, CartLine, Design, Location, SavedLine, Settings, ShoeStyle, Staff, StockMovement, Variant } from './types';
 
 /*
@@ -74,10 +74,10 @@ export function reservedByBatch(orders: readonly OnlineOrder[], locationId: stri
   return map;
 }
 
-/** Stock of one place less the pairs kept aside for online orders. */
-export function freeByBatch(movements: readonly StockMovement[], orders: readonly OnlineOrder[], locationId: string, now: number, exceptId?: string) {
+/** Stock of one place less the pairs kept aside for online and wedding orders. */
+export function freeByBatch(movements: readonly StockMovement[], orders: readonly OnlineOrder[], locationId: string, now: number, exceptId?: string, kept: KeptOptions = {}) {
   const free = stockByBatch(movements, locationId);
-  for (const [id, qty] of reservedByBatch(orders, locationId, now, exceptId)) free.set(id, (free.get(id) ?? 0) - qty);
+  for (const [id, qty] of [...reservedByBatch(orders, locationId, now, exceptId), ...keptByBatch(locationId, kept)]) free.set(id, (free.get(id) ?? 0) - qty);
   return free;
 }
 
@@ -149,7 +149,7 @@ export function publicCatalog(d: ShopData, published: readonly string[], orders:
       id: x.id, name: x.name, category: x.category, occasion: x.occasion, style: x.style,
       colourHex: x.colourHex, accentHex: x.accentHex, photos: [...(x.photos ?? [])],
       sizes: d.variants
-        .filter((v) => v.designId === x.id)
+        .filter((v) => v.designId === x.id && !isMadeToOrder(v))
         .sort((a, b) => a.colour.localeCompare(b.colour) || compareSizes(a.size, b.size))
         .map((v) => {
           const o = offer(v);
