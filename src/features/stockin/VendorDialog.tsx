@@ -8,7 +8,7 @@ import { Field, inputClass } from './Field';
 const GSTIN = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 
 export function VendorDialog({ staffId, onSaved, onClose }: { staffId: string; onSaved: (v: Vendor) => void; onClose: () => void }) {
-  const addVendor = useData((s) => s.addVendor);
+  const addVendor = useData((s) => s.saveParty);
   const [kind, setKind] = useState<Vendor['kind']>('karigar');
   const [name, setName] = useState('');
   const [mobile, setMobile] = useState('');

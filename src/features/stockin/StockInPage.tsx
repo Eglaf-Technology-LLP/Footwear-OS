@@ -54,7 +54,8 @@ function StockIn({
   const variants = useData((s) => s.variants);
   const batches = useData((s) => s.batches);
   const purchases = useData((s) => s.purchases);
-  const vendors = useData((s) => s.vendors);
+  const parties = useData((s) => s.parties);
+  const vendors = useMemo(() => parties.filter((p) => p.kind === 'vendor' || p.kind === 'karigar'), [parties]);
   const receivePurchase = useData((s) => s.receivePurchase);
   const draft = usePurchaseDraft((s) => s.draft);
   const setDraft = usePurchaseDraft((s) => s.setDraft);
@@ -68,8 +69,8 @@ function StockIn({
   const [saved, setSaved] = useState<{ lotNo: number; pairs: number } | null>(null);
 
   const check = useMemo(
-    () => checkDraft(draft, { designs, variants, batches, purchases, vendors }, settings),
-    [draft, designs, variants, batches, purchases, vendors, settings],
+    () => checkDraft(draft, { designs, variants, batches, purchases, parties }, settings),
+    [draft, designs, variants, batches, purchases, parties, settings],
   );
 
   const matches = useMemo(() => {
@@ -223,6 +224,11 @@ function StockIn({
             <Field label="Other charges">
               <RupeeInput value={draft.other} onChange={(e) => setDraft({ other: e.target.value })} />
             </Field>
+            {settings.composition ? null : (
+              <Field label="GST on the vendor's bill">
+                <RupeeInput value={draft.gst ?? ''} onChange={(e) => setDraft({ gst: e.target.value })} />
+              </Field>
+            )}
           </div>
           <p className="mt-2 text-xs text-slate-500">
             Freight, packing and other charges are shared equally by every pair.{' '}

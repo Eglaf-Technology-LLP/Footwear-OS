@@ -22,6 +22,7 @@ export function ShiftPage({ notify }: { notify: Notify }) {
   const shifts = useData((s) => s.shifts);
   const bills = useData((s) => s.bills);
   const cash = useData((s) => s.cashMovements);
+  const returns = useData((s) => s.salesReturns);
   const openShiftAction = useData((s) => s.openShift);
   const closeShiftAction = useData((s) => s.closeShift);
   const addCash = useData((s) => s.addCashMovement);
@@ -40,7 +41,7 @@ export function ShiftPage({ notify }: { notify: Notify }) {
   const [result, setResult] = useState<(ShiftCloseResult & { shiftId: string }) | null>(null);
 
   const seesFigures = active?.role === 'owner' || active?.role === 'manager';
-  const figures = open ? shiftFigures(open, bills, cash) : null;
+  const figures = open ? shiftFigures(open, bills, cash, returns) : null;
   const shiftBills = useMemo(() => (open ? bills.filter((b) => b.shiftId === open.id) : []), [open, bills]);
   const nonCash = paymentTotals(shiftBills);
 

@@ -17,6 +17,7 @@ export function StockPage({ notify }: { notify: (message: string) => void }) {
   const variants = useData((s) => s.variants);
   const batches = useData((s) => s.batches);
   const movements = useData((s) => s.movements);
+  const locationId = useData((s) => s.settings.locationId);
   const staff = useData((s) => s.staff);
   const activeId = useCounter((s) => s.activeStaffId);
   const role = staff.find((s) => s.id === activeId)?.role;
@@ -25,7 +26,7 @@ export function StockPage({ notify }: { notify: (message: string) => void }) {
   const [editing, setEditing] = useState<Design | null>(null);
 
   const view = useMemo(() => {
-    const stock = stockByBatch(movements);
+    const stock = stockByBatch(movements, locationId);
     let pairs = 0;
     let value = 0;
     let broken = 0;
@@ -50,7 +51,7 @@ export function StockPage({ notify }: { notify: (message: string) => void }) {
       return { design: d, manyColours, sizes, total, oldest, gaps };
     });
     return { rows, pairs, value, broken };
-  }, [designs, variants, batches, movements]);
+  }, [designs, variants, batches, movements, locationId]);
 
   return (
     <div className="h-full overflow-y-auto">

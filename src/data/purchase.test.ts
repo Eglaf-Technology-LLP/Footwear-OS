@@ -8,7 +8,7 @@ import { stockByBatch } from './selectors';
 
 const data = buildDemoData();
 const TODAY = '2026-12-27';
-const salim = data.vendors.find((v) => v.name.includes('Salim'))!;
+const salim = data.parties.find((v) => v.name.includes('Salim'))!;
 
 const line = (patch: Partial<DraftLine> = {}): DraftLine => ({
   key: 'k1', designId: 'd-WM-101', colour: 'Maroon', sizes: ['7', '8', '12'], qty: { '8': '3', '12': '1' },

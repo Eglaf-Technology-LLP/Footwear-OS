@@ -74,7 +74,7 @@ export function CounterPage({ notify }: { notify: Notify }) {
     () => buildLookups({ designs, variants, batches, staff: staffList }),
     [designs, variants, batches, staffList],
   );
-  const stock = useMemo(() => stockByBatch(movements), [movements]);
+  const stock = useMemo(() => stockByBatch(movements, settings.locationId), [movements, settings.locationId]);
   const available = useMemo(() => availableByBatch(stock, cartQtyByBatch(lines)), [stock, lines]);
   const active = activeStaffId ? lookups.staff.get(activeStaffId) : undefined;
   const openShift = findOpenShift(shifts);
@@ -349,7 +349,9 @@ export function CounterPage({ notify }: { notify: Notify }) {
         approvedBy: l.approval?.approvedBy,
       };
     });
-    const bill = saveBill({
+    let bill: Bill;
+    try {
+      bill = saveBill({
       shiftId: openShift.id,
       createdBy: active.id,
       customerMobile: customerMobile || undefined,
@@ -371,6 +373,10 @@ export function CounterPage({ notify }: { notify: Notify }) {
       profit: result.profit,
       payments,
     });
+    } catch (e) {
+      notify(e instanceof Error ? e.message : 'The bill was not saved', 'error');
+      return;
+    }
     clearCart();
     setReceipt(bill);
     notify(`Bill ${bill.billNo} saved at ${formatTime(bill.billedAt)}`);

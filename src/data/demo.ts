@@ -1,12 +1,29 @@
 import { FOOTWEAR_SLAB_2025 } from '../domain/gst';
 import { rupees } from '../domain/money';
+import { MAIN_LOCATION } from './selectors';
 import { purchasesFromBatches } from './purchase';
-import type { Batch, Design, Purchase, Settings, Staff, StockMovement, Variant, Vendor } from './types';
+import type { Batch, Design, Purchase, Settings, Staff, StockMovement, Variant, Location, Party } from './types';
 
 /**
  * Demo data so the prototype runs with no server. Names are fictional.
  * Batches deliberately have different costs (lot 1 vs lot 4) to show batch-wise profit.
  */
+
+export const DEMO_LOCATIONS: Location[] = [
+  { id: MAIN_LOCATION, name: 'Main Bazaar Store', kind: 'store' },
+  { id: 'loc-station', name: 'Station Road Store', kind: 'store' },
+  { id: 'loc-godown', name: 'Godown', kind: 'godown' },
+];
+
+/** Fictional people, so every module has someone to work with on the first day. */
+export const DEMO_PARTIES: Party[] = [
+  { id: 'c-sunita', kind: 'customer', name: 'Sunita Verma', mobile: '9811100001', creditLimit: 500_000, creditDays: 30, sizes: { Sunita: '5', Riya: '4' }, marketingConsent: true, consentAt: '2026-11-01T10:00:00.000Z' },
+  { id: 'c-amit', kind: 'customer', name: 'Amit Joshi', mobile: '9811100002', sizes: { Amit: '9' } },
+  { id: 'r-royal', kind: 'retailer', name: 'Royal Shoe House', mobile: '9811100003', gstin: '27AAACR1234A1Z5', stateCode: '27', creditLimit: 20_000_000, creditDays: 45, priceList: 'A', brokerId: 'b-dalal' },
+  { id: 'r-surat', kind: 'retailer', name: 'Surat Footwear Mart', mobile: '9811100004', gstin: '24AAACS1234B1Z3', stateCode: '24', creditLimit: 10_000_000, creditDays: 30, priceList: 'B' },
+  { id: 'b-dalal', kind: 'broker', name: 'Mahesh Dalal', mobile: '9811100005' },
+  { id: 't-city', kind: 'transporter', name: 'City Roadways', mobile: '9811100006' },
+];
 
 export const DEMO_SETTINGS: Settings = {
   businessName: 'Demo Footwear',
@@ -19,6 +36,8 @@ export const DEMO_SETTINGS: Settings = {
   priceMode: 'inclusive',
   composition: false,
   upiVpa: 'demofootwear@upi',
+  locationId: MAIN_LOCATION,
+  stateCode: '27',
   taxClasses: {
     footwear: FOOTWEAR_SLAB_2025,
     accessory_18: { kind: 'fixed', rate: 18 },
@@ -207,7 +226,7 @@ export interface DemoData {
   variants: Variant[];
   batches: Batch[];
   movements: StockMovement[];
-  vendors: Vendor[];
+  parties: Party[];
   purchases: Purchase[];
 }
 
@@ -250,5 +269,6 @@ export function buildDemoData(): DemoData {
       }
     }
   }
-  return { designs, variants, batches, movements, ...purchasesFromBatches(batches) };
+  const { parties, purchases } = purchasesFromBatches(batches);
+  return { designs, variants, batches, movements, purchases, parties: [...parties, ...DEMO_PARTIES] };
 }

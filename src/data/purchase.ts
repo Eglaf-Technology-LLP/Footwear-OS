@@ -3,7 +3,7 @@ import { rupees, type Paise } from '../domain/money';
 import { normaliseSize } from '../domain/sizes';
 import { uid } from '../lib/util';
 import { taxRuleFor } from './cart';
-import type { Batch, Design, Purchase, Settings, StockMovement, Variant, Vendor } from './types';
+import type { Batch, Design, Party, Purchase, Settings, StockMovement, Variant } from './types';
 
 /*
  * Receiving stock: what the person typed (PurchaseDraft, all text) is checked into a ReceiveInput
@@ -32,6 +32,8 @@ export interface PurchaseDraft {
   freight: string;
   packing: string;
   other: string;
+  /** GST on the vendor's bill, when it is claimed back. */
+  gst?: string;
   lines: DraftLine[];
 }
 
@@ -55,6 +57,7 @@ export interface ReceiveInput {
   freight: Paise;
   packing: Paise;
   otherCharges: Paise;
+  gst?: Paise;
   lines: ReceiveLine[];
 }
 
@@ -63,7 +66,7 @@ export interface StockData {
   variants: readonly Variant[];
   batches: readonly Batch[];
   purchases: readonly Purchase[];
-  vendors: readonly Vendor[];
+  parties: readonly Party[];
 }
 
 /** The local calendar day, YYYY-MM-DD. toISOString() would give yesterday before 5:30 am in India. */
@@ -133,7 +136,7 @@ export function checkDraft(draft: PurchaseDraft, data: StockData, settings: Sett
   const errors: string[] = [];
   const receivedOn = draft.receivedOn || today;
   const billNo = draft.vendorBillNo.trim();
-  const vendor = data.vendors.find((v) => v.id === draft.vendorId);
+  const vendor = data.parties.find((v) => v.id === draft.vendorId);
 
   if (draft.kind === 'purchase' && !vendor) errors.push('Choose the vendor or karigar');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(receivedOn) || Number.isNaN(Date.parse(receivedOn))) errors.push('Enter the date received');
@@ -155,6 +158,7 @@ export function checkDraft(draft: PurchaseDraft, data: StockData, settings: Sett
   const freight = charge(draft.freight, 'Freight');
   const packing = charge(draft.packing, 'Packing');
   const otherCharges = charge(draft.other, 'Other charges');
+  const gst = settings.composition ? 0 : charge(draft.gst ?? '', 'GST');
   const charges = freight + packing + otherCharges;
 
   const pairsOf = (l: DraftLine) => l.sizes.reduce((a, s) => a + (parsePairs(l.qty[s]) ?? 0), 0);
@@ -235,6 +239,7 @@ export function checkDraft(draft: PurchaseDraft, data: StockData, settings: Sett
   const check: DraftCheck = { errors, lines, pairs, goods, charges };
   if (errors.length === 0 && [...lines.values()].every((s) => s.errors.length === 0)) {
     check.input = { kind: draft.kind, receivedOn, freight, packing, otherCharges, lines: received };
+    if (gst) check.input.gst = gst;
     if (vendor) check.input.vendorId = vendor.id;
     if (billNo) check.input.vendorBillNo = billNo;
   }
@@ -252,7 +257,7 @@ export function planPurchase(input: ReceiveInput, data: StockData, staffId: stri
   let variantNo = Math.max(0, ...data.variants.map((v) => v.variantNo));
   const pairs = input.lines.reduce((a, l) => a + l.qty, 0);
   const extra = extraPerPair(input.freight + input.packing + input.otherCharges, pairs);
-  const vendor = data.vendors.find((v) => v.id === input.vendorId);
+  const vendor = data.parties.find((v) => v.id === input.vendorId);
   const receivedAt = (input.receivedOn === localDay(now) ? now : new Date(`${input.receivedOn}T12:00:00`)).toISOString();
 
   const purchase: Purchase = {
@@ -266,6 +271,7 @@ export function planPurchase(input: ReceiveInput, data: StockData, staffId: stri
     createdBy: staffId,
     createdAt: now.toISOString(),
   };
+  if (input.gst) purchase.gst = input.gst;
   if (vendor) purchase.vendorId = vendor.id;
   if (input.vendorBillNo) purchase.vendorBillNo = input.vendorBillNo;
 
@@ -310,8 +316,8 @@ export function planPurchase(input: ReceiveInput, data: StockData, staffId: stri
 }
 
 /** Rebuilds purchases and vendors from lots saved before purchases existed (and for the demo data). */
-export function purchasesFromBatches(batches: readonly Batch[]): { vendors: Vendor[]; purchases: Purchase[] } {
-  const vendors = new Map<string, Vendor>();
+export function purchasesFromBatches(batches: readonly Batch[]): { parties: Party[]; purchases: Purchase[] } {
+  const vendors = new Map<string, Party>();
   const purchases = new Map<string, Purchase>();
   for (const b of batches) {
     let vendor = vendors.get(b.vendor);
@@ -330,12 +336,13 @@ export function purchasesFromBatches(batches: readonly Batch[]): { vendors: Vend
         freight: 0,
         packing: 0,
         otherCharges: 0,
+        settled: true,
         createdAt: b.receivedAt,
       });
     }
   }
   return {
-    vendors: [...vendors.values()],
+    parties: [...vendors.values()],
     purchases: [...purchases.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
   };
 }

@@ -25,6 +25,7 @@ export function CountPage({ notify }: { notify: Notify }) {
   const variants = useData((s) => s.variants);
   const batches = useData((s) => s.batches);
   const movements = useData((s) => s.movements);
+  const locationId = useData((s) => s.settings.locationId);
   const activeId = useCounter((s) => s.activeStaffId);
   const rows = useStockCount((s) => s.rows);
   const setRow = useStockCount((s) => s.setRow);
@@ -36,7 +37,7 @@ export function CountPage({ notify }: { notify: Notify }) {
   const [category, setCategory] = useState('all');
   const [reviewing, setReviewing] = useState(false);
 
-  const system = useMemo(() => stockByVariant(batches, stockByBatch(movements)), [batches, movements]);
+  const system = useMemo(() => stockByVariant(batches, stockByBatch(movements, locationId)), [batches, movements, locationId]);
   const shown = useMemo(() => {
     const q = parseQuery(query);
     return designs.flatMap((d) => {

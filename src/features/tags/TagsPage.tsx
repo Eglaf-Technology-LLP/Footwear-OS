@@ -30,6 +30,7 @@ export function TagsPage({ notify, initialLot }: { notify: Notify; initialLot: n
   const variants = useData((s) => s.variants);
   const batches = useData((s) => s.batches);
   const movements = useData((s) => s.movements);
+  const locationId = settings.locationId;
   const staff = useData((s) => s.staff);
   const log = useData((s) => s.log);
   const activeId = useCounter((s) => s.activeStaffId);
@@ -40,7 +41,7 @@ export function TagsPage({ notify, initialLot }: { notify: Notify; initialLot: n
   // Opened from a lot: one tag for each of its pairs still in stock.
   const [copies, setCopies] = useState<Record<string, number>>(() => {
     if (initialLot === null) return {};
-    const stock = stockByBatch(movements);
+    const stock = stockByBatch(movements, locationId);
     return Object.fromEntries(
       batches.filter((b) => b.lotNo === initialLot).map((b) => [b.id, Math.max(0, stock.get(b.id) ?? 0)]),
     );
@@ -48,7 +49,7 @@ export function TagsPage({ notify, initialLot }: { notify: Notify; initialLot: n
   const [sheet, setSheet] = useState<{ row: TagRow; n: number }[] | null>(null);
 
   const rows = useMemo((): TagRow[] => {
-    const stock = stockByBatch(movements);
+    const stock = stockByBatch(movements, locationId);
     const vMap = new Map(variants.map((v) => [v.id, v]));
     const dMap = new Map(designs.map((d) => [d.id, d]));
     return batches
@@ -64,7 +65,7 @@ export function TagsPage({ notify, initialLot }: { notify: Notify; initialLot: n
         const q = filter.trim().toLowerCase();
         return !q || `${r.design.name} ${r.design.designNo} ${r.variant.size} ${r.variant.colour}`.toLowerCase().includes(q);
       });
-  }, [batches, variants, designs, movements, filter, lot]);
+  }, [batches, variants, designs, movements, filter, lot, locationId]);
 
   const selected = rows.filter((r) => (copies[r.batch.id] ?? 0) > 0);
   const totalTags = selected.reduce((a, r) => a + (copies[r.batch.id] ?? 0), 0);

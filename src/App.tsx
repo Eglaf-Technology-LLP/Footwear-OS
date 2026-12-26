@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Boxes, Footprints, LayoutGrid, PackagePlus, ReceiptText, RefreshCw, RotateCcw, Smartphone, Tags, Wallet, Wifi, WifiOff } from 'lucide-react';
+import { Footprints, LayoutDashboard, RefreshCw, RotateCcw, Wifi, WifiOff } from 'lucide-react';
 import { PinPad } from './components/PinPad';
 import { StaffBadge, Toast } from './components/ui';
 import { listenForOtherTabs, useApprovals, useCounter, useData, usePurchaseDraft, useStockCount } from './data/store';
-import { go, useRoute, type Route } from './lib/router';
+import { rehydrateModuleStore, resetModuleStores } from './data/moduleStore';
+import { go, useRoute } from './lib/router';
+import { MODULES, PINNED } from './modules';
+import { MenuPage } from './features/menu/MenuPage';
+import { CatalogPage } from './features/online/CatalogPage';
 import { CounterPage } from './features/counter/CounterPage';
 import { OwnerPage } from './features/owner/OwnerPage';
 import { ShiftPage } from './features/shift/ShiftPage';
@@ -13,15 +17,7 @@ import { CountPage } from './features/count/CountPage';
 import { StockPage } from './features/stock/StockPage';
 import { BillsPage } from './features/bills/BillsPage';
 
-const NAV: { route: Route; label: string; icon: typeof LayoutGrid }[] = [
-  { route: 'counter', label: 'Counter', icon: LayoutGrid },
-  { route: 'owner', label: "Owner's phone", icon: Smartphone },
-  { route: 'shift', label: 'Shift & cash', icon: Wallet },
-  { route: 'stock-in', label: 'Stock in', icon: PackagePlus },
-  { route: 'tags', label: 'Tags', icon: Tags },
-  { route: 'stock', label: 'Stock', icon: Boxes },
-  { route: 'bills', label: 'Bills', icon: ReceiptText },
-];
+const NAV = PINNED.flatMap((route) => MODULES.filter((m) => m.route === route));
 
 type ToastState = { message: string; tone: 'info' | 'warn' | 'error'; key: number } | null;
 
@@ -36,6 +32,11 @@ export function App() {
   const clearToast = useCallback(() => setToast(null), []);
 
   useEffect(() => listenForOtherTabs(), []);
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => rehydrateModuleStore(e.key);
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
 
   const settings = useData((s) => s.settings);
   const staff = useData((s) => s.staff);
@@ -72,14 +73,18 @@ export function App() {
       if (r.reason !== 'cancel_bill' || r.status !== 'approved' || !r.billId || !r.decidedBy) continue;
       const bill = bills.find((b) => b.id === r.billId);
       if (!bill || bill.status === 'cancelled') continue;
-      cancelBill(bill.id, r.note ?? 'Cancelled', r.decidedBy);
+      try {
+        cancelBill(bill.id, r.note ?? 'Cancelled', r.decidedBy);
+      } catch {
+        continue; // pairs of it came back meanwhile: the bill stays
+      }
       const who = staff.find((s) => s.id === r.decidedBy)?.name ?? 'Owner';
       notify(`Bill ${bill.billNo} cancelled with ${who}'s approval; stock is back`, 'warn');
     }
   }, [requests, bills, route, cancelBill, staff, notify]);
 
   const onPin = (pin: string): string | null => {
-    const s = staff.find((x) => x.pin === pin);
+    const s = staff.find((x) => x.pin === pin && !x.inactive);
     if (!s) return 'Wrong PIN';
     setActiveStaff(s.id);
     log('staff_switch', `${s.name} took the counter`, s.id);
@@ -94,9 +99,18 @@ export function App() {
     useCounter.getState().clearCart();
     usePurchaseDraft.getState().clearDraft();
     useStockCount.getState().clearCount();
+    resetModuleStores();
     setActiveStaff(null);
     go('counter');
   };
+
+  const current = MODULES.find((m) => m.route === route);
+  const Module = current?.Component;
+  const allowed = !active || !current || current.roles.includes(active.role);
+  const known = route === 'menu' || route === 'count' || Boolean(current);
+
+  // A customer's link: no PIN, no shop screens.
+  if (route === 'catalog') return <CatalogPage />;
 
   return (
     <div className="flex h-full flex-col">
@@ -134,6 +148,16 @@ export function App() {
               ) : null}
             </button>
           ))}
+          <button
+            type="button"
+            onClick={() => go('menu')}
+            className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-medium ${
+              route === 'menu' || (current?.Component && !PINNED.includes(route)) ? 'bg-indigo-50 text-indigo-700' : 'text-slate-600 hover:bg-slate-100'
+            }`}
+          >
+            <LayoutDashboard size={16} />
+            <span className="hidden sm:inline">All</span>
+          </button>
         </nav>
         <button
           type="button"
@@ -163,7 +187,7 @@ export function App() {
       </header>
 
       <main className="min-h-0 flex-1">
-        {route === 'counter' ? <CounterPage notify={notify} /> : null}
+        {route === 'counter' || !known ? <CounterPage notify={notify} /> : null}
         {route === 'owner' ? <OwnerPage /> : null}
         {route === 'shift' ? <ShiftPage notify={notify} /> : null}
         {route === 'tags' ? <TagsPage key={tagLot ?? 'all'} notify={notify} initialLot={tagLot} /> : null}
@@ -178,6 +202,11 @@ export function App() {
         ) : null}
         {route === 'stock' ? <StockPage notify={notify} /> : null}
         {route === 'count' ? <CountPage notify={notify} /> : null}
+        {route === 'menu' && active ? <MenuPage /> : null}
+        {Module && active && allowed ? <Module key={route} notify={notify} /> : null}
+        {Module && active && !allowed ? (
+          <p className="p-10 text-center text-slate-600">{active.name} cannot open this page. Ask the owner.</p>
+        ) : null}
         {route === 'bills' ? <BillsPage notify={notify} /> : null}
       </main>
 

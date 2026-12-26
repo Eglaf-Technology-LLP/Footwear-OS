@@ -32,6 +32,7 @@ export function CountReview({
   const variants = useData((s) => s.variants);
   const batches = useData((s) => s.batches);
   const movements = useData((s) => s.movements);
+  const locationId = useData((s) => s.settings.locationId);
   const saveCount = useData((s) => s.saveCount);
   const cartLines = useCounter((s) => s.lines);
   const rows = useStockCount((s) => s.rows);
@@ -41,7 +42,7 @@ export function CountReview({
   const [reasons, setReasons] = useState<Record<string, CountReason>>({});
   const [note, setNote] = useState('');
 
-  const stock = useMemo(() => stockByBatch(movements), [movements]);
+  const stock = useMemo(() => stockByBatch(movements, locationId), [movements, locationId]);
   const review = useMemo(() => reviewCount(rows, batches, stock), [rows, batches, stock]);
   const system = useMemo(() => stockByVariant(batches, stock), [batches, stock]);
   const variantOf = new Map(variants.map((v) => [v.id, v]));

@@ -16,6 +16,9 @@ export interface Settings {
   priceMode: PriceMode;
   composition: boolean;
   upiVpa: string;
+  /** The store or godown this device works in. */
+  locationId: string;
+  stateCode: string;
   taxClasses: Record<string, TaxRule>;
 }
 
@@ -30,6 +33,9 @@ export interface Staff {
   pin: string;
   maxDiscountPercent: number;
   color: string;
+  /** Left the job: kept for old bills, cannot log in. */
+  inactive?: boolean;
+  mobile?: string;
 }
 
 export type ShoeStyle = 'mojdi' | 'juti' | 'kolhapuri' | 'sandal' | 'kids' | 'accessory';
@@ -72,12 +78,38 @@ export interface Batch {
   vendor: string;
 }
 
-export interface Vendor {
+export type PartyKind = 'customer' | 'retailer' | 'vendor' | 'karigar' | 'broker' | 'transporter';
+export type PriceListId = 'retail' | 'A' | 'B' | 'C';
+
+/** Anyone the business deals with. One list, so a balance is always in one place. */
+export interface Party {
   id: string;
-  kind: 'vendor' | 'karigar';
+  kind: PartyKind;
   name: string;
   mobile?: string;
   gstin?: string;
+  address?: string;
+  stateCode?: string;
+  creditLimit?: Paise;
+  creditDays?: number;
+  priceList?: PriceListId;
+  brokerId?: string;
+  /** Marketing only with a recorded yes (DPDP Act). */
+  marketingConsent?: boolean;
+  consentAt?: string;
+  /** Sizes of the family: { Papa: '9', Riya: '5' }. */
+  sizes?: Record<string, string>;
+  birthday?: string;
+  createdAt?: string;
+}
+
+/** Vendors and karigar live in the same list as every other party. */
+export type Vendor = Party;
+
+export interface Location {
+  id: string;
+  name: string;
+  kind: 'store' | 'godown' | 'stall';
 }
 
 /** One delivery. Every pair in it carries its lot number on the tag. */
@@ -92,11 +124,15 @@ export interface Purchase {
   freight: Paise;
   packing: Paise;
   otherCharges: Paise;
+  /** GST on the vendor's bill, claimed back; not part of the landed cost. */
+  gst?: Paise;
+  /** Entered before the books started: nothing is owed for it. */
+  settled?: boolean;
   createdBy?: string;
   createdAt: string;
 }
 
-export type MovementReason = 'opening' | 'purchase' | 'sale' | 'sale_return' | 'adjustment' | 'damage';
+export type MovementReason = 'opening' | 'purchase' | 'sale' | 'sale_return' | 'adjustment' | 'damage' | 'transfer_out' | 'transfer_in' | 'purchase_return';
 
 export interface StockMovement {
   id: string;
@@ -104,6 +140,8 @@ export interface StockMovement {
   qty: number;
   reason: MovementReason;
   refId?: string;
+  /** Missing on rows saved before there was more than one place: the main store. */
+  locationId?: string;
   at: string;
 }
 
@@ -157,7 +195,8 @@ export interface CartLine {
   scanned: boolean;
 }
 
-export type PaymentMode = 'cash' | 'upi' | 'card';
+/** credit = udhaar on the customer's account; advance = money taken earlier for an order. */
+export type PaymentMode = 'cash' | 'upi' | 'card' | 'credit' | 'credit_note' | 'advance' | 'loyalty';
 
 export interface Payment {
   mode: PaymentMode;
@@ -192,6 +231,13 @@ export interface Bill {
   shiftId: string;
   createdBy: string;
   customerMobile?: string;
+  /** Needed for udhaar, wholesale and orders. */
+  customerId?: string;
+  channel?: 'retail' | 'wholesale' | 'order' | 'online';
+  /** The sales order or wedding order this bill came from. */
+  orderId?: string;
+  interState?: boolean;
+  locationId?: string;
   priceMode: PriceMode;
   docType: 'tax_invoice' | 'bill_of_supply';
   lines: SavedLine[];
@@ -238,6 +284,51 @@ export interface CashMovement {
   reason: string;
   staffId: string;
   at: string;
+  /** Set when the same money is already in the books as a voucher. */
+  voucherId?: string;
+}
+
+export interface SalesReturn {
+  id: string;
+  returnNo: string;
+  fy: string;
+  at: string;
+  billId: string;
+  billNo: string;
+  customerId?: string;
+  customerMobile?: string;
+  createdBy: string;
+  shiftId?: string;
+  lines: {
+    billLine: number;
+    variantId: string;
+    batchId: string;
+    qty: number;
+    rate: number;
+    taxable: Paise;
+    tax: Paise;
+    gross: Paise;
+    landedCost: Paise;
+    damaged: boolean;
+  }[];
+  taxable: Paise;
+  tax: Paise;
+  total: Paise;
+  reason: string;
+  settle: 'cash' | 'upi' | 'credit_note' | 'credit';
+  locationId?: string;
+}
+
+/** Money owed to a customer who returned something. The number is the return's number. */
+export interface CreditNote {
+  id: string;
+  no: string;
+  returnId: string;
+  amount: Paise;
+  used: Paise;
+  issuedAt: string;
+  expiresAt: string;
+  customerMobile?: string;
 }
 
 export type AuditKind =
@@ -255,6 +346,12 @@ export type AuditKind =
   | 'stock_received'
   | 'stock_counted'
   | 'lot_corrected'
+  | 'return_saved'
+  | 'party_saved'
+  | 'money'
+  | 'settings_changed'
+  | 'staff_saved'
+  | 'module'
   | 'demo_reset';
 
 export interface AuditEvent {

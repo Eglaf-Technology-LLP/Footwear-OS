@@ -1,12 +1,9 @@
 import { useSyncExternalStore } from 'react';
 
-export const ROUTES = ['counter', 'owner', 'shift', 'stock-in', 'tags', 'stock', 'count', 'bills'] as const;
-export type Route = (typeof ROUTES)[number];
+/** #/counter, #/order?id=12 … App.tsx decides which screen a route opens. */
+export type Route = string;
 
-function current(): Route {
-  const hash = window.location.hash.replace(/^#\/?/, '');
-  return (ROUTES as readonly string[]).includes(hash) ? (hash as Route) : 'counter';
-}
+const path = () => window.location.hash.replace(/^#\/?/, '');
 
 function subscribe(onChange: () => void): () => void {
   window.addEventListener('hashchange', onChange);
@@ -14,7 +11,12 @@ function subscribe(onChange: () => void): () => void {
 }
 
 export function useRoute(): Route {
-  return useSyncExternalStore(subscribe, current, () => 'counter');
+  return useSyncExternalStore(subscribe, () => path().split('?')[0] || 'counter', () => 'counter');
+}
+
+/** One value after the ? of the address, for links that open a certain record. */
+export function useRouteParam(name: string): string | null {
+  return useSyncExternalStore(subscribe, () => new URLSearchParams(path().split('?')[1] ?? '').get(name), () => null);
 }
 
 export function go(route: Route): void {

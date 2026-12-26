@@ -3,10 +3,13 @@ import { persist } from 'zustand/middleware';
 import type { Paise } from '../domain/money';
 import { closeShift as computeClose, type NoteCounts, type ShiftCloseResult } from '../domain/shift';
 import { financialYear, formatBillNumber } from '../domain/billNumber';
-import { DEMO_SETTINGS, DEMO_STAFF, buildDemoData } from './demo';
+import { assertBalanced, partyBalance, type AccountId, type Voucher } from '../domain/ledger';
+import { CREDIT_NOTE_DAYS, refundTotal, returnAmount, withinReturnDays } from '../domain/returns';
+import { allVouchers } from './books';
+import { DEMO_LOCATIONS, DEMO_PARTIES, DEMO_SETTINGS, DEMO_STAFF, buildDemoData } from './demo';
 import { planCount, type CountInput, type CountRows } from './count';
 import { planLotCorrection, type LotEdit } from './lotCorrection';
-import { findOpenShift, shiftFigures, stockByBatch } from './selectors';
+import { MAIN_LOCATION, findOpenShift, shiftFigures, stockByBatch } from './selectors';
 import { emptyDraft, planPurchase, purchasesFromBatches, type PurchaseDraft, type ReceiveInput } from './purchase';
 import type {
   ApprovalRequest,
@@ -17,18 +20,21 @@ import type {
   Bill,
   CartLine,
   CashMovement,
+  CreditNote,
   Design,
   LineApproval,
   LineState,
+  Location,
   LotCorrection,
+  Party,
   Purchase,
+  SalesReturn,
   Settings,
   Shift,
   Staff,
   StockCount,
   StockMovement,
   Variant,
-  Vendor,
 } from './types';
 import { nowIso, uid } from '../lib/util';
 
@@ -44,14 +50,42 @@ import { nowIso, uid } from '../lib/util';
 
 export type SaveBillInput = Omit<Bill, 'id' | 'billNo' | 'fy' | 'billedAt' | 'status' | 'synced'>;
 
-interface DataState {
+export interface MoneyInput {
+  /** in = the business receives money. */
+  direction: 'in' | 'out';
+  mode: 'cash' | 'upi' | 'card';
+  amount: Paise;
+  /** The other side: debtors for a customer, creditors for a vendor, rent for rent… */
+  account: AccountId;
+  partyId?: string;
+  text: string;
+  staffId: string;
+  /** Cash that did not pass through the counter drawer (the owner paid from home). */
+  outsideDrawer?: boolean;
+  refId?: string;
+}
+
+export interface ReturnInput {
+  billId: string;
+  lines: { billLine: number; qty: number; damaged: boolean }[];
+  reason: string;
+  settle: SalesReturn['settle'];
+  staffId: string;
+}
+
+export interface DataState {
   settings: Settings;
   staff: Staff[];
   designs: Design[];
   variants: Variant[];
   batches: Batch[];
   movements: StockMovement[];
-  vendors: Vendor[];
+  parties: Party[];
+  locations: Location[];
+  salesReturns: SalesReturn[];
+  creditNotes: CreditNote[];
+  vouchers: Voucher[];
+  returnSeq: Record<string, number>;
   purchases: Purchase[];
   stockCounts: StockCount[];
   lotCorrections: LotCorrection[];
@@ -70,7 +104,18 @@ interface DataState {
   markSynced: (billIds: readonly string[]) => void;
   /** Adds the design, or replaces the one with the same id. */
   saveDesign: (design: Design, staffId: string) => void;
-  addVendor: (vendor: Omit<Vendor, 'id'>, staffId: string) => Vendor;
+  /** Adds the party, or replaces the one with the same id. */
+  saveParty: (party: Omit<Party, 'id'> & { id?: string }, staffId: string) => Party;
+  saveLocation: (location: Omit<Location, 'id'> & { id?: string }, staffId: string) => void;
+  saveSettings: (patch: Partial<Settings>, staffId: string) => void;
+  saveStaff: (staff: Omit<Staff, 'id'> & { id?: string }, staffId: string) => void;
+  /** Receipt, payment or expense: into the books and, for cash, into the open shift's drawer. */
+  recordMoney: (input: MoneyInput) => Voucher;
+  /** A journal entry with no cash in it. Must balance. */
+  postVoucher: (voucher: Omit<Voucher, 'id' | 'at'>) => Voucher;
+  /** Moves pairs. Every row needs its place; use for transfers, vendor returns and similar. */
+  addMovements: (rows: Omit<StockMovement, 'id' | 'at'>[], text: string, staffId: string) => void;
+  saveReturn: (input: ReturnInput) => { ret: SalesReturn; note?: CreditNote };
   receivePurchase: (input: ReceiveInput, staffId: string) => Purchase;
   /** Brings the system to the counted pairs. Owner or manager. */
   saveCount: (input: CountInput, staffId: string) => StockCount;
@@ -83,6 +128,11 @@ function freshData() {
     settings: DEMO_SETTINGS,
     staff: DEMO_STAFF,
     ...buildDemoData(),
+    locations: DEMO_LOCATIONS,
+    salesReturns: [] as SalesReturn[],
+    creditNotes: [] as CreditNote[],
+    vouchers: [] as Voucher[],
+    returnSeq: {} as Record<string, number>,
     stockCounts: [] as StockCount[],
     lotCorrections: [] as LotCorrection[],
     bills: [] as Bill[],
@@ -121,8 +171,189 @@ export const useData = create<DataState>()(
       const requireStockRole = (staffId: string) => {
         if (!canEditStock(get().staff, staffId)) throw new Error('Only the owner or a manager can change stock');
       };
+      const roleOf = (staffId: string) => get().staff.find((x) => x.id === staffId)?.role;
+      const requireOwner = (staffId: string, what: string) => {
+        if (roleOf(staffId) !== 'owner') throw new Error(`Only the owner can ${what}`);
+      };
+      const here = () => get().settings.locationId;
       return {
       ...freshData(),
+
+      saveParty: (party, staffId) => {
+        const s = get();
+        const name = party.name.trim();
+        if (!name) throw new Error('Enter the name');
+        const old = s.parties.find((p) => p.id === party.id);
+        const senior = canEditStock(s.staff, staffId);
+        if (!senior && (party.kind !== 'customer' || (party.creditLimit ?? 0) !== (old?.creditLimit ?? 0) || (party.priceList ?? 'retail') !== (old?.priceList ?? 'retail'))) {
+          throw new Error('Only the owner or a manager can change credit, price list or business parties');
+        }
+        if (party.mobile && s.parties.some((p) => p.id !== party.id && p.kind === party.kind && p.mobile === party.mobile)) {
+          throw new Error('This mobile number is already in the list');
+        }
+        if (s.parties.some((p) => p.id !== party.id && p.kind === party.kind && !p.mobile && !party.mobile && p.name.toLowerCase() === name.toLowerCase())) {
+          throw new Error(`${name} is already in the list`);
+        }
+        const saved: Party = { ...party, name, id: party.id ?? uid(), createdAt: old?.createdAt ?? nowIso() };
+        commit({
+          parties: old ? s.parties.map((p) => (p.id === saved.id ? saved : p)) : [...s.parties, saved],
+          audit: [auditEvent('party_saved', `${name} ${old ? 'changed' : 'added'}`, staffId), ...s.audit],
+        });
+        return saved;
+      },
+
+      saveLocation: (location, staffId) => {
+        requireOwner(staffId, 'change stores');
+        const s = get();
+        if (!location.name.trim()) throw new Error('Enter the name');
+        const saved: Location = { ...location, name: location.name.trim(), id: location.id ?? uid() };
+        const exists = s.locations.some((l) => l.id === saved.id);
+        commit({
+          locations: exists ? s.locations.map((l) => (l.id === saved.id ? saved : l)) : [...s.locations, saved],
+          audit: [auditEvent('settings_changed', `Store ${saved.name} saved`, staffId), ...s.audit],
+        });
+      },
+
+      saveSettings: (patch, staffId) => {
+        requireOwner(staffId, 'change settings');
+        const s = get();
+        commit({
+          settings: { ...s.settings, ...patch },
+          audit: [auditEvent('settings_changed', `Settings changed: ${Object.keys(patch).join(', ')}`, staffId), ...s.audit],
+        });
+      },
+
+      saveStaff: (staff, staffId) => {
+        requireOwner(staffId, 'change staff');
+        const s = get();
+        if (!staff.name.trim()) throw new Error('Enter the name');
+        if (!/^\d{4}$/.test(staff.pin)) throw new Error('The PIN must be 4 digits');
+        if (s.staff.some((x) => x.id !== staff.id && x.pin === staff.pin)) throw new Error('Someone else already uses this PIN');
+        if (!(staff.maxDiscountPercent >= 0 && staff.maxDiscountPercent <= 100)) throw new Error('The discount limit must be 0 to 100');
+        const saved: Staff = { ...staff, name: staff.name.trim(), id: staff.id ?? uid() };
+        const next = s.staff.some((x) => x.id === saved.id) ? s.staff.map((x) => (x.id === saved.id ? saved : x)) : [...s.staff, saved];
+        if (!next.some((x) => x.role === 'owner' && !x.inactive)) throw new Error('At least one owner is needed');
+        commit({ staff: next, audit: [auditEvent('staff_saved', `${saved.name} saved`, staffId), ...s.audit] });
+      },
+
+      recordMoney: (input) => {
+        const s = get();
+        if (!Number.isSafeInteger(input.amount) || input.amount <= 0) throw new Error('Enter an amount');
+        if (input.direction === 'out' || input.account !== 'debtors') {
+          if (!canEditStock(s.staff, input.staffId) && input.account !== 'customer_advance') {
+            throw new Error('Only the owner or a manager can do this');
+          }
+        }
+        const id = uid();
+        const at = nowIso();
+        const sign = input.direction === 'in' ? 1 : -1;
+        const voucher: Voucher = {
+          id, at, staffId: input.staffId, text: input.text,
+          kind: input.direction === 'in' ? 'receipt' : ['creditors', 'debtors', 'customer_advance'].includes(input.account) ? 'payment' : 'expense',
+          lines: [
+            { account: input.mode === 'cash' ? 'cash' : 'bank', amount: sign * input.amount },
+            { account: input.account, amount: -sign * input.amount, ...(input.partyId ? { partyId: input.partyId } : {}) },
+          ],
+          ...(input.refId ? { refId: input.refId } : {}),
+        };
+        const patch: Partial<DataState> = {
+          vouchers: [voucher, ...s.vouchers],
+          audit: [auditEvent('money', input.text, input.staffId, sign * input.amount), ...s.audit],
+        };
+        if (input.mode === 'cash' && !input.outsideDrawer) {
+          const shift = findOpenShift(s.shifts);
+          if (!shift) throw new Error('Open the shift first: this cash goes through the counter drawer');
+          patch.cashMovements = [
+            { id: uid(), shiftId: shift.id, kind: input.direction, amount: input.amount, reason: input.text, staffId: input.staffId, at, voucherId: id },
+            ...s.cashMovements,
+          ];
+        }
+        commit(patch);
+        return voucher;
+      },
+
+      postVoucher: (input) => {
+        const s = get();
+        assertBalanced(input);
+        const voucher: Voucher = { ...input, id: uid(), at: nowIso() };
+        commit({ vouchers: [voucher, ...s.vouchers] });
+        return voucher;
+      },
+
+      addMovements: (rows, text, staffId) => {
+        const s = get();
+        requireStockRole(staffId);
+        const at = nowIso();
+        const moves: StockMovement[] = rows.map((r) => {
+          if (!Number.isInteger(r.qty) || r.qty === 0) throw new Error('Pairs must be whole numbers');
+          return { ...r, locationId: r.locationId ?? here(), id: uid(), at };
+        });
+        commit({ movements: [...s.movements, ...moves], audit: [auditEvent('module', text, staffId), ...s.audit] });
+      },
+
+      saveReturn: (input) => {
+        const s = get();
+        const bill = s.bills.find((b) => b.id === input.billId);
+        if (!bill || bill.status === 'cancelled') throw new Error('This bill cannot be returned');
+        if (input.lines.length === 0) throw new Error('Choose what is coming back');
+        if (input.reason.trim().length < 3) throw new Error('Give a reason for the return');
+        const senior = canEditStock(s.staff, input.staffId);
+        if (!senior && !withinReturnDays(bill.billedAt)) throw new Error('The return period is over. The owner or a manager can still accept it.');
+        // Cash back on a made-up return is the easiest theft at a counter.
+        if (!senior && (input.settle === 'cash' || input.settle === 'upi')) throw new Error('Money back needs the owner or a manager. Give a credit note instead.');
+        const owedOnBill = bill.payments.filter((p) => p.mode === 'credit').reduce((a, p) => a + p.amount, 0);
+        if (input.settle === 'credit' && (!bill.customerId || owedOnBill === 0)) throw new Error('This bill was not on udhaar');
+        const shift = findOpenShift(s.shifts);
+        if (input.settle === 'cash' && !shift) throw new Error('Open the shift first');
+
+        const earlier = s.salesReturns.filter((r) => r.billId === bill.id);
+        const at = new Date();
+        const seen = new Set<number>();
+        const lines = input.lines.map((l) => {
+          const line = bill.lines[l.billLine];
+          if (!line || seen.has(l.billLine)) throw new Error('This item is not on the bill');
+          seen.add(l.billLine);
+          const already = earlier.flatMap((r) => r.lines).filter((x) => x.billLine === l.billLine).reduce((a, x) => a + x.qty, 0);
+          const money = returnAmount(line, already, l.qty);
+          return { billLine: l.billLine, variantId: line.variantId, batchId: line.batchId, qty: l.qty, rate: line.rate, ...money, landedCost: line.landedCost, damaged: l.damaged };
+        });
+        const gross = lines.reduce((a, l) => a + l.gross, 0);
+        const paidSoFar = earlier.reduce((a, r) => a + r.total, 0);
+        const total = Math.min(refundTotal(gross), bill.total - paidSoFar);
+        if (input.settle === 'credit' && total > owedOnBill) throw new Error('This is more than the udhaar on the bill. Give a credit note instead.');
+        const fy = financialYear(at);
+        const seq = (s.returnSeq[fy] ?? 0) + 1;
+        const id = uid();
+        const returnNo = formatBillNumber(`R${s.settings.seriesPrefix}`.slice(0, 5), fy, seq);
+        const ret: SalesReturn = {
+          id, returnNo, fy, at: at.toISOString(), billId: bill.id, billNo: bill.billNo, createdBy: input.staffId, lines,
+          taxable: lines.reduce((a, l) => a + l.taxable, 0),
+          tax: lines.reduce((a, l) => a + l.tax, 0),
+          total, reason: input.reason.trim(), settle: input.settle, locationId: here(),
+          ...(shift ? { shiftId: shift.id } : {}),
+          ...(bill.customerId ? { customerId: bill.customerId } : {}),
+          ...(bill.customerMobile ? { customerMobile: bill.customerMobile } : {}),
+        };
+        const note: CreditNote | undefined =
+          input.settle === 'credit_note'
+            ? {
+                id: uid(), no: returnNo, returnId: id, amount: total, used: 0, issuedAt: ret.at,
+                expiresAt: new Date(at.getTime() + CREDIT_NOTE_DAYS * 86_400_000).toISOString(),
+                ...(bill.customerMobile ? { customerMobile: bill.customerMobile } : {}),
+              }
+            : undefined;
+        commit({
+          salesReturns: [ret, ...s.salesReturns],
+          creditNotes: note ? [note, ...s.creditNotes] : s.creditNotes,
+          returnSeq: { ...s.returnSeq, [fy]: seq },
+          movements: [
+            ...s.movements,
+            ...lines.filter((l) => !l.damaged).map((l): StockMovement => ({ id: uid(), batchId: l.batchId, qty: l.qty, reason: 'sale_return', refId: id, at: ret.at, locationId: here() })),
+          ],
+          audit: [auditEvent('return_saved', `Return ${returnNo} on bill ${bill.billNo}: ${ret.reason}`, input.staffId, -total), ...s.audit],
+        });
+        return note ? { ret, note } : { ret };
+      },
 
       saveDesign: (design, staffId) => {
         requireStockRole(staffId);
@@ -138,20 +369,6 @@ export const useData = create<DataState>()(
         });
       },
 
-      addVendor: (vendor, staffId) => {
-        requireStockRole(staffId);
-        const s = get();
-        const name = vendor.name.trim();
-        if (!name) throw new Error('Enter the name');
-        if (s.vendors.some((v) => v.name.toLowerCase() === name.toLowerCase())) throw new Error(`${name} is already in the list`);
-        const saved: Vendor = { ...vendor, name, id: uid() };
-        commit({
-          vendors: [...s.vendors, saved],
-          audit: [auditEvent('vendor_added', `${vendor.kind === 'karigar' ? 'Karigar' : 'Vendor'} ${name} added`, staffId), ...s.audit],
-        });
-        return saved;
-      },
-
       receivePurchase: (input, staffId) => {
         requireStockRole(staffId);
         const s = get();
@@ -162,7 +379,7 @@ export const useData = create<DataState>()(
           purchases: [plan.purchase, ...s.purchases],
           variants: plan.variants,
           batches: [...s.batches, ...plan.batches],
-          movements: [...s.movements, ...plan.movements],
+          movements: [...s.movements, ...plan.movements.map((m) => ({ ...m, locationId: here() }))],
           audit: [auditEvent('stock_received', `Lot ${plan.purchase.lotNo}: ${pairs} pairs received`, staffId, value), ...s.audit],
         });
         return plan.purchase;
@@ -171,12 +388,12 @@ export const useData = create<DataState>()(
       saveCount: (input, staffId) => {
         requireStockRole(staffId);
         const s = get();
-        const plan = planCount(input, { variants: s.variants, batches: s.batches, stock: stockByBatch(s.movements) }, staffId);
+        const plan = planCount(input, { variants: s.variants, batches: s.batches, stock: stockByBatch(s.movements, here()) }, staffId);
         const value = plan.count.lines.reduce((a, l) => a + l.value, 0);
         const wrong = plan.count.lines.filter((l) => l.counted !== l.expected).length;
         commit({
           stockCounts: [plan.count, ...s.stockCounts],
-          movements: [...s.movements, ...plan.movements],
+          movements: [...s.movements, ...plan.movements.map((m) => ({ ...m, locationId: here() }))],
           audit: [auditEvent('stock_counted', `${plan.count.lines.length} sizes counted, ${wrong} different`, staffId, value), ...s.audit],
         });
         return plan.count;
@@ -185,11 +402,15 @@ export const useData = create<DataState>()(
       correctLot: (lotNo, edits, reason, staffId) => {
         const s = get();
         if (s.staff.find((x) => x.id === staffId)?.role !== 'owner') throw new Error('Only the owner can correct a saved lot');
-        const plan = planLotCorrection(lotNo, edits, reason, s, staffId);
+        const plan = planLotCorrection(
+          lotNo, edits, reason,
+          { ...s, movements: s.movements.filter((m) => (m.locationId ?? MAIN_LOCATION) === here()) },
+          staffId,
+        );
         commit({
           batches: plan.batches,
           variants: plan.variants,
-          movements: [...s.movements, ...plan.movements],
+          movements: [...s.movements, ...plan.movements.map((m) => ({ ...m, locationId: here() }))],
           lotCorrections: [plan.correction, ...s.lotCorrections],
           audit: [auditEvent('lot_corrected', `Lot ${lotNo} corrected: ${plan.correction.reason}`, staffId), ...s.audit],
         });
@@ -224,10 +445,10 @@ export const useData = create<DataState>()(
       },
 
       closeShift: (staffId, notes, coins) => {
-        const { shifts, bills, cashMovements } = get();
+        const { shifts, bills, cashMovements, salesReturns } = get();
         const shift = findOpenShift(shifts);
         if (!shift) throw new Error('No open shift');
-        const result = computeClose(shiftFigures(shift, bills, cashMovements), notes, coins);
+        const result = computeClose(shiftFigures(shift, bills, cashMovements, salesReturns), notes, coins);
         const closed: Shift = {
           ...shift,
           closedBy: staffId,
@@ -253,9 +474,35 @@ export const useData = create<DataState>()(
         const s = get();
         const at = new Date();
         const fy = financialYear(at);
+        const paid = input.payments.reduce((a, p) => a + p.amount, 0);
+        if (paid !== input.total || input.payments.some((p) => p.amount <= 0)) throw new Error('The payments do not add up to the bill');
+        const byMode = (mode: string) => input.payments.filter((p) => p.mode === mode).reduce((a, p) => a + p.amount, 0);
+        const customer = s.parties.find((p) => p.id === input.customerId);
+        const onCredit = byMode('credit');
+        const fromAdvance = byMode('advance');
+        if ((onCredit > 0 || fromAdvance > 0) && !customer) throw new Error('Choose the customer first');
+        if (customer && (onCredit > 0 || fromAdvance > 0)) {
+          const books = allVouchers(s);
+          const side = (account: AccountId) =>
+            partyBalance(books.map((v) => ({ ...v, lines: v.lines.filter((l) => l.account === account) })), customer.id);
+          const owed = side('debtors');
+          if (onCredit > 0 && owed + onCredit > (customer.creditLimit ?? 0)) {
+            throw new Error(`Udhaar limit crossed: ${customer.name} would owe ₹${(owed + onCredit) / 100}, limit ₹${(customer.creditLimit ?? 0) / 100}`);
+          }
+          if (fromAdvance > -side('customer_advance')) throw new Error(`${customer.name} has less advance than this`);
+        }
+        let creditNotes = s.creditNotes;
+        for (const p of input.payments.filter((x) => x.mode === 'credit_note')) {
+          const note = creditNotes.find((n) => n.no === p.reference);
+          if (!note) throw new Error('Credit note not found');
+          if (note.expiresAt < at.toISOString()) throw new Error(`Credit note ${note.no} has expired`);
+          if (note.amount - note.used < p.amount) throw new Error(`Credit note ${note.no} has only ₹${(note.amount - note.used) / 100} left`);
+          creditNotes = creditNotes.map((n) => (n.id === note.id ? { ...n, used: n.used + p.amount } : n));
+        }
         const seq = (s.billSeq[fy] ?? 0) + 1;
         const bill: Bill = {
           ...input,
+          locationId: input.locationId ?? here(),
           id: uid(),
           billNo: formatBillNumber(s.settings.seriesPrefix, fy, seq),
           fy,
@@ -269,9 +516,11 @@ export const useData = create<DataState>()(
           qty: -l.qty,
           reason: 'sale',
           refId: bill.id,
+          locationId: bill.locationId ?? here(),
           at: bill.billedAt,
         }));
         set((st) => ({
+          creditNotes,
           bills: [bill, ...st.bills],
           movements: [...st.movements, ...moves],
           billSeq: { ...st.billSeq, [fy]: seq },
@@ -284,6 +533,7 @@ export const useData = create<DataState>()(
         const bill = get().bills.find((b) => b.id === billId);
         if (!bill) throw new Error('Bill not found');
         if (bill.status === 'cancelled') throw new Error('Bill is already cancelled');
+        if (get().salesReturns.some((r) => r.billId === billId)) throw new Error('Pairs of this bill were already returned, so it cannot be cancelled');
         if (reason.trim().length < 3) throw new Error('Give a reason for cancelling');
         const at = nowIso();
         const moves: StockMovement[] = bill.lines.map((l) => ({
@@ -292,6 +542,7 @@ export const useData = create<DataState>()(
           qty: l.qty,
           reason: 'sale_return',
           refId: bill.id,
+          locationId: bill.locationId ?? MAIN_LOCATION,
           at,
         }));
         set((s) => ({
@@ -301,6 +552,11 @@ export const useData = create<DataState>()(
               : b,
           ),
           movements: [...s.movements, ...moves],
+          // A credit note used on this bill can be used again.
+          creditNotes: s.creditNotes.map((n) => {
+            const back = bill.payments.filter((p) => p.mode === 'credit_note' && p.reference === n.no).reduce((a, p) => a + p.amount, 0);
+            return back ? { ...n, used: Math.max(0, n.used - back) } : n;
+          }),
           audit: [
             auditEvent('bill_cancelled', `Bill ${bill.billNo} cancelled: ${reason.trim()}`, staffId, bill.total),
             ...s.audit,
@@ -314,11 +570,22 @@ export const useData = create<DataState>()(
     },
     {
       name: 'fos-data-v1',
-      version: 2,
+      version: 3,
       // Version 1 had no purchases or vendors: rebuild them from the lots already in stock.
       migrate: (old, version) => {
         const state = old as DataState;
-        return version < 2 ? { ...state, ...purchasesFromBatches(state.batches) } : state;
+        const base = version < 2 ? { ...state, ...purchasesFromBatches(state.batches) } : state;
+        if (version >= 3) return base;
+        // Version 2 kept vendors apart from other parties and had one store only.
+        const vendors = (old as { vendors?: Party[] }).vendors;
+        const parties = [...(version < 2 ? base.parties : (vendors ?? [])), ...DEMO_PARTIES];
+        return {
+          ...base,
+          parties,
+          // Nothing was recorded about paying for earlier lots, so the books do not claim it is owed.
+          purchases: base.purchases.map((p) => ({ ...p, settled: true })),
+          settings: { ...DEMO_SETTINGS, ...base.settings },
+        };
       },
     },
   ),

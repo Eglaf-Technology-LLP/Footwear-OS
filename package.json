@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "check": "scripts/check.sh"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.121.0",

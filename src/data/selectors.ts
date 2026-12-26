@@ -1,10 +1,16 @@
 import type { ShiftFigures } from '../domain/shift';
 import type { StaffPolicy } from '../domain/pricing';
-import type { Bill, CartLine, CashMovement, Shift, Staff, StockMovement } from './types';
+import type { Bill, CartLine, CashMovement, PaymentMode, SalesReturn, Shift, Staff, StockMovement } from './types';
 
-export function stockByBatch(movements: readonly StockMovement[]): Map<string, number> {
+export const MAIN_LOCATION = 'loc-main';
+
+/** Stock of one place, or of the whole business when no place is given. */
+export function stockByBatch(movements: readonly StockMovement[], locationId?: string): Map<string, number> {
   const map = new Map<string, number>();
-  for (const m of movements) map.set(m.batchId, (map.get(m.batchId) ?? 0) + m.qty);
+  for (const m of movements) {
+    if (locationId && (m.locationId ?? MAIN_LOCATION) !== locationId) continue;
+    map.set(m.batchId, (map.get(m.batchId) ?? 0) + m.qty);
+  }
   return map;
 }
 
@@ -19,7 +25,12 @@ export function findOpenShift(shifts: readonly Shift[]): Shift | undefined {
   return shifts.find((s) => !s.closedAt);
 }
 
-export function shiftFigures(shift: Shift, bills: readonly Bill[], cash: readonly CashMovement[]): ShiftFigures {
+export function shiftFigures(
+  shift: Shift,
+  bills: readonly Bill[],
+  cash: readonly CashMovement[],
+  returns: readonly SalesReturn[] = [],
+): ShiftFigures {
   const shiftBills = bills.filter((b) => b.shiftId === shift.id && b.status !== 'cancelled');
   const cashSales = shiftBills.reduce(
     (sum, b) => sum + b.payments.filter((p) => p.mode === 'cash').reduce((a, p) => a + p.amount, 0),
@@ -29,14 +40,14 @@ export function shiftFigures(shift: Shift, bills: readonly Bill[], cash: readonl
   return {
     openingFloat: shift.openingFloat,
     cashSales,
-    cashRefunds: 0,
+    cashRefunds: returns.filter((r) => r.shiftId === shift.id && r.settle === 'cash').reduce((a, r) => a + r.total, 0),
     cashIn: moves.filter((c) => c.kind === 'in').reduce((a, c) => a + c.amount, 0),
     cashOut: moves.filter((c) => c.kind === 'out').reduce((a, c) => a + c.amount, 0),
   };
 }
 
-export function paymentTotals(bills: readonly Bill[]): { cash: number; upi: number; card: number } {
-  const totals = { cash: 0, upi: 0, card: 0 };
+export function paymentTotals(bills: readonly Bill[]): Record<PaymentMode, number> {
+  const totals: Record<PaymentMode, number> = { cash: 0, upi: 0, card: 0, credit: 0, credit_note: 0, advance: 0, loyalty: 0 };
   for (const b of bills) {
     if (b.status === 'cancelled') continue;
     for (const p of b.payments) totals[p.mode] += p.amount;
