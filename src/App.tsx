@@ -92,6 +92,11 @@ export function App() {
     return null;
   };
 
+  const live = Boolean(settings.live);
+  // In the demo the owner's page is a second phone in another tab, so it opens without the counter's PIN.
+  const needsPin = !active && (live || route !== 'owner');
+  const isSenior = active?.role === 'owner' || active?.role === 'manager';
+
   const doReset = () => {
     if (!window.confirm('Reset all demo data (bills, shifts, stock) to the starting point?')) return;
     resetDemo();
@@ -126,6 +131,9 @@ export function App() {
             </div>
           </div>
         </div>
+        <button type="button" onClick={() => go('menu')} aria-label="All modules" className="rounded-lg bg-slate-100 p-2 text-slate-700 sm:hidden">
+          <LayoutDashboard size={16} />
+        </button>
         <nav className="flex min-w-0 flex-1 gap-1 overflow-x-auto">
           {NAV.map(({ route: r, label, icon: Icon }) => (
             <button
@@ -151,15 +159,15 @@ export function App() {
           <button
             type="button"
             onClick={() => go('menu')}
-            className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-medium ${
+            className={`hidden shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-medium sm:inline-flex ${
               route === 'menu' || (current?.Component && !PINNED.includes(route)) ? 'bg-indigo-50 text-indigo-700' : 'text-slate-600 hover:bg-slate-100'
             }`}
           >
             <LayoutDashboard size={16} />
-            <span className="hidden sm:inline">All</span>
+            All
           </button>
         </nav>
-        <button
+        {live ? null : <button
           type="button"
           onClick={() => setOnline(!online)}
           className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium ${
@@ -169,13 +177,13 @@ export function App() {
         >
           {online ? <Wifi size={15} /> : <WifiOff size={15} />}
           {online ? (unsynced.length ? <RefreshCw size={13} className="animate-spin" /> : 'Online') : `Offline · ${unsynced.length} to sync`}
-        </button>
-        {route !== 'owner' ? (
+        </button>}
+        {live || route !== 'owner' ? (
           active ? (
             <StaffBadge staff={active} onClick={() => setActiveStaff(null)} />
           ) : null
         ) : null}
-        <button
+        {live ? null : <button
           type="button"
           onClick={doReset}
           className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
@@ -183,12 +191,16 @@ export function App() {
           aria-label="Reset demo data"
         >
           <RotateCcw size={16} />
-        </button>
+        </button>}
       </header>
 
       <main className="min-h-0 flex-1">
         {route === 'counter' || !known ? <CounterPage notify={notify} /> : null}
-        {route === 'owner' ? <OwnerPage /> : null}
+        {route === 'owner' && !live ? <OwnerPage /> : null}
+        {route === 'owner' && live && active && isSenior ? <OwnerPage key={active.id} signedIn={active.id} /> : null}
+        {route === 'owner' && live && active && !isSenior ? (
+          <p className="p-10 text-center text-slate-600">{active.name} cannot open this page. Ask the owner.</p>
+        ) : null}
         {route === 'shift' ? <ShiftPage notify={notify} /> : null}
         {route === 'tags' ? <TagsPage key={tagLot ?? 'all'} notify={notify} initialLot={tagLot} /> : null}
         {route === 'stock-in' ? (
@@ -210,8 +222,8 @@ export function App() {
         {route === 'bills' ? <BillsPage notify={notify} /> : null}
       </main>
 
-      {!active && route !== 'owner' ? (
-        <PinPad title="Who is at the counter?" subtitle="Enter your 4-digit PIN" onSubmit={onPin} hintStaff={staff} />
+      {needsPin ? (
+        <PinPad title="Who is at the counter?" subtitle="Enter your 4-digit PIN" onSubmit={onPin} {...(settings.hidePins ? {} : { hintStaff: staff.filter((s) => !s.inactive) })} />
       ) : null}
 
       {toast ? <Toast key={toast.key} message={toast.message} tone={toast.tone} onDone={clearToast} /> : null}
