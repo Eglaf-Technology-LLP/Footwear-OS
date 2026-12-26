@@ -5,6 +5,7 @@ import { closeShift as computeClose, type NoteCounts, type ShiftCloseResult } fr
 import { financialYear, formatBillNumber } from '../domain/billNumber';
 import { assertBalanced, partyBalance, type AccountId, type Voucher } from '../domain/ledger';
 import { CREDIT_NOTE_DAYS, refundTotal, returnAmount, withinReturnDays } from '../domain/returns';
+import { POINT_VALUE, loyaltyPoints } from '../domain/loyalty';
 import { allVouchers } from './books';
 import { DEMO_LOCATIONS, DEMO_PARTIES, DEMO_SETTINGS, DEMO_STAFF, buildDemoData } from './demo';
 import { planCount, type CountInput, type CountRows } from './count';
@@ -108,6 +109,8 @@ export interface DataState {
   saveParty: (party: Omit<Party, 'id'> & { id?: string }, staffId: string) => Party;
   saveLocation: (location: Omit<Location, 'id'> & { id?: string }, staffId: string) => void;
   saveSettings: (patch: Partial<Settings>, staffId: string) => void;
+  /** Clears the demo and starts the owner's real shop. Settings, tax rules and the owner's own login stay. */
+  startShop: (staffId: string) => void;
   saveStaff: (staff: Omit<Staff, 'id'> & { id?: string }, staffId: string) => void;
   /** Receipt, payment or expense: into the books and, for cash, into the open shift's drawer. */
   recordMoney: (input: MoneyInput) => Voucher;
@@ -220,6 +223,19 @@ export const useData = create<DataState>()(
         commit({
           settings: { ...s.settings, ...patch },
           audit: [auditEvent('settings_changed', `Settings changed: ${Object.keys(patch).join(', ')}`, staffId), ...s.audit],
+        });
+      },
+
+      startShop: (staffId) => {
+        requireOwner(staffId, 'start the shop');
+        const s = get();
+        commit({
+          ...freshData(),
+          settings: { ...s.settings, hidePins: true, live: true },
+          staff: s.staff.filter((x) => x.id === staffId),
+          designs: [], variants: [], batches: [], movements: [], purchases: [], parties: [],
+          locations: s.locations.filter((l) => l.id === s.settings.locationId),
+          audit: [auditEvent('settings_changed', 'Demo data removed, shop started', staffId)],
         });
       },
 
@@ -491,6 +507,11 @@ export const useData = create<DataState>()(
           }
           if (fromAdvance > -side('customer_advance')) throw new Error(`${customer.name} has less advance than this`);
         }
+        const points = byMode('loyalty');
+        if (points > 0) {
+          if (!customer) throw new Error('Choose the customer first');
+          if (points > loyaltyPoints(s.bills, s.salesReturns, customer.id).balance * POINT_VALUE) throw new Error(`${customer.name} does not have that many points`);
+        }
         let creditNotes = s.creditNotes;
         for (const p of input.payments.filter((x) => x.mode === 'credit_note')) {
           const note = creditNotes.find((n) => n.no === p.reference);
@@ -637,7 +658,26 @@ export interface BillApprovalState {
   approval: Omit<LineApproval, 'reason'> & { reason: 'over_limit' | 'below_floor' };
 }
 
+/** A bill put aside while the customer decides. Its pairs stay on sale until the bill is saved. */
+export interface HeldBill {
+  id: string;
+  at: string;
+  staffId: string;
+  lines: CartLine[];
+  customerMobile: string;
+}
+
 interface CounterState {
+  held: HeldBill[];
+  holdBill: (staffId: string) => void;
+  /** Brings a held bill back; the bill being made is put aside in its place. */
+  resumeBill: (id: string, staffId: string) => void;
+  dropHeld: (id: string) => void;
+  /** Credit note chosen to pay with. */
+  creditNoteNo: string;
+  setCreditNoteNo: (no: string) => void;
+  offerName: string;
+  applyOffer: (name: string, amount: Paise, percent: number, ownerId: string) => void;
   activeStaffId: string | null;
   lines: CartLine[];
   customerMobile: string;
@@ -655,22 +695,54 @@ interface CounterState {
   setOnline: (online: boolean) => void;
 }
 
+const NO_DISCOUNT = { billDiscount: 0, billApproval: null, offerName: '' };
+const EMPTY_CART = { lines: [] as CartLine[], customerMobile: '', creditNoteNo: '', ...NO_DISCOUNT };
+
 export const useCounter = create<CounterState>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       activeStaffId: null,
       lines: [],
       customerMobile: '',
       billDiscount: 0,
       billApproval: null,
       online: true,
+      held: [],
+      creditNoteNo: '',
+      offerName: '',
+      setCreditNoteNo: (no) => set({ creditNoteNo: no }),
+      applyOffer: (name, amount, percent, ownerId) =>
+        set({
+          offerName: name,
+          billDiscount: amount,
+          billApproval: { state: 'ok', approval: { reason: 'over_limit', approver: 'owner', discountPercent: percent, approvedBy: ownerId } },
+        }),
+      holdBill: (staffId) =>
+        set((s) =>
+          s.lines.length === 0
+            ? s
+            : { held: [{ id: uid(), at: nowIso(), staffId, lines: s.lines, customerMobile: s.customerMobile }, ...s.held], ...EMPTY_CART },
+        ),
+      resumeBill: (id, staffId) => {
+        const bill = get().held.find((h) => h.id === id);
+        if (!bill) return;
+        get().holdBill(staffId);
+        set((s) => ({ held: s.held.filter((h) => h.id !== id), ...EMPTY_CART, lines: bill.lines, customerMobile: bill.customerMobile }));
+      },
+      dropHeld: (id) => set((s) => ({ held: s.held.filter((h) => h.id !== id) })),
       setActiveStaff: (id) => set({ activeStaffId: id }),
-      addLine: (line) => set((s) => ({ lines: [...s.lines, line] })),
-      updateLine: (key, patch) => set((s) => ({ lines: s.lines.map((l) => (l.key === key ? { ...l, ...patch } : l)) })),
-      removeLine: (key) => set((s) => ({ lines: s.lines.filter((l) => l.key !== key) })),
-      clearCart: () => set({ lines: [], customerMobile: '', billDiscount: 0, billApproval: null }),
+      // A bill discount was checked against these exact pairs and prices, so any change removes it.
+      addLine: (line) => set((s) => ({ lines: [...s.lines, line], ...NO_DISCOUNT })),
+      updateLine: (key, patch) =>
+        set((s) => {
+          const old = s.lines.find((l) => l.key === key);
+          const repriced = old && ((patch.unitPrice !== undefined && patch.unitPrice !== old.unitPrice) || (patch.qty !== undefined && patch.qty !== old.qty));
+          return { lines: s.lines.map((l) => (l.key === key ? { ...l, ...patch } : l)), ...(repriced ? NO_DISCOUNT : {}) };
+        }),
+      removeLine: (key) => set((s) => ({ lines: s.lines.filter((l) => l.key !== key), ...NO_DISCOUNT })),
+      clearCart: () => set(EMPTY_CART),
       setCustomerMobile: (mobile) => set({ customerMobile: mobile }),
-      setBillDiscount: (amount, approval) => set({ billDiscount: amount, billApproval: approval }),
+      setBillDiscount: (amount, approval) => set({ billDiscount: amount, billApproval: approval, offerName: '' }),
       setBillApproval: (approval) => set({ billApproval: approval }),
       setOnline: (online) => set({ online }),
     }),

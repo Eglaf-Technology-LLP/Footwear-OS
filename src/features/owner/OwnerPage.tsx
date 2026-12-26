@@ -17,7 +17,7 @@ import { formatTime, isSameLocalDay } from '../../lib/util';
  * a second tab next to the counter; in production this is the owner/manager app on Supabase
  * Realtime, signed in with the person's own login.
  */
-export function OwnerPage() {
+export function OwnerPage({ signedIn }: { signedIn?: string }) {
   const settings = useData((s) => s.settings);
   const staff = useData((s) => s.staff);
   const designs = useData((s) => s.designs);
@@ -30,7 +30,7 @@ export function OwnerPage() {
   const decide = useApprovals((s) => s.decide);
   const lookups = useMemo(() => buildLookups({ designs, variants, batches, staff }), [designs, variants, batches, staff]);
 
-  const approvers = staff.filter((s) => s.role === 'owner' || s.role === 'manager');
+  const approvers = staff.filter((s) => (signedIn ? s.id === signedIn : s.role === 'owner' || s.role === 'manager') && !s.inactive);
   const [phoneOfId, setPhoneOfId] = useState(approvers[0]?.id ?? '');
   const me = approvers.find((s) => s.id === phoneOfId) ?? approvers[0];
 

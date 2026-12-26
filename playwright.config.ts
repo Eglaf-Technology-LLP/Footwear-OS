@@ -10,8 +10,8 @@ const PORT = Number(process.env.PW_PORT ?? 4173);
 export default defineConfig({
   testDir: 'e2e',
   timeout: 90_000,
-  fullyParallel: false,
-  workers: 1, // the tests write and read the same docs/screenshots folder
+  fullyParallel: true, // every test has its own browser storage and its own screenshot files
+  workers: 3,
   reporter: [['list']],
   use: {
     baseURL: `http://localhost:${PORT}`,

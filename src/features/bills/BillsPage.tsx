@@ -5,6 +5,7 @@ import { formatINR } from '../../domain/money';
 import { useApprovals, useCounter, useData } from '../../data/store';
 import type { Bill } from '../../data/types';
 import { formatDateTime } from '../../lib/util';
+import { go } from '../../lib/router';
 import { ReceiptDialog, makeRequest } from '../counter/CounterPage';
 
 type Notify = (message: string, tone?: 'info' | 'warn' | 'error') => void;
@@ -16,6 +17,8 @@ type Notify = (message: string, tone?: 'info' | 'warn' | 'error') => void;
 export function BillsPage({ notify }: { notify: Notify }) {
   const bills = useData((s) => s.bills);
   const staff = useData((s) => s.staff);
+  const returns = useData((s) => s.salesReturns);
+  const returned = new Set(returns.map((r) => r.billId));
   const requests = useApprovals((s) => s.requests);
   const addRequest = useApprovals((s) => s.add);
   const activeId = useCounter((s) => s.activeStaffId);
@@ -92,7 +95,7 @@ export function BillsPage({ notify }: { notify: Notify }) {
                     <td className="px-2 py-2 text-slate-500">{formatDateTime(b.billedAt)}</td>
                     <td className="px-2 py-2">{[...new Set(b.lines.map((l) => name(l.salespersonId)))].join(', ')}</td>
                     <td className="num px-2 py-2 text-right">{b.lines.reduce((a, l) => a + l.qty, 0)}</td>
-                    <td className="px-2 py-2 text-xs uppercase">{b.payments.map((p) => p.mode).join(' + ')}</td>
+                    <td className="px-2 py-2 text-xs uppercase">{b.payments.map((p) => p.mode.replace('_', ' ')).join(' + ')}</td>
                     <td className={`num px-2 py-2 text-right font-semibold ${b.status === 'cancelled' ? 'text-slate-400 line-through' : ''}`}>
                       {formatINR(b.total)}
                     </td>
@@ -101,6 +104,8 @@ export function BillsPage({ notify }: { notify: Notify }) {
                         <span className="inline-flex items-center gap-1 font-medium text-rose-700">
                           <Ban size={13} /> Cancelled by {name(b.cancelledBy)}
                         </span>
+                      ) : returned.has(b.id) ? (
+                        <span className="font-medium text-amber-700">Pairs returned</span>
                       ) : req?.status === 'pending' ? (
                         <span className="inline-flex items-center gap-1 font-medium text-amber-700">
                           <Clock size={13} className="animate-pulse" /> Cancel requested
@@ -118,7 +123,12 @@ export function BillsPage({ notify }: { notify: Notify }) {
                       )}
                     </td>
                     <td className="px-3 py-2 text-right">
-                      {b.status === 'paid' && req?.status !== 'pending' ? (
+                      {b.status === 'paid' ? (
+                        <Button tone="ghost" className="text-xs" onClick={() => go(`returns?bill=${b.id}`)}>
+                          Return
+                        </Button>
+                      ) : null}
+                      {b.status === 'paid' && req?.status !== 'pending' && !returned.has(b.id) ? (
                         <Button tone="ghost" className="text-xs text-rose-700" onClick={() => setCancelling(b)}>
                           Cancel
                         </Button>
