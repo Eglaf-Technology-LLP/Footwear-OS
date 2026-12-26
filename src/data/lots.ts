@@ -1,4 +1,5 @@
-import { cartQtyByBatch, stockByBatch } from './selectors';
+import { freeByBatch, type OnlineOrder } from './online';
+import { cartQtyByBatch } from './selectors';
 import type { Batch, CartLine, Design, StockMovement, Variant } from './types';
 import { compareSizes } from '../domain/sizes';
 
@@ -69,9 +70,9 @@ export function takeLots(
   return own.flatMap((b) => (taken.get(b.id) ? [{ batchId: b.id, qty: taken.get(b.id)! }] : []));
 }
 
-/** Pairs a place can send: its stock, less the pairs in the bill being made at its counter. */
-export function freeStock(movements: readonly StockMovement[], place: string, cart: readonly CartLine[], here: string): Map<string, number> {
-  const stock = stockByBatch(movements, place);
+/** Pairs a place can send: its stock, less pairs kept for online orders and those in the bill being made at its counter. */
+export function freeStock(movements: readonly StockMovement[], place: string, cart: readonly CartLine[], here: string, webOrders: readonly OnlineOrder[]): Map<string, number> {
+  const stock = freeByBatch(movements, webOrders, place, Date.now());
   if (place === here) for (const [id, n] of cartQtyByBatch(cart)) stock.set(id, (stock.get(id) ?? 0) - n);
   return stock;
 }

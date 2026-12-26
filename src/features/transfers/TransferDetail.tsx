@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useOnline } from '../../data/onlineStore';
 import { ArrowLeft, Printer } from 'lucide-react';
 import { attempt, Card, useMe, type Notify } from '../../components/kit';
 import { cellClass, PrintDialog } from '../../components/PrintDialog';
@@ -31,7 +32,8 @@ export function TransferDetail({ transfer: t, notify, onBack }: { transfer: Tran
   const sending = status === 'requested';
   const receiving = status === 'in_transit' || status === 'short';
   const way = useMemo(() => sumByVariant(batches, onTheWay(t)), [batches, t]);
-  const free = useMemo(() => sumByVariant(batches, freeStock(movements, t.from, cart, settings.locationId)), [batches, movements, t.from, cart, settings.locationId]);
+  const webOrders = useOnline((s) => s.orders);
+  const free = useMemo(() => sumByVariant(batches, freeStock(movements, t.from, cart, settings.locationId, webOrders)), [batches, movements, t.from, cart, settings.locationId, webOrders]);
   const asked = new Map(t.lines.map((l) => [l.variantId, l.qty]));
   const limit = sending ? asked : way;
   const groups = designColours(designs, variants)

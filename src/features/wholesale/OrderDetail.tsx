@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useOnline } from '../../data/onlineStore';
 import { ArrowLeft, TriangleAlert } from 'lucide-react';
 import { attempt, Card, PartySelect, Table, useMe, type Notify } from '../../components/kit';
 import { GroupTitle, ScanBox, SizeInputs } from '../../components/SizeGrid';
@@ -39,7 +40,8 @@ export function OrderDetail({ order, notify, onBack }: { order: SalesOrder; noti
   const sent = sentByVariant(order.id, dispatches, bills);
   const pending = pendingByVariant(order, sent);
   const status = orderStatus(order, sent);
-  const free = sumByVariant(batches, freeStock(movements, place, cart, settings.locationId));
+  const webOrders = useOnline((s) => s.orders);
+  const free = sumByVariant(batches, freeStock(movements, place, cart, settings.locationId, webOrders));
   const { count } = packedCount(packing);
   const packed = Object.values(count).reduce((a, n) => a + n, 0);
   const groups = designColours(designs, variants)

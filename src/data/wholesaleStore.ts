@@ -1,4 +1,5 @@
 import type { Paise } from '../domain/money';
+import { useOnline } from './onlineStore';
 import { nowIso, uid } from '../lib/util';
 import { freeStock, takeLots, variantLabel, type LotQty } from './lots';
 import { createModuleStore } from './moduleStore';
@@ -86,7 +87,7 @@ function checkEway(no: string | undefined): void {
 /** The lots that would be sent for what is packed. Throws when it is more than ordered or in stock. */
 export function lotsForPacking(order: SalesOrder, packing: Packing, dispatches: readonly Dispatch[], place: string): LotQty[] {
   const d = useData.getState();
-  const free = freeStock(d.movements, place, useCounter.getState().lines, d.settings.locationId);
+  const free = freeStock(d.movements, place, useCounter.getState().lines, d.settings.locationId, useOnline.getState().orders);
   const pending = pendingByVariant(order, sentByVariant(order.id, dispatches, d.bills));
   const { count, scans } = packedCount(packing);
   return Object.entries(count).flatMap(([variantId, qty]) => {

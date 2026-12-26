@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { useTransfers } from './transfersStore';
 import { accountTotals } from '../domain/ledger';
 import { allVouchers } from './books';
 import { deleteCustomer, matchSegment, messageCustomer, personalDataRows, recordConsent, saveCustomer, startCampaign, useCustomers } from './customersStore';
@@ -85,6 +86,15 @@ describe('accept and bill', () => {
     expect(freeByBatch(s().movements, orders(), 'loc-main', later).get('b-WM-101-8-L1')).toBe(2);
     expect(() => billOrder({ id: o.id, mode: 'upi', staffId: 'st-priya' }, later)).toThrow(/moved on/);
     acceptOrder(o.id, 'st-priya', later);
+  });
+  it('does not let a transfer take pairs kept for an online order', () => {
+    acceptOrder(place(3).id, 'st-priya'); // 4 in the main store, so 1 is free
+    const t = useTransfers.getState();
+    const id = t.request({ from: 'loc-main', to: 'loc-godown', note: '', lines: [{ variantId: VARIANT, qty: 2 }] }, 'st-priya').id;
+    t.setPicked(id, { count: { [VARIANT]: 2 }, scans: {} });
+    expect(() => t.dispatch(id, '', 'st-owner')).toThrow(/only 1 here/);
+    t.setPicked(id, { count: { [VARIANT]: 1 }, scans: {} });
+    t.dispatch(id, '', 'st-owner');
   });
   it('bills the oldest lots, once, with cash only in an open shift', () => {
     const o = place(3, { consent: true });

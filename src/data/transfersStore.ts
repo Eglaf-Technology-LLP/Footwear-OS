@@ -1,4 +1,5 @@
 import type { Paise } from '../domain/money';
+import { useOnline } from './onlineStore';
 import { nowIso, uid } from '../lib/util';
 import { freeStock, nPairs, NOTHING_PICKED, takeLots, variantLabel, type LotQty, type Picked } from './lots';
 import { createModuleStore } from './moduleStore';
@@ -155,7 +156,7 @@ export const useTransfers = createModuleStore<TransfersState>('transfers', (set,
       requirePlace(t.from, staffId, 'send these pairs');
       const d = useData.getState();
       const p = get().picked[id] ?? NOTHING_PICKED;
-      const free = freeStock(d.movements, t.from, useCounter.getState().lines, d.settings.locationId);
+      const free = freeStock(d.movements, t.from, useCounter.getState().lines, d.settings.locationId, useOnline.getState().orders);
       const lots: LotQty[] = [];
       for (const [variantId, qty] of Object.entries(p.count)) {
         const asked = t.lines.find((l) => l.variantId === variantId)?.qty ?? 0;
