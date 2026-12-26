@@ -7,9 +7,18 @@ import { formatINR, rupees, type Paise } from '../../domain/money';
 import type { BillResult } from '../../domain/bill';
 import type { Lookups } from '../../data/cart';
 import type { BillApprovalState } from '../../data/store';
+import { buildTender, type TenderMode } from '../../domain/tender';
 import type { CartLine, Payment, Settings } from '../../data/types';
+import { CustomerBox, useCreditNote, useCustomerAccount } from './CustomerBox';
+import { OfferBox } from './OfferBox';
 
-type PayMode = 'cash' | 'upi' | 'card' | 'split';
+const MODES: { id: TenderMode; label: string }[] = [
+  { id: 'cash', label: 'Cash' },
+  { id: 'upi', label: 'UPI' },
+  { id: 'card', label: 'Card' },
+  { id: 'split', label: 'Cash+UPI' },
+  { id: 'credit', label: 'Udhaar' },
+];
 
 export function CartPanel({
   lines,
@@ -53,13 +62,28 @@ export function CartPanel({
   /** Margin is shown only to the owner. */
   showMargin: boolean;
 }) {
-  const [mode, setMode] = useState<PayMode>('cash');
+  const [mode, setMode] = useState<TenderMode>('cash');
+  const [points, setPoints] = useState(0);
+  const note = useCreditNote().usable;
+  const account = useCustomerAccount(customerMobile);
   const [received, setReceived] = useState('');
   const [splitCash, setSplitCash] = useState('');
   const [qr, setQr] = useState<string | null>(null);
   const total = result?.total ?? 0;
 
-  const upiAmount = mode === 'upi' ? total : mode === 'split' ? Math.max(0, total - rupees(Number(splitCash) || 0)) : 0;
+  const tender = useMemo(
+    () =>
+      buildTender({
+        total,
+        mode,
+        part: rupees(Number(splitCash) || 0),
+        creditNote: note ? { no: note.no, left: note.amount - note.used } : null,
+        points: Math.min(points, account.points),
+      }),
+    [total, mode, splitCash, note, points, account.points],
+  );
+  const due = tender.due;
+  const upiAmount = tender.payments.find((p) => p.mode === 'upi')?.amount ?? 0;
   useEffect(() => {
     if (upiAmount <= 0) {
       setQr(null);
@@ -78,19 +102,23 @@ export function CartPanel({
   }, [upiAmount, settings.upiVpa, settings.businessName]);
 
   const payments = useMemo((): Payment[] | null => {
-    if (total <= 0) return null;
-    if (mode === 'cash') return [{ mode: 'cash', amount: total }];
-    if (mode === 'upi') return [{ mode: 'upi', amount: total, reference: 'UPI-QR' }];
-    if (mode === 'card') return [{ mode: 'card', amount: total, reference: 'CARD' }];
-    const cash = rupees(Number(splitCash) || 0);
-    if (cash <= 0 || cash >= total) return null;
-    return [
-      { mode: 'cash', amount: cash },
-      { mode: 'upi', amount: total - cash, reference: 'UPI-QR' },
-    ];
-  }, [mode, total, splitCash]);
+    if (total <= 0 || tender.error) return null;
+    return tender.payments;
+  }, [total, tender]);
 
-  const allBlockers = mode === 'split' && !payments && total > 0 ? [...blockers, 'Enter the cash part of the split'] : blockers;
+  // The next customer starts with plain cash.
+  const empty = lines.length === 0;
+  useEffect(() => {
+    if (!empty) return;
+    setMode('cash');
+    setPoints(0);
+    setSplitCash('');
+    setReceived('');
+  }, [empty]);
+
+  const allBlockers = [...blockers];
+  if (tender.error && total > 0) allBlockers.push(tender.error);
+  if (mode === 'credit' && due > 0 && !account.party) allBlockers.push('Udhaar needs a saved customer');
   const canSave = allBlockers.length === 0 && payments !== null;
 
   useEffect(() => {
@@ -104,7 +132,7 @@ export function CartPanel({
     return () => window.removeEventListener('keydown', onKey);
   }, [canSave, payments, onSave]);
 
-  const change = mode === 'cash' && received ? rupees(Number(received) || 0) - total : 0;
+  const change = mode === 'cash' && received ? rupees(Number(received) || 0) - due : 0;
   const pairs = lines.reduce((a, l) => a + l.qty, 0);
 
   return (
@@ -240,6 +268,8 @@ export function CartPanel({
             onChange={(e) => onCustomerMobile(e.target.value.replace(/\D/g, ''))}
           />
         </div>
+        <CustomerBox mobile={customerMobile} account={account} points={points} onPoints={setPoints} />
+        <OfferBox lines={lines} lookups={lookups} settings={settings} current={billDiscount} />
 
         {result ? (
           <div className="space-y-1 text-sm">
@@ -300,22 +330,29 @@ export function CartPanel({
           </div>
         ) : null}
 
-        <div className="grid grid-cols-4 gap-1.5">
-          {(['cash', 'upi', 'card', 'split'] as const).map((m) => (
+        {total > 0 && due !== total ? (
+          <div className="flex justify-between text-sm font-semibold">
+            <span>Left to pay</span>
+            <span className="num">{formatINR(due)}</span>
+          </div>
+        ) : null}
+        <div className="grid grid-cols-5 gap-1.5">
+          {MODES.map(({ id: m, label }) => (
             <button
               key={m}
               type="button"
               onClick={() => setMode(m)}
-              className={`rounded-lg py-2 text-xs font-semibold uppercase tracking-wide ring-1 ${
+              aria-pressed={mode === m}
+              className={`rounded-lg py-2 text-xs font-semibold ring-1 ${
                 mode === m ? 'bg-indigo-600 text-white ring-indigo-600' : 'bg-white text-slate-700 ring-slate-300 hover:bg-slate-50'
               }`}
             >
-              {m === 'split' ? 'Cash+UPI' : m}
+              {label}
             </button>
           ))}
         </div>
 
-        {mode === 'cash' && total > 0 ? (
+        {mode === 'cash' && due > 0 ? (
           <div className="flex items-center gap-2 text-sm">
             <span className="text-slate-500">Received ₹</span>
             <input
@@ -323,22 +360,23 @@ export function CartPanel({
               className="num w-24 rounded-lg px-2 py-1 ring-1 ring-slate-300 outline-none focus:ring-indigo-500"
               value={received}
               onChange={(e) => setReceived(e.target.value.replace(/[^\d.]/g, ''))}
-              placeholder={(total / 100).toFixed(0)}
+              placeholder={(due / 100).toFixed(0)}
             />
             {change > 0 ? <span className="num ml-auto font-semibold text-emerald-700">Return {formatINR(change)}</span> : null}
             {received && change < 0 ? <span className="num ml-auto font-semibold text-rose-700">Short {formatINR(-change)}</span> : null}
           </div>
         ) : null}
-        {mode === 'split' && total > 0 ? (
+        {(mode === 'split' || mode === 'credit') && due > 0 ? (
           <div className="flex items-center gap-2 text-sm">
-            <span className="text-slate-500">Cash ₹</span>
+            <span className="text-slate-500">{mode === 'credit' ? 'Cash now ₹' : 'Cash ₹'}</span>
             <input
+              aria-label={mode === 'credit' ? 'Cash paid now' : 'Cash part'}
               inputMode="decimal"
               className="num w-24 rounded-lg px-2 py-1 ring-1 ring-slate-300 outline-none focus:ring-indigo-500"
               value={splitCash}
               onChange={(e) => setSplitCash(e.target.value.replace(/[^\d.]/g, ''))}
             />
-            <span className="num ml-auto text-slate-600">UPI {formatINR(upiAmount)}</span>
+            <span className="num ml-auto text-slate-600">{mode === 'credit' ? 'Udhaar' : 'UPI'} {formatINR(tender.payments.find((p) => p.mode === (mode === 'credit' ? 'credit' : 'upi'))?.amount ?? 0)}</span>
           </div>
         ) : null}
         {qr ? (
@@ -348,7 +386,7 @@ export function CartPanel({
               <div className="font-semibold text-slate-900">Scan to pay {formatINR(upiAmount)}</div>
               <div>{settings.upiVpa}</div>
               <div className="mt-1 text-slate-500">
-                Demo: in the real app the payment provider confirms this automatically (soundbox / webhook).
+                Check the soundbox or the bank app before saving. A payment provider can confirm it here once it is connected.
               </div>
             </div>
           </div>

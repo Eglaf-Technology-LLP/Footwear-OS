@@ -20,6 +20,10 @@ export interface Settings {
   locationId: string;
   stateCode: string;
   taxClasses: Record<string, TaxRule>;
+  /** Stops showing the PINs on the lock screen. */
+  hidePins?: boolean;
+  /** Set by "Start my own shop": the demo-only buttons go and the owner's page asks for a PIN. */
+  live?: boolean;
 }
 
 export interface Staff {
@@ -236,6 +240,8 @@ export interface Bill {
   channel?: 'retail' | 'wholesale' | 'order' | 'online';
   /** The sales order or wedding order this bill came from. */
   orderId?: string;
+  /** The offer that gave the bill discount. */
+  offerName?: string;
   interState?: boolean;
   locationId?: string;
   priceMode: PriceMode;

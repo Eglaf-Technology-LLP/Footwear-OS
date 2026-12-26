@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { formatINR } from '../../domain/money';
 import { buildLookups } from '../../data/cart';
 import { useData } from '../../data/store';
-import type { Bill, Settings } from '../../data/types';
+import type { Bill, PaymentMode, Settings } from '../../data/types';
 import type { Lookups } from '../../data/cart';
 import { formatDateTime } from '../../lib/util';
 
@@ -32,7 +32,8 @@ export function Receipt({ bill }: { bill: Bill }) {
     .map((id) => lookups.staff.get(id)?.name)
     .filter(Boolean)
     .join(', ');
-  const paid = bill.payments.map((p) => `${p.mode.toUpperCase()} ${formatINR(p.amount)}`).join(' + ');
+  const paid = paidText(bill);
+  const customer = useData((s) => s.parties.find((p) => p.id === bill.customerId));
 
   return (
     <div className="mx-auto w-[72mm] bg-white font-mono text-[11px] leading-snug text-black">
@@ -48,7 +49,8 @@ export function Receipt({ bill }: { bill: Bill }) {
         <span>{bill.billNo}</span>
         <span>{formatDateTime(bill.billedAt)}</span>
       </div>
-      {bill.customerMobile ? <div>Customer: {bill.customerMobile}</div> : null}
+      {customer || bill.customerMobile ? <div>Customer: {[customer?.name, bill.customerMobile ?? customer?.mobile].filter(Boolean).join(', ')}</div> : null}
+      {customer?.gstin ? <div>Customer GSTIN {customer.gstin}</div> : null}
       {bill.status === 'cancelled' ? (
         <div className="my-1 border border-black text-center font-bold">CANCELLED: {bill.cancelReason}</div>
       ) : null}
@@ -80,22 +82,22 @@ export function Receipt({ bill }: { bill: Bill }) {
       })}
       <div className="my-1 border-t border-dashed border-black" />
       {bill.billDiscount > 0 ? (
-        <Row label="Bill discount" value={`-${formatINR(bill.billDiscount)}`} />
+        <Row label={bill.offerName ?? 'Bill discount'} value={`-${formatINR(bill.billDiscount)}`} />
       ) : null}
       {bill.docType === 'tax_invoice' ? (
         <>
           <div className="mt-1 grid grid-cols-4 gap-1 text-[10px] font-bold">
             <span>GST</span>
             <span className="text-right">Taxable</span>
-            <span className="text-right">CGST</span>
-            <span className="text-right">SGST</span>
+            <span className="text-right">{bill.igst ? 'IGST' : 'CGST'}</span>
+            <span className="text-right">{bill.igst ? '' : 'SGST'}</span>
           </div>
           {bill.byRate.map((r) => (
             <div key={r.rate} className="num grid grid-cols-4 gap-1 text-[10px]">
               <span>{r.rate}%</span>
               <span className="text-right">{(r.taxable / 100).toFixed(2)}</span>
-              <span className="text-right">{(r.cgst / 100).toFixed(2)}</span>
-              <span className="text-right">{(r.sgst / 100).toFixed(2)}</span>
+              <span className="text-right">{((bill.igst ? r.igst : r.cgst) / 100).toFixed(2)}</span>
+              <span className="text-right">{bill.igst ? '' : (r.sgst / 100).toFixed(2)}</span>
             </div>
           ))}
         </>
@@ -125,13 +127,21 @@ function Row({ label, value }: { label: string; value: string }) {
   );
 }
 
+const PAID_AS: Record<PaymentMode, string> = {
+  cash: 'Cash', upi: 'UPI', card: 'Card', credit: 'Udhaar', credit_note: 'Credit note', advance: 'Advance', loyalty: 'Points',
+};
+
+function paidText(bill: Bill): string {
+  return bill.payments.map((p) => `${PAID_AS[p.mode]} ${formatINR(p.amount)}`).join(' + ');
+}
+
 export function whatsAppLink(bill: Bill, settings: Settings): string | null {
   if (!bill.customerMobile) return null;
   const text = [
     `${settings.businessName}, ${settings.storeName}`,
     `Bill ${bill.billNo}`,
     `${bill.lines.reduce((a, l) => a + l.qty, 0)} item(s), total ${formatINR(bill.total)}`,
-    `Paid: ${bill.payments.map((p) => `${p.mode.toUpperCase()} ${formatINR(p.amount)}`).join(' + ')}`,
+    `Paid: ${paidText(bill)}`,
     'Size exchange within 7 days with this bill. Thank you!',
   ].join('\n');
   return `https://wa.me/91${bill.customerMobile}?text=${encodeURIComponent(text)}`;

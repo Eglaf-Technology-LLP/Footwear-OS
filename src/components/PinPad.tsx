@@ -2,6 +2,20 @@ import { useCallback, useEffect, useState } from 'react';
 import { Delete, Lock } from 'lucide-react';
 import type { Staff } from '../data/types';
 
+const TRIES = 5;
+const WAIT_MS = 30_000;
+const KEY = 'fos-pin-tries';
+
+/** Wrong PINs in a row on this device, kept so that opening the page again does not start afresh. */
+function readTries(): { wrong: number; until: number } {
+  try {
+    const v = JSON.parse(localStorage.getItem(KEY) ?? '') as { wrong?: unknown; until?: unknown };
+    return { wrong: Number(v.wrong) || 0, until: Number(v.until) || 0 };
+  } catch {
+    return { wrong: 0, until: 0 };
+  }
+}
+
 /**
  * 4-digit PIN entry. Used to take over the counter (no logout) and for a manager or the owner to
  * approve something at the counter. onSubmit returns an error message, or null when accepted.
@@ -34,11 +48,21 @@ export function PinPad({
         setPin(next);
         return;
       }
+      const tries = readTries();
+      if (tries.until > Date.now()) {
+        setError(`Too many wrong PINs. Wait ${Math.ceil((tries.until - Date.now()) / 1000)} seconds.`);
+        setPin('');
+        return;
+      }
       const err = onSubmit(next);
       if (err) {
-        setError(err);
+        const wrong = tries.wrong + 1;
+        const stop = wrong >= TRIES;
+        localStorage.setItem(KEY, JSON.stringify(stop ? { wrong: 0, until: Date.now() + WAIT_MS } : { wrong, until: 0 }));
+        setError(stop ? `Too many wrong PINs. Wait ${WAIT_MS / 1000} seconds.` : err);
         setPin('');
       } else {
+        localStorage.removeItem(KEY);
         setPin(next);
       }
     },

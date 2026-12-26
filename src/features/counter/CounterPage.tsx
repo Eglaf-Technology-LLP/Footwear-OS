@@ -24,6 +24,8 @@ import { CATEGORIES, ProductGrid } from './ProductGrid';
 import { SizePicker } from './SizePicker';
 import { PriceEditor } from './PriceEditor';
 import { CartPanel } from './CartPanel';
+import { findCustomer } from './CustomerBox';
+import { HeldBills } from './HeldBills';
 import { Receipt, whatsAppLink } from './Receipt';
 
 type Notify = (message: string, tone?: 'info' | 'warn' | 'error') => void;
@@ -66,6 +68,8 @@ export function CounterPage({ notify }: { notify: Notify }) {
   const billApproval = useCounter((s) => s.billApproval);
   const setBillDiscount = useCounter((s) => s.setBillDiscount);
   const setBillApproval = useCounter((s) => s.setBillApproval);
+  const offerName = useCounter((s) => s.offerName);
+  const parties = useData((s) => s.parties);
 
   const requests = useApprovals((s) => s.requests);
   const addRequest = useApprovals((s) => s.add);
@@ -355,6 +359,9 @@ export function CounterPage({ notify }: { notify: Notify }) {
       shiftId: openShift.id,
       createdBy: active.id,
       customerMobile: customerMobile || undefined,
+      customerId: findCustomer(parties, customerMobile)?.id,
+      channel: 'retail',
+      ...(offerName ? { offerName } : {}),
       priceMode: settings.priceMode,
       docType: result.docType,
       lines: saved,
@@ -417,6 +424,7 @@ export function CounterPage({ notify }: { notify: Notify }) {
           />
           <ScanBarcode size={18} className="text-slate-400" />
         </div>
+        <HeldBills canHold={lines.length > 0} staffId={active?.id} />
         <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
           {CATEGORIES.map((c) => (
             <button

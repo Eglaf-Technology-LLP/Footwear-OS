@@ -1,6 +1,6 @@
 import type { ComponentType } from 'react';
 import {
-  ArrowLeftRight, BookOpen, Boxes, CalendarHeart, ChartColumn, ClipboardCheck, DatabaseBackup, Globe, Hammer, HandCoins, Heart, Landmark,
+  ArrowLeftRight, BadgePercent, BookOpen, Boxes, CalendarHeart, ChartColumn, ClipboardCheck, DatabaseBackup, Globe, Hammer, HandCoins, Heart, Landmark,
   LayoutGrid, PackagePlus, ReceiptText, Settings, ShoppingCart, Smartphone, Tags, Truck, Undo2, Users, Wallet, type LucideIcon,
 } from 'lucide-react';
 import type { ModuleProps } from './components/kit';
@@ -10,6 +10,7 @@ import { BackupPage } from './features/backup/BackupPage';
 import { CustomersPage } from './features/customers/CustomersPage';
 import { GstPage } from './features/gst/GstPage';
 import { KarigarPage } from './features/karigar/KarigarPage';
+import { OffersPage } from './features/offers/OffersPage';
 import { OnlineOrdersPage } from './features/online/OnlineOrdersPage';
 import { OrdersPage } from './features/orders/OrdersPage';
 import { PartiesPage } from './features/parties/PartiesPage';
@@ -42,6 +43,7 @@ export const MODULES: readonly AppModule[] = [
   { route: 'counter', label: 'Counter', hint: 'Make a bill', icon: LayoutGrid, group: 'Selling', roles: ALL },
   { route: 'bills', label: 'Bills', hint: 'Old bills, print again, cancel', icon: ReceiptText, group: 'Selling', roles: ALL },
   { route: 'returns', label: 'Exchange and return', hint: 'Take pairs back, credit notes', icon: Undo2, group: 'Selling', roles: ALL, Component: ReturnsPage },
+  { route: 'offers', label: 'Offers', hint: 'Festival and buy-one offers', icon: BadgePercent, group: 'Selling', roles: OWNER, Component: OffersPage },
   { route: 'shift', label: 'Shift & cash', hint: 'Open, close, cash in and out', icon: Wallet, group: 'Selling', roles: ALL },
   { route: 'stock-in', label: 'Stock in', hint: 'New delivery or old stock', icon: PackagePlus, group: 'Stock', roles: SENIOR },
   { route: 'tags', label: 'Tags', hint: 'Print barcode tags', icon: Tags, group: 'Stock', roles: ALL },
