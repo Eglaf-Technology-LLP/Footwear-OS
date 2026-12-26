@@ -135,7 +135,7 @@ export function App() {
           <LayoutDashboard size={16} />
         </button>
         <nav className="flex min-w-0 flex-1 gap-1 overflow-x-auto">
-          {NAV.map(({ route: r, label, icon: Icon }) => (
+          {NAV.filter((m) => (!active || m.roles.includes(active.role)) && !(live && active && !isSenior && m.route === 'owner')).map(({ route: r, label, icon: Icon }) => (
             <button
               key={r}
               type="button"

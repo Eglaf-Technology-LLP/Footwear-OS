@@ -8,22 +8,33 @@ Billing, stock and staff control for footwear wholesale and retail businesses wi
 
 ## Status on 27 December 2026
 
-| Part | State |
+Every module below works in the browser. All data is in that one browser (localStorage) until Supabase is connected, so two devices do not see each other's data yet.
+
+| Group | Modules |
 | --- | --- |
-| Business rules: GST per pair (₹2,500 slab), discount limits and approvals, floor price, secret price code, oldest-lot-first, tag barcode, GST bill numbers, shift close | Done, unit-tested ([src/domain](src/domain)) |
-| Database: multi-tenant Supabase schema, row-level security, server functions `post_bill` (recomputes every amount), `decide_approval`, `cancel_bill`, `close_shift`, `set_staff_pin`, `counter_staff` | Done. Security-reviewed; every attack found is a regression test on PGlite ([tests/db](tests/db)). Not yet deployed to a Supabase project |
-| Counter prototype: PIN switching, photo grid, scan, approvals from the owner's or manager's phone, both GST slabs on one bill, receipt, WhatsApp link, shift open and close, tags, stock grid, bills and cancel requests | Works in the browser with demo data saved in localStorage. Not yet connected to Supabase |
-| Stock in: new designs with a phone photo, vendors and karigar, deliveries and old stock by size, freight shared per pair, floor and loss checks, tags for the new lot | Works in the browser, owner and manager only. Purchase GST and vendor payments are not recorded yet |
-| Stock count by scan or by typing, hidden system figure while counting, recount when a size sells meanwhile, reasons for differences; lot corrections by the owner with the old values kept | Works in the browser |
-| Not started | Exchange and return, wholesale, karigar job work, multi-store transfers, e-invoice, accounts, real sync, installable offline app (service worker), printing tested on real thermal printers |
+| Selling | Counter (scan or photo, approvals from a phone, cash, UPI, card, udhaar, credit notes, points, held bills), bills, exchange and return, offers, shift and cash |
+| Stock | Stock in, tags, stock by size, stock count, lot corrections, transfers between stores and godown, reorder suggestions |
+| Orders and wholesale | Wholesale (price lists, orders in sets, cartons, part dispatch, GST invoice), wedding and custom orders, karigar job work and material, online catalog and orders |
+| People | Parties and udhaar, customers (sizes, points, consent, WhatsApp messages), staff (attendance, incentive, salary, advances) |
+| Money | Vendor payments and debit notes, accounts, GST |
+| Business | Reports, owner's phone, settings, backup |
+
+The app opens and makes bills with no internet once it has been opened online (production build only).
+
+Not done:
+
+- **Supabase**: the schema and server functions cover the counter, stock and approvals, are tested on PGlite and are not deployed. The newer modules have no tables yet, and nothing syncs.
+- **Outside accounts**: WhatsApp messages open in WhatsApp for a person to send; e-way bill numbers are typed in; there is no payment gateway.
+- **Hardware**: receipts and tags have not been printed on a real thermal printer, and no real scanner has been tried.
 
 ## Run it
 
 ```sh
 npm install
 npm run dev          # http://localhost:8080
-npm test             # 112 unit and database tests
-npm run e2e          # browser tests of the demo, stock entry and stock count; first run: npx playwright install chromium
+npm test             # unit and database tests
+npm run check        # types, unit, database and browser tests side by side
+npm run e2e          # browser tests only; first run: npx playwright install chromium
 ```
 
 `npm run e2e` can reuse a Chromium that is already on the machine: set `PW_CHROMIUM_PATH` to its executable.
@@ -46,25 +57,32 @@ Nothing is approved at the counter, not even by the owner's PIN: approvals and c
 
 The ↺ button in the header resets the demo data.
 
+## Start a real shop
+
+In **Settings**, fill in the shop details and change your own PIN, then use **Start my own shop**. It removes the demo data, the reset button and the demo PIN list. Save a backup file often: clearing the browser's data deletes everything.
+
 ## Layout
 
 | Folder | What it holds |
 | --- | --- |
 | `src/domain` | Pure business rules, no React and no database. Money is always integer paise. |
 | `src/data` | Local stores (zustand) shaped like the database tables, demo data, cart logic, the `post_bill` payload |
-| `src/features` | Screens: counter, owner, shift, stockin, tags, stock, count, bills |
+| `src/features` | One folder of screens for each module; [src/modules.ts](src/modules.ts) lists them with the roles that may open them |
 | `supabase/migrations` | Schema, row-level security and server functions |
 | `tests/db` | Runs the real migrations on PGlite with a stand-in for Supabase auth |
-| `e2e` | Playwright tests of the demo, stock entry and stock count; they write the screenshots in `docs/screenshots` |
+| `e2e` | Playwright tests of every module; some write the screenshots in `docs/screenshots` |
 
 ## Connecting Supabase (next step)
 
 1. Create a Supabase project in the Mumbai region.
 2. `npx supabase link`, then `npx supabase db push` to apply the migrations.
 3. Copy `.env.example` to `.env` and fill in the project URL and anon key.
-4. Replace the simulated sync in `src/App.tsx` with `supabase.rpc('post_bill', { p_bill: toPostBillPayload(...) })` from `src/data/sync.ts`. Replace the shared localStorage approvals with a Realtime subscription on `approval_requests`.
+4. Add tables and functions for the modules that keep their own store (`createModuleStore`).
+5. Replace the simulated sync in `src/App.tsx` with `supabase.rpc('post_bill', { p_bill: toPostBillPayload(...) })` from `src/data/sync.ts`. Replace the shared localStorage approvals with a Realtime subscription on `approval_requests`.
 
 ## Questions for the client's CA
 
 - For tax-inclusive prices, a pair stays at 5% up to ₹2,625 inclusive, because its value at 5% is then ₹2,500 or less. Confirm this reading.
 - A bill-level discount is spread across pairs by value before the slab is tested. Confirm.
+- An advance kept when a wedding order is cancelled is booked as other income. Is GST due on it?
+- Online delivery orders are billed when the payment arrives. Must the invoice go with the goods?

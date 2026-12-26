@@ -152,3 +152,26 @@ Each entry records what was decided, why, and what it costs. Newest last.
 **Open.**
 - The database needs tables for counts and corrections, and server functions to save them: lots and stock movements cannot be changed by clients today.
 - A lot size corrected to 0 pairs needs the database check `qty_received > 0` relaxed.
+
+## 17. The books are derived, not typed twice (27 Dec 2026)
+
+Every page saves its own record (a bill, a lot, a return, a salary) and `allVouchers` works out balanced debit and credit entries from them. A page that has no such record posts a voucher, which is refused unless it balances. So the accounts cannot disagree with the bills. Tests check that stock in the books equals pairs × cost, including pairs on the way between stores.
+
+## 18. Returns, credit notes and udhaar (27 Dec 2026)
+
+- A return always names its bill and gives back what was paid for that pair, after discounts, at the GST rate of that bill.
+- An exchange is a return for a credit note plus a new bill paid with it. There is no separate exchange record.
+- Salespeople may give a credit note only. Cash or UPI back, and returns after 7 days, need the owner or a manager.
+- Udhaar has a limit for each customer. Without a limit there is no udhaar.
+
+## 19. A pair promised to someone is not for sale (27 Dec 2026)
+
+Pairs for accepted online orders and for wedding orders stay in stock but are left out of what the counter, wholesale, the catalog, transfers and vendor returns can take. Saving a bill also refuses a pair kept for a wedding order. A made-to-order pair may move to another store. It has its own colour name, so its price never changes the shelf price.
+
+## 20. Offers are the owner's approval in advance (27 Dec 2026)
+
+A running offer needs no approval at the counter. It is refused on a bill where a pair would go below its floor, unless the owner allowed that in the offer. Any change to the bill removes the discount, so it cannot be earned with pairs that are then taken off.
+
+## 21. A real shop is not a demo (27 Dec 2026)
+
+"Start my own shop" hides the reset button, the offline switch and the PIN list, asks for a PIN on the owner's page, and needs the owner to change the demo PIN first. Five wrong PINs stop the pad for 30 seconds. PINs are still only identification: anyone with the device can read browser storage, so real security comes with the Supabase login.
