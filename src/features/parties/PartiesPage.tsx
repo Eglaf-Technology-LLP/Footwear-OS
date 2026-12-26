@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { HandCoins, MessageCircle, Plus } from 'lucide-react';
 import { Page, PartySelect, Table, Tabs, attempt, downloadFile, toCsv, useMe, waLink, type ModuleProps } from '../../components/kit';
 import { Button, Modal, Stat } from '../../components/ui';
+import { isErased, searchCustomers } from '../../data/customers';
 import { allVouchers } from '../../data/books';
 import { parseRupees } from '../../data/purchase';
 import { useData } from '../../data/store';
@@ -43,9 +44,10 @@ export function PartiesPage({ notify }: ModuleProps) {
 
   const q = query.trim().toLowerCase();
   // A salesperson finds one customer at a time; the whole list with dues is for the owner and manager.
+  const search = senior ? null : searchCustomers(data.parties, query, me.role);
+  const found = new Set(search && 'list' in search ? search.list.map((p) => p.id) : []);
   const shown = accounts
-    .filter((a) => a.party.kind === kind && (!q || a.party.name.toLowerCase().includes(q) || a.party.mobile?.includes(q)))
-    .filter(() => senior || q.length >= 3)
+    .filter((a) => a.party.kind === kind && !isErased(a.party) && (senior ? !q || a.party.name.toLowerCase().includes(q) || a.party.mobile?.includes(q) : found.has(a.party.id)))
     .sort((a, b) => b.balance - a.balance || a.party.name.localeCompare(b.party.name));
   const owedToUs = accounts.reduce((a, x) => a + Math.max(0, x.balance), 0);
   const lateSum = accounts.filter((a) => a.late).reduce((a, x) => a + x.balance, 0);
@@ -86,7 +88,7 @@ export function PartiesPage({ notify }: ModuleProps) {
       <Table
         rows={shown}
         keyOf={(a) => a.party.id}
-        empty={!senior && q.length < 3 ? 'Type a name or mobile number to find a customer.' : 'No one here yet.'}
+        empty={search && 'message' in search ? search.message : 'No one found.'}
         columns={[
           { head: 'Name', cell: (a) => <button type="button" className="font-medium text-indigo-700 hover:underline" onClick={() => setOpen(a.party.id)}>{a.party.name}</button> },
           { head: 'Mobile', cell: (a) => <span className="num">{a.party.mobile ?? ''}</span> },

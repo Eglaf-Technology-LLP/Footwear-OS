@@ -24,7 +24,7 @@ export function toPostBillPayload(bill: Bill, ctx: PostBillContext) {
     customer_mobile: bill.customerMobile ?? null,
     doc_type: bill.docType,
     price_mode: bill.priceMode,
-    inter_state: false,
+    inter_state: bill.interState ?? false,
     list_total: bill.listTotal,
     line_discount: bill.lineDiscount,
     bill_discount: bill.billDiscount,

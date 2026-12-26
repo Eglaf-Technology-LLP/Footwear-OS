@@ -1,5 +1,290 @@
-import type { ModuleProps } from '../../components/kit';
+import { useMemo, useState } from 'react';
+import { Copy, Download, MessageCircle, ShoppingCart } from 'lucide-react';
+import { attempt, Card, downloadFile, Page, Table, Tabs, toCsv, useMe, waLink, type ModuleProps, type Notify } from '../../components/kit';
+import { GroupTitle } from '../../components/SizeGrid';
+import { Button, Stat } from '../../components/ui';
+import { designColours, sumByVariant, variantLabel } from '../../data/lots';
+import { localDay } from '../../data/purchase';
+import { brokenSizes, buyLines, buyText, oldStock, onOrder, suggestAll, type BuyLine, type OldStockRow, type Suggestion } from '../../data/reorder';
+import { useReorder } from '../../data/reorderStore';
+import { stockByBatch } from '../../data/selectors';
+import { useData } from '../../data/store';
+import { inTransitByBatch, useTransfers } from '../../data/transfersStore';
+import { openOrderPairs } from '../../data/wholesale';
+import { useWholesale } from '../../data/wholesaleStore';
+import { formatINR } from '../../domain/money';
+import { formatDate, isValidMobile } from '../../lib/util';
+import { Field, inputClass } from '../stockin/Field';
 
-export function ReorderPage(_: ModuleProps) {
-  return null;
+type Tab = 'buy' | 'list' | 'broken' | 'old';
+
+export function ReorderPage({ notify }: ModuleProps) {
+  const [tab, setTab] = useState<Tab>('buy');
+  const data = useData();
+  const transfers = useTransfers((s) => s.transfers);
+  const { orders, dispatches } = useWholesale();
+  const { rules, min, typed, placed } = useReorder();
+  const all = useMemo(
+    () =>
+      suggestAll(
+        data,
+        {
+          stock: stockByBatch(data.movements), onWay: inTransitByBatch(transfers), ordered: onOrder(placed, data.batches),
+          promised: openOrderPairs(orders, dispatches, data.bills), min,
+        },
+        rules,
+      ),
+    [data, transfers, orders, dispatches, rules, min, placed],
+  );
+  const lines = useMemo(() => buyLines(all, typed, data.batches), [all, typed, data.batches]);
+  return (
+    <Page icon={ShoppingCart} title="Reorder" hint="Counts all stores and the godown together.">
+      <Tabs
+        value={tab}
+        onChange={setTab}
+        options={[
+          { id: 'buy', label: 'What to buy' }, { id: 'list', label: `Purchase list (${lines.reduce((a, l) => a + l.qty, 0)})` },
+          { id: 'broken', label: 'Broken sizes' }, { id: 'old', label: 'Old stock' },
+        ]}
+      />
+      {tab === 'buy' ? <WhatToBuy all={all} notify={notify} /> : null}
+      {tab === 'list' ? <PurchaseList lines={lines} skipped={[...all.values()].filter((s) => s.suggested > 0 && typed[s.variantId] === 0).map((s) => s.variantId)} notify={notify} /> : null}
+      {tab === 'broken' ? <Broken /> : null}
+      {tab === 'old' ? <OldStock /> : null}
+    </Page>
+  );
+}
+
+const digits = (text: string) => text.replace(/\D/g, '').slice(0, 4);
+
+function WhatToBuy({ all, notify }: { all: ReadonlyMap<string, Suggestion>; notify: Notify }) {
+  const me = useMe();
+  const { designs, variants } = useData();
+  const { rules, setRules, setMin, min, typed, setTyped } = useReorder();
+  const [days, setDays] = useState(String(rules.coverDays));
+  const [onlyBuy, setOnlyBuy] = useState(false);
+  const groups = useMemo(() => designColours(designs, variants), [designs, variants]);
+  const buy = (id: string) => typed[id] ?? all.get(id)?.suggested ?? 0;
+  const shown = groups.filter((g) => !onlyBuy || g.variants.some((v) => buy(v.id) > 0));
+  const small = 'num w-14 rounded-lg px-1 py-1.5 text-center ring-1 ring-slate-300 outline-none focus:ring-2 focus:ring-indigo-500';
+  return (
+    <>
+      <Card title="How the suggestion is made">
+        <p className="text-sm text-slate-600">
+          Keep the larger of your minimum and what sells in the days below, at the faster of the 30-day and 90-day speed. Add pairs promised to retailers. Take off stock, pairs on the way and pairs already ordered.
+        </p>
+        <div className="mt-3 flex flex-wrap items-end gap-4">
+          <Field label="Keep stock for how many days">
+            <input
+              className={`${inputClass} w-28`} inputMode="numeric" value={days}
+              onChange={(e) => setDays(digits(e.target.value))}
+              onBlur={() => {
+                if (Number(days) !== rules.coverDays && !attempt(notify, () => setRules({ ...rules, coverDays: Number(days) }, me.id))) setDays(String(rules.coverDays));
+              }}
+            />
+          </Field>
+          <label className="flex items-center gap-2 pb-2 text-sm">
+            <input type="checkbox" checked={rules.countWholesale} onChange={(e) => attempt(notify, () => setRules({ ...rules, countWholesale: e.target.checked }, me.id))} />
+            Count wholesale sales in the speed
+          </label>
+          <label className="flex items-center gap-2 pb-2 text-sm">
+            <input type="checkbox" checked={onlyBuy} onChange={(e) => setOnlyBuy(e.target.checked)} /> Show only what to buy
+          </label>
+        </div>
+      </Card>
+      {shown.map((g) => {
+        const first = min[g.variants[0]!.id];
+        return (
+          <section key={g.key} aria-label={g.design.name} className="space-y-2 rounded-2xl bg-white p-3 ring-1 ring-slate-200">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <GroupTitle group={g} />
+              <label className="flex items-center gap-2 text-xs text-slate-600">
+                Minimum for every size
+                <input
+                  aria-label={`Minimum for every size of ${g.design.name}`} className={small} inputMode="numeric"
+                  value={g.variants.every((v) => min[v.id] === first) ? (first ?? '') : ''}
+                  onChange={(e) => attempt(notify, () => setMin(g.variants.map((v) => v.id), Number(digits(e.target.value)), me.id))}
+                />
+              </label>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="num w-full text-sm">
+                <thead className="text-xs text-slate-500">
+                  <tr>{['Size', 'Buy', 'Stock', 'Minimum', 'Coming', 'Sold 30 days', 'Sold 90 days'].map((h) => <th key={h} className="px-2 py-1 text-center font-medium">{h}</th>)}<th className="px-2 py-1 text-left font-medium">How</th></tr>
+                </thead>
+                <tbody>
+                  {g.variants.map((v) => {
+                    const s = all.get(v.id);
+                    if (!s) return null;
+                    return (
+                      <tr key={v.id} className="border-t border-slate-100 text-center">
+                        <td className="px-2 py-1.5 font-semibold">{v.size}</td>
+                        <td className="px-1 py-1">
+                          <input
+                            aria-label={`Buy size ${v.size}`} className={`${small} font-semibold ${buy(v.id) ? 'bg-emerald-50' : ''}`} inputMode="numeric" value={buy(v.id)}
+                            onChange={(e) => attempt(notify, () => setTyped(v.id, Number(digits(e.target.value)), me.id))}
+                          />
+                        </td>
+                        <td className={s.inStock <= 0 ? 'font-semibold text-rose-700' : ''}>{s.inStock}</td>
+                        <td className="px-1"><input aria-label={`Minimum size ${v.size}`} className={small} inputMode="numeric" value={min[v.id] ?? ''} onChange={(e) => attempt(notify, () => setMin([v.id], Number(digits(e.target.value)), me.id))} /></td>
+                        <td>{s.onWay + s.ordered}</td><td>{s.sold30}</td><td>{s.sold90}</td>
+                        <td className="min-w-64 px-2 py-1 text-left text-xs text-slate-600">
+                          {s.how}
+                          {typed[v.id] !== undefined && typed[v.id] !== s.suggested ? (
+                            <button type="button" className="ml-1 text-indigo-700 underline" onClick={() => attempt(notify, () => setTyped(v.id, null, me.id))}>You typed {typed[v.id]}. Use {s.suggested}</button>
+                          ) : null}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        );
+      })}
+      {shown.length === 0 ? <p className="p-6 text-center text-sm text-slate-500">Nothing to buy now.</p> : null}
+    </>
+  );
+}
+
+function PurchaseList({ lines, skipped, notify }: { lines: readonly BuyLine[]; skipped: readonly string[]; notify: Notify }) {
+  const me = useMe();
+  const { designs, variants, parties, settings, batches } = useData();
+  const { placed, placeOrder, closePlaced, setTyped } = useReorder();
+  const vendors = [...new Set(lines.map((l) => l.vendor))].sort();
+  const csv = () => {
+    const rows = lines.map((l) => {
+      const v = variants.find((x) => x.id === l.variantId);
+      const d = designs.find((x) => x.id === v?.designId);
+      return [l.vendor, d?.designNo ?? '', d?.name ?? '', v?.colour ?? '', v?.size ?? '', l.qty];
+    });
+    downloadFile(`purchase-list-${localDay()}.csv`, toCsv([['Vendor', 'Design no.', 'Design', 'Colour', 'Size', 'Pairs'], ...rows]));
+  };
+  // Oldest first, each order's open pairs are what it adds to the total still to come.
+  const total = (n: number, list: typeof placed) => [...onOrder(list.slice(0, n), batches).values()].reduce((a, x) => a + x, 0);
+  const waiting = [...placed].sort((a, b) => a.at.localeCompare(b.at)).map((o, i, list) => ({ o, left: total(i + 1, list) - total(i, list) })).filter((x) => x.left > 0);
+  return (
+    <>
+      {lines.length > 0 ? (
+        <div className="flex justify-end"><Button onClick={csv}><Download size={16} /> Download CSV</Button></div>
+      ) : (
+        <p className="p-6 text-center text-sm text-slate-500">Nothing to buy. Set a minimum or type pairs in What to buy.</p>
+      )}
+      {skipped.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+          <span>You typed 0, so these are left out: {skipped.map((id) => variantLabel(id, designs, variants)).join(', ')}.</span>
+          <Button onClick={() => attempt(notify, () => skipped.forEach((id) => setTyped(id, null, me.id)))}>Put them back</Button>
+        </div>
+      ) : null}
+      {vendors.map((vendor) => {
+        const own = lines.filter((l) => l.vendor === vendor);
+        const text = buyText(own, designs, variants, settings.businessName);
+        const mobile = parties.find((p) => p.name === vendor && (p.kind === 'vendor' || p.kind === 'karigar'))?.mobile ?? '';
+        const link = isValidMobile(mobile) ? waLink(mobile, text) : `https://wa.me/?text=${encodeURIComponent(text)}`;
+        return (
+          <Card key={vendor} title={vendor}>
+            <pre className="font-sans text-sm whitespace-pre-wrap">{text}</pre>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <a href={link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-emerald-700"><MessageCircle size={16} /> WhatsApp</a>
+              <Button onClick={() => void navigator.clipboard.writeText(text).then(() => notify('Copied'), () => notify('Could not copy. Select the text instead.', 'error'))}><Copy size={16} /> Copy</Button>
+              <Button onClick={() => attempt(notify, () => { placeOrder(vendor, own, me.id); return 'Marked as ordered. These pairs now count as coming.'; })}>Mark as ordered</Button>
+              {isValidMobile(mobile) ? null : <span className="text-xs text-slate-500">No mobile saved: WhatsApp asks whom to send it to.</span>}
+            </div>
+          </Card>
+        );
+      })}
+      {waiting.length > 0 ? (
+        <Card title="Ordered, not yet received">
+          <ul className="space-y-2 text-sm">
+            {waiting.map(({ o, left }) => (
+              <li key={o.id} className="flex flex-wrap items-center gap-3">
+                <span>{formatDate(o.at)} · {o.vendor} · {left} of {o.lines.reduce((a, l) => a + l.qty, 0)} pairs to come</span>
+                <Button onClick={() => attempt(notify, () => { closePlaced(o.id, me.id); return 'Closed. The pairs are no longer expected.'; })}>Rest is not coming</Button>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      ) : null}
+    </>
+  );
+}
+
+function Broken() {
+  const { designs, variants, batches, movements, locations, settings } = useData();
+  const [place, setPlace] = useState(settings.locationId);
+  const stockAt = useMemo(() => new Map(locations.map((l) => [l.id, sumByVariant(batches, stockByBatch(movements, l.id))])), [locations, batches, movements]);
+  const rows = brokenSizes(designs, variants, stockAt.get(place) ?? new Map<string, number>());
+  return (
+    <>
+      <Field label="Place" className="sm:w-72">
+        <select className={inputClass} value={place} onChange={(e) => setPlace(e.target.value)}>
+          {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+        </select>
+      </Field>
+      <Table
+        rows={rows}
+        keyOf={(r) => r.key}
+        empty="No broken sizes here."
+        columns={[
+          { head: 'Design', cell: (r) => <GroupTitle group={r} /> },
+          { head: 'Missing sizes', cell: (r) => <b className="num text-rose-700">{r.missing.map((v) => v.size).join(', ')}</b> },
+          { head: 'Pairs left', right: true, cell: (r) => r.left },
+          {
+            head: 'Other places have',
+            cell: (r) => {
+              const other = locations.filter((l) => l.id !== place).flatMap((l) => {
+                const has = r.missing.filter((v) => (stockAt.get(l.id)?.get(v.id) ?? 0) > 0);
+                return has.length ? [`${l.name}: ${has.map((v) => v.size).join(', ')}`] : [];
+              });
+              return <span className="block min-w-36">{other.length ? `${other.join('; ')} (use Transfers)` : 'None. Buy these, or clear the rest.'}</span>;
+            },
+          },
+        ]}
+      />
+    </>
+  );
+}
+
+function OldStock() {
+  const me = useMe();
+  const data = useData();
+  const transfers = useTransfers((s) => s.transfers);
+  const isOwner = me.role === 'owner';
+  const [over180, over90] = useMemo(() => {
+    const stock = stockByBatch(data.movements);
+    for (const [id, n] of inTransitByBatch(transfers)) stock.set(id, (stock.get(id) ?? 0) + n);
+    return [oldStock(data, stock, 180), oldStock(data, stock, 90, 180)] as const;
+  }, [data, transfers]);
+  const sum = (rows: readonly OldStockRow[], pick: (r: OldStockRow) => number) => rows.reduce((a, r) => a + pick(r), 0);
+  const table = (rows: readonly OldStockRow[]) => (
+    <Table
+      rows={rows}
+      keyOf={(r) => r.key}
+      empty="Nothing this old."
+      columns={[
+        { head: 'Design', cell: (r) => <span className="block min-w-36">{r.design.name}<br /><span className="text-xs text-slate-500">{r.design.designNo}{r.colour ? ` · ${r.colour}` : ''}</span></span> },
+        { head: 'Sizes × pairs', cell: (r) => <span className="num block min-w-32">{r.sizes.map((s) => `${s.size}×${s.qty}`).join(', ')}</span> },
+        { head: 'Pairs', right: true, cell: (r) => r.pairs },
+        { head: 'Oldest, days', right: true, cell: (r) => r.days },
+        { head: 'Last sold', cell: (r) => <span className="whitespace-nowrap">{r.lastSold ? formatDate(r.lastSold) : 'Never'}</span> },
+        ...(isOwner ? [{ head: 'Money stuck', right: true, cell: (r: OldStockRow) => formatINR(r.money, true) }] : []),
+      ]}
+    />
+  );
+  return (
+    <>
+      <p className="text-sm text-slate-600">Pairs still here from lots received long ago. Old pairs can still be selling: check when the design last sold.</p>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <Stat label="Pairs, 90 to 179 days" value={String(sum(over90, (r) => r.pairs))} />
+        <Stat label="Pairs, 180 days and over" value={String(sum(over180, (r) => r.pairs))} />
+        {isOwner ? <Stat label="Money stuck, 90 to 179 days" value={formatINR(sum(over90, (r) => r.money), true)} /> : null}
+        {isOwner ? <Stat label="Money stuck, 180 days and over" value={formatINR(sum(over180, (r) => r.money), true)} /> : null}
+      </div>
+      <h2 className="text-sm font-semibold">180 days and over</h2>
+      {table(over180)}
+      <h2 className="text-sm font-semibold">90 to 179 days</h2>
+      {table(over90)}
+    </>
+  );
 }

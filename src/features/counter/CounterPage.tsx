@@ -13,7 +13,9 @@ import {
   pickBatchForVariant,
   taxRuleFor,
 } from '../../data/cart';
-import { cartQtyByBatch, findOpenShift, stockByBatch } from '../../data/selectors';
+import { freeByBatch } from '../../data/online';
+import { useOnline } from '../../data/onlineStore';
+import { cartQtyByBatch, findOpenShift, keptByBatch } from '../../data/selectors';
 import { APPROVAL_MINUTES, useApprovals, useCounter, useData } from '../../data/store';
 import type { ApprovalRequest, Bill, CartLine, Design, Payment, SavedLine, Staff, Variant } from '../../data/types';
 import { formatTime, isValidMobile, printWithPage, uid } from '../../lib/util';
@@ -78,7 +80,9 @@ export function CounterPage({ notify }: { notify: Notify }) {
     () => buildLookups({ designs, variants, batches, staff: staffList }),
     [designs, variants, batches, staffList],
   );
-  const stock = useMemo(() => stockByBatch(movements, settings.locationId), [movements, settings.locationId]);
+  const webOrders = useOnline((s) => s.orders);
+  // Pairs kept aside for online orders are not for sale here.
+  const stock = useMemo(() => freeByBatch(movements, webOrders, settings.locationId, Date.now()), [movements, webOrders, settings.locationId]);
   const available = useMemo(() => availableByBatch(stock, cartQtyByBatch(lines)), [stock, lines]);
   const active = activeStaffId ? lookups.staff.get(activeStaffId) : undefined;
   const openShift = findOpenShift(shifts);
@@ -219,6 +223,10 @@ export function CounterPage({ notify }: { notify: Notify }) {
       return;
     }
     if ((available.get(found.batch.id) ?? 0) <= 0) {
+      if (keptByBatch(settings.locationId).has(found.batch.id)) {
+        notify('This pair is kept for a wedding order. Bill it from Wedding orders.', 'error');
+        return;
+      }
       notify('System shows no pair left in this lot; added anyway — check the stock count', 'warn');
     }
     addLine(newLine(found.batch, found.variant, staff.id, true));

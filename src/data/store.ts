@@ -10,7 +10,7 @@ import { allVouchers } from './books';
 import { DEMO_LOCATIONS, DEMO_PARTIES, DEMO_SETTINGS, DEMO_STAFF, buildDemoData } from './demo';
 import { planCount, type CountInput, type CountRows } from './count';
 import { planLotCorrection, type LotEdit } from './lotCorrection';
-import { MAIN_LOCATION, findOpenShift, shiftFigures, stockByBatch } from './selectors';
+import { MAIN_LOCATION, findOpenShift, keptByBatch, shiftFigures, stockByBatch } from './selectors';
 import { emptyDraft, planPurchase, purchasesFromBatches, type PurchaseDraft, type ReceiveInput } from './purchase';
 import type {
   ApprovalRequest,
@@ -506,6 +506,16 @@ export const useData = create<DataState>()(
             throw new Error(`Udhaar limit crossed: ${customer.name} would owe ₹${(owed + onCredit) / 100}, limit ₹${(customer.creditLimit ?? 0) / 100}`);
           }
           if (fromAdvance > -side('customer_advance')) throw new Error(`${customer.name} has less advance than this`);
+        }
+        // Whatever page the bill comes from, it cannot take a pair promised to another customer.
+        const place = input.locationId ?? s.settings.locationId;
+        const kept = keptByBatch(place, input.orderId ? { exceptOrder: input.orderId } : {});
+        if (kept.size > 0) {
+          const stock = stockByBatch(s.movements, place);
+          for (const id of new Set(input.lines.map((l) => l.batchId))) {
+            const sold = input.lines.reduce((a, l) => a + (l.batchId === id ? l.qty : 0), 0);
+            if (kept.has(id) && sold > (stock.get(id) ?? 0) - kept.get(id)!) throw new Error('A pair on this bill is kept for a wedding order');
+          }
         }
         const points = byMode('loyalty');
         if (points > 0) {
