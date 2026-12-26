@@ -2,7 +2,7 @@ import { computeBill } from '../domain/bill';
 import { formatINR, type Paise } from '../domain/money';
 import { isValidMobile, nowIso, uid } from '../lib/util';
 import { listPriceOf, pickBatchForVariant, taxRuleFor } from './cart';
-import { dayDiff, isDay, type Job, type PairPrices } from './karigar';
+import { isDay, type Job, type PairPrices } from './karigar';
 import { giveJob, useKarigar } from './karigarStore';
 import { books, checkPay, commitModule, payFields, payText, requireSenior, requireStaff, type Pay } from './moneyRules';
 import { createModuleStore } from './moduleStore';
@@ -103,6 +103,10 @@ function checkItems(items: readonly BookItem[]): OrderItem[] {
   });
 }
 
+/** An approved discount belongs to these pairs: on cheaper ones the same rupees would be a bigger cut. */
+const sameValue = (a: readonly OrderItem[], b: readonly OrderItem[]): boolean =>
+  a.length === b.length && a.every((x, n) => x.designId === b[n]!.designId && x.listPrice === b[n]!.listPrice && x.floor === b[n]!.floor);
+
 /** Books a new order, or changes one before any pair is made. The advance is taken in the same step. */
 export function bookOrder(input: BookOrderInput): Order {
   const me = staffOf(input.staffId);
@@ -127,7 +131,7 @@ export function bookOrder(input: BookOrderInput): Order {
   const draft: Order = {
     id: old?.id ?? uid(), no, at: old?.at ?? nowIso(), bookedBy: me.id, customerId: known?.id ?? uid(), occasion: input.occasion,
     functionDate: input.functionDate, readyBy: input.readyBy, items, history: old?.history ?? [],
-    ...(input.note.trim() ? { note: input.note.trim() } : {}), ...(old?.approval ? { approval: old.approval } : {}),
+    ...(input.note.trim() ? { note: input.note.trim() } : {}), ...(old?.approval && sameValue(old.items, items) ? { approval: old.approval } : {}),
   };
   if (old && orderTotal(draft) < orderMoney(old, books(), s.bills).left) throw new Error('The new total is less than the advance already taken');
   if (input.advance !== 0) {
@@ -202,12 +206,13 @@ export function applyDecisions(): void {
 }
 
 /** Takes a pair of the shop's own stock for someone in the family. */
-export function useStockPair(orderId: string, itemId: string, staffId: string): void {
+export function takeFromStock(orderId: string, itemId: string, staffId: string): void {
   requireStaff(staffId);
   const o = getOrder(orderId);
-  if (stageOf(o) !== 'booked') throw new Error('This order has moved on and cannot be changed');
   const item = o.items.find((i) => i.id === itemId);
   if (!item) throw new Error('This pair is not on the order');
+  const stage = stageOf(o);
+  if (stage !== 'booked' && !(stage === 'ready' && item.batchId)) throw new Error('This order has moved on and cannot be changed');
   if (item.batchId) {
     const { batchId: _, ...rest } = item;
     put({ ...o, items: o.items.map((i) => (i.id === itemId ? rest : i)) }, { by: staffId, text: `${item.person}: to be made, not from stock` });
@@ -403,4 +408,3 @@ export function refundAdvance(orderId: string, amount: Paise, pay: Pay, staffId:
 }
 
 export const customerOf = (o: Order, parties: readonly Party[]): Party | undefined => parties.find((p) => p.id === o.customerId);
-export const daysToFunction = (o: Order): number => dayDiff(localDay(), o.functionDate);

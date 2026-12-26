@@ -1,6 +1,6 @@
 import { formatINR, type Paise } from '../domain/money';
 import { nowIso, uid } from '../lib/util';
-import { correctionVouchers, karigarMoney, receiptOfPurchase, useKarigar } from './karigarStore';
+import { karigarMoney, partyBooks, receiptOfPurchase } from './karigarStore';
 import { books, checkPay, commitModule, payFields, payText, requireSenior, sideBalance, type Pay } from './moneyRules';
 import { createModuleStore } from './moduleStore';
 import { openBills, planPurchaseReturn, type DebitNote, type ReturnPlan, type VendorTerms } from './payables';
@@ -53,7 +53,7 @@ export function payVendor(input: PayVendorInput): void {
       throw new Error(`${p.name} already has ${formatINR(advance)} of advance. Settle on the Karigar page, so that it is cut first.`);
     }
   }
-  const bill = input.billKey ? openBills(vouchers, 'creditors', p.id, correctionVouchers(useKarigar.getState().receipts)).bills.find((b) => b.key === input.billKey) : undefined;
+  const bill = input.billKey ? openBills(partyBooks(vouchers), 'creditors', p.id).bills.find((b) => b.key === input.billKey) : undefined;
   if (input.billKey && !bill) throw new Error('This bill is not open any more');
   if (bill && input.amount > bill.left) throw new Error(`Only ${formatINR(bill.left)} is left on this bill`);
   if (!input.asAdvance && input.amount > owed) throw new Error(`We owe ${p.name} only ${formatINR(owed)}. Tick "advance" to pay more.`);

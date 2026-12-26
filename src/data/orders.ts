@@ -1,7 +1,7 @@
 import type { Voucher } from '../domain/ledger';
 import { allocate, formatINR, type Paise } from '../domain/money';
 import { decidePrice, discountPercent, type ApprovalReason, type StaffPolicy } from '../domain/pricing';
-import { compareSizes, normaliseSize } from '../domain/sizes';
+import { normaliseSize } from '../domain/sizes';
 import { formatDate } from '../lib/util';
 import { dayDiff } from './karigar';
 import { findVariant } from './purchase';
@@ -234,5 +234,3 @@ export function orderMessage(o: Order, stage: OrderStage, money: OrderMoney, cus
       return `${head}\nThis order is cancelled.${o.cancelled!.refunded > 0 ? ` ${formatINR(o.cancelled!.refunded, true)} of the advance was given back.` : ''}`;
   }
 }
-
-export const sortSizes = (sizes: readonly string[]): string[] => [...new Set(sizes)].sort(compareSizes);

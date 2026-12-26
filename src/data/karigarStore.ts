@@ -1,11 +1,11 @@
-import type { AccountId, VoucherLine } from '../domain/ledger';
+import type { AccountId, Voucher, VoucherLine } from '../domain/ledger';
 import { formatINR, type Paise } from '../domain/money';
 import { nowIso, uid } from '../lib/util';
 import {
   isDay, jobProgress, materialPools, planReceipt, takeValue,
   type Job, type JobLine, type JobReceipt, type Material, type MaterialMove, type Milli, type ReceiveJobInput,
 } from './karigar';
-import { books, checkPay, commitModule, payFields, payText, requireSenior, sideBalance, type Pay } from './moneyRules';
+import { books, checkPay, commitModule, joinCorrections, payFields, payText, requireSenior, sideBalance, type Pay } from './moneyRules';
 import { createModuleStore } from './moduleStore';
 import { localDay } from './purchase';
 import { useData } from './store';
@@ -17,16 +17,15 @@ interface KarigarState {
   receipts: JobReceipt[];
 }
 
-/** Names only, no quantities: a new shop starts with an empty store. */
-const START: Material[] = [
-  { id: 'mat-leather', name: 'Leather', unit: 'sq ft' },
-  { id: 'mat-velvet', name: 'Velvet', unit: 'metre' },
-  { id: 'mat-sole', name: 'Sole', unit: 'pair' },
-  { id: 'mat-thread', name: 'Thread', unit: 'roll' },
-  { id: 'mat-beads', name: 'Beads', unit: 'gram' },
+const USUAL: Omit<Material, 'id'>[] = [
+  { name: 'Leather', unit: 'sq ft' },
+  { name: 'Velvet', unit: 'metre' },
+  { name: 'Sole', unit: 'pair' },
+  { name: 'Thread', unit: 'roll' },
+  { name: 'Beads', unit: 'gram' },
 ];
 
-export const useKarigar = createModuleStore<KarigarState>('karigar', () => ({ materials: START, moves: [], jobs: [], receipts: [] }));
+export const useKarigar = createModuleStore<KarigarState>('karigar', () => ({ materials: [], moves: [], jobs: [], receipts: [] }));
 
 const get = () => useKarigar.getState();
 const commit = (patch: Partial<KarigarState>) => commitModule(useKarigar, patch);
@@ -60,8 +59,12 @@ export function receiptOfPurchase(purchaseId: string): { receipt: JobReceipt; jo
   return receipt && job ? { receipt, job } : undefined;
 }
 
-/** Vouchers that only correct a karigar's lot; statements show them as one row with the lot. */
-export function correctionVouchers(receipts: readonly JobReceipt[]): Set<string> {
+/** The books with our own material taken out of each karigar lot: what statements and bills show. */
+export function partyBooks(vouchers: readonly Voucher[] = books(), receipts: readonly JobReceipt[] = get().receipts): Voucher[] {
+  return joinCorrections(vouchers, correctionVouchers(receipts));
+}
+
+function correctionVouchers(receipts: readonly JobReceipt[]): Set<string> {
   return new Set(receipts.flatMap((r) => (r.voucherId && r.purchaseId ? [r.voucherId] : [])));
 }
 
@@ -74,6 +77,11 @@ export function addMaterial(input: { name: string; unit: string }, staffId: stri
   const material = { id: uid(), name, unit };
   commit({ materials: [...get().materials, material] });
   return material;
+}
+
+/** Names of the usual materials, with no quantity, so a new shop does not have to type them. */
+export function addUsualMaterials(staffId: string): void {
+  for (const m of USUAL) if (!get().materials.some((x) => x.name.toLowerCase() === m.name.toLowerCase())) addMaterial(m, staffId);
 }
 
 export interface BuyMaterialInput {

@@ -29,27 +29,17 @@ export function openBills(
   vouchers: readonly Voucher[],
   account: AccountId,
   partyId: string | undefined,
-  joined: ReadonlySet<string> = new Set(),
 ): { bills: OpenBill[]; credit: Paise } {
   const bills = new Map<string, OpenBill>();
-  const debits: { refId?: string; amount: Paise; joined: boolean }[] = [];
+  const debits: { refId?: string; amount: Paise }[] = [];
   for (const v of vouchers) {
     let net = 0;
     for (const l of v.lines) if (l.account === account && l.partyId === partyId) net += l.amount;
-    if (net > 0) debits.push({ amount: net, joined: joined.has(v.id), ...(v.refId ? { refId: v.refId } : {}) });
+    if (net > 0) debits.push({ amount: net, ...(v.refId ? { refId: v.refId } : {}) });
     if (net >= 0) continue;
     const key = v.refId ?? v.id;
     const b = bills.get(key) ?? { key, at: v.at, text: v.text, amount: 0, paid: 0, left: 0 };
     bills.set(key, { ...b, amount: b.amount - net, left: b.left - net });
-  }
-  // Our own material in a karigar's lot was never owed: it makes the bill smaller, it does not pay it.
-  for (const d of debits) {
-    const b = d.joined && d.refId ? bills.get(d.refId) : undefined;
-    if (!b) continue;
-    const cut = Math.min(d.amount, b.left);
-    b.amount -= cut;
-    b.left -= cut;
-    d.amount -= cut;
   }
   const pay = (b: OpenBill, amount: Paise): Paise => {
     const part = Math.min(b.left, amount);

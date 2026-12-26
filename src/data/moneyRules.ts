@@ -1,4 +1,4 @@
-import { ACCOUNTS, type AccountId, type Voucher } from '../domain/ledger';
+import type { AccountId, Voucher } from '../domain/ledger';
 import { formatINR, type Paise } from '../domain/money';
 import { allVouchers } from './books';
 import { findOpenShift, shiftFigures } from './selectors';
@@ -88,32 +88,14 @@ export function commitModule<T>(store: { getState: () => T; setState: (patch: Pa
   }
 }
 
-export interface StatementRow {
-  id: string;
-  at: string;
-  text: string;
-  /** Positive: they owe us more (we paid, or pairs went back). Negative: we owe them more. */
-  amount: Paise;
-  balance: Paise;
-}
-
 /**
- * All entries of one party with a running balance, oldest first. `joined` holds vouchers that only
- * correct the entry they refer to (our own material in a karigar's lot): shown as one row with it.
+ * Folds vouchers that only correct another entry (our own material in a karigar's lot) into the
+ * entry they refer to, so a statement or a bill shows what is really owed for that lot.
  */
-export function partyStatement(vouchers: readonly Voucher[], partyId: string, joined: ReadonlySet<string> = new Set()): StatementRow[] {
-  const net = (v: Voucher) => v.lines.reduce((a, l) => a + (l.partyId === partyId ? l.amount : 0), 0);
-  const extra = new Map<string, Paise>();
-  for (const v of vouchers) if (joined.has(v.id) && v.refId) extra.set(v.refId, (extra.get(v.refId) ?? 0) + net(v));
-  const rows: StatementRow[] = [];
-  let balance = 0;
-  for (const v of vouchers) {
-    if (joined.has(v.id) || !v.lines.some((l) => l.partyId === partyId)) continue;
-    const amount = net(v) + (v.kind === 'purchase' && v.refId ? (extra.get(v.refId) ?? 0) : 0);
-    balance += amount;
-    rows.push({ id: v.id, at: v.at, text: v.text, amount, balance });
-  }
-  return rows;
+export function joinCorrections(vouchers: readonly Voucher[], corrections: ReadonlySet<string>): Voucher[] {
+  const extra = new Map<string, Voucher['lines']>();
+  for (const v of vouchers) if (corrections.has(v.id) && v.refId) extra.set(v.refId, [...(extra.get(v.refId) ?? []), ...v.lines]);
+  return vouchers
+    .filter((v) => !corrections.has(v.id))
+    .map((v) => (v.kind === 'purchase' && v.refId && extra.has(v.refId) ? { ...v, lines: [...v.lines, ...extra.get(v.refId)!] } : v));
 }
-
-export const accountName = (id: AccountId): string => ACCOUNTS[id].name;
