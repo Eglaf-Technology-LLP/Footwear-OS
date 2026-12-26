@@ -1,15 +1,26 @@
 import { useMe } from '../../components/kit';
+import { backupReminder } from '../../data/backup';
+import { useBackup } from '../../data/backupStore';
+import { useData } from '../../data/store';
 import { go } from '../../lib/router';
 import { MODULES } from '../../modules';
 
 /** Every module this person may open, grouped by the work it is for. */
 export function MenuPage() {
   const me = useMe();
+  const live = useData((s) => s.settings.live);
+  const lastBackup = useBackup((s) => s.lastBackupAt);
+  const reminder = live && me.role === 'owner' ? backupReminder(lastBackup) : null;
   const mine = MODULES.filter((m) => m.roles.includes(me.role));
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto max-w-6xl space-y-5 p-4">
         <h1 className="text-xl font-semibold">Everything, {me.name}</h1>
+        {reminder ? (
+          <button type="button" onClick={() => go('backup')} className="w-full rounded-2xl bg-amber-50 p-3 text-left text-sm font-medium text-amber-900 ring-1 ring-amber-300">
+            {reminder} Open Backup.
+          </button>
+        ) : null}
         {[...new Set(mine.map((m) => m.group))].map((g) => (
           <section key={g} aria-label={g}>
             <h2 className="mb-2 text-sm font-semibold text-slate-600">{g}</h2>

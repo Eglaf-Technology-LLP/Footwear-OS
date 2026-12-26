@@ -25,6 +25,9 @@ Not done:
 
 - **Supabase**: the schema and server functions cover the counter, stock and approvals, are tested on PGlite and are not deployed. The newer modules have no tables yet, and nothing syncs.
 - **Outside accounts**: WhatsApp messages open in WhatsApp for a person to send; e-way bill numbers are typed in; there is no payment gateway.
+- **Government and Tally files**: the GSTR-1 JSON, e-invoice JSON and Tally XML are built from the published field lists but have not been tried in the GST offline tool, the e-invoice portal or Tally. GST on expenses and credit carried from last month are not counted. The CA must check every file.
+- **Smaller gaps**: a saved wholesale order cannot be edited (close it and make a new one); a wedding order is delivered in one go; account entries always get today's date; TDS is not handled; the backup file is not encrypted.
+- **Space**: a browser gives about 5 MB, photos included. The Backup page shows how much is used.
 - **Hardware**: receipts and tags have not been printed on a real thermal printer, and no real scanner has been tried.
 
 ## Run it

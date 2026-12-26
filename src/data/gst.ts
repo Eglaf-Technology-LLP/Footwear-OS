@@ -255,12 +255,16 @@ export function inputTax(vouchers: readonly Voucher[], d: Pick<DataState, 'parti
     const tax = v.lines.filter((l) => l.account === 'gst_input').reduce((a, l) => a + l.amount, 0);
     if (tax === 0 || !inPeriod(v.at, p)) continue;
     const party = parties.get(v.lines.find((l) => l.partyId)?.partyId ?? vendorOf.get(v.refId ?? '') ?? '');
+    // Without the vendor's GSTIN it cannot be claimed, so it does not lower what is to be paid.
+    if (!isGstin(party?.gstin)) {
+      out.noGstin += tax;
+      continue;
+    }
     const state = partyState(party);
     const s = splitTax(tax, state !== undefined && state !== home);
     out.cgst += s.cgst;
     out.sgst += s.sgst;
     out.igst += s.igst;
-    if (!isGstin(party?.gstin)) out.noGstin += tax;
   }
   return out;
 }
@@ -324,7 +328,7 @@ export function gstMonth(d: DataState, month: string): GstMonth {
   if (rateRows.some((r) => r.rate === 0)) checks.push('Some items have no GST (0%). Table 8 for nil-rated sales is not in the file; add it by hand.');
   if (inMonth.some((b) => b.docType === 'bill_of_supply')) checks.push('Some bills of this month are bills of supply (composition). They are only in the document series.');
   if (small.size > 0 && [...small.values()].some((r) => r.taxable < 0)) checks.push('Returns are more than sales for a rate this month, so a B2C amount is below zero. The CA must adjust it.');
-  if (noGstin > 0) checks.push(`${formatINR(noGstin)} of GST paid is on purchases from vendors with no GSTIN here. It cannot be claimed without it.`);
+  if (noGstin > 0) checks.push(`${formatINR(noGstin)} of GST paid is on purchases from vendors with no GSTIN here. It cannot be claimed without it, so it is left out of the credit above.`);
 
   return {
     month, bills, notes,

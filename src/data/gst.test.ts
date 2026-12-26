@@ -94,7 +94,7 @@ describe('GST month', () => {
     lot(vendor, 3_000);
     lot('vn-1', 501);
     const m = g();
-    expect(m.input).toEqual({ igst: 3_000, cgst: 251, sgst: 250 });
+    expect(m.input).toEqual({ igst: 3_000, cgst: 0, sgst: 0 }); // the ₹5.01 without a GSTIN is not claimed
     expect(m.checks.join(' ')).toMatch(/₹5\.01 of GST paid is on purchases from vendors with no GSTIN/);
   });
 

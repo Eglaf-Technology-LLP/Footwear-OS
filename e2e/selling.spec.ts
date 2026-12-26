@@ -120,6 +120,8 @@ test('settings: a new person logs in, the owner page stays closed to them, demo 
   await expect(page.getByText('Your shop is ready')).toBeVisible();
   await page.goto('/#/stock');
   await expect(page.getByText('Pairs in stock').locator('..')).toContainText('0');
+  await page.goto('/#/menu');
+  await expect(page.getByText(/No backup was ever saved/)).toBeVisible();
   // A real shop: nothing on screen can wipe it, and the owner's page needs the owner's PIN.
   await expect(page.getByRole('button', { name: 'Reset demo data' })).toHaveCount(0);
   await page.getByRole('banner').getByRole('button', { name: 'Rakesh' }).click();
