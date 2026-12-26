@@ -58,19 +58,31 @@ export function computeCart(
   );
 }
 
+/**
+ * A pair lists at the catalog price, but never above the MRP printed on its own lot: after a price
+ * rise, older lots still sell at their old MRP. post_bill applies the same rule.
+ */
+export function listPriceOf(variant: Variant, batch: Batch): Paise {
+  return Math.min(variant.listPrice, batch.mrp);
+}
+
 export function newLine(batch: Batch, variant: Variant, salespersonId: string, scanned: boolean): CartLine {
+  const listPrice = listPriceOf(variant, batch);
+  // After a price cut, an older lot's floor can be above today's price: the owner must approve.
+  const belowFloor = listPrice < batch.floorPrice;
   return {
     key: uid(),
     variantId: variant.id,
     batchId: batch.id,
     qty: 1,
-    listPrice: variant.listPrice,
+    listPrice,
     mrp: batch.mrp,
     floorPrice: batch.floorPrice,
     landedCost: batch.landedCost,
-    unitPrice: variant.listPrice,
+    unitPrice: listPrice,
     salespersonId,
-    state: 'ok',
+    state: belowFloor ? 'needs_approval' : 'ok',
+    ...(belowFloor ? { approval: { reason: 'below_floor', approver: 'owner', discountPercent: 0 } } : {}),
     scanned,
   };
 }

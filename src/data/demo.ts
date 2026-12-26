@@ -1,6 +1,7 @@
 import { FOOTWEAR_SLAB_2025 } from '../domain/gst';
 import { rupees } from '../domain/money';
-import type { Batch, Design, Settings, Staff, StockMovement, Variant } from './types';
+import { purchasesFromBatches } from './purchase';
+import type { Batch, Design, Purchase, Settings, Staff, StockMovement, Variant, Vendor } from './types';
 
 /**
  * Demo data so the prototype runs with no server. Names are fictional.
@@ -140,7 +141,7 @@ const SEEDS: DesignSeed[] = [
     colour: 'Brown',
     list: 1099,
     mrp: 1199,
-    lots: [{ lotNo: 3, receivedAt: '2026-09-20T10:00:00+05:30', cost: 520, floor: 800, qty: 3, vendor: 'Kolhapur Leather Co-op' }],
+    lots: [{ lotNo: 6, receivedAt: '2026-09-20T10:00:00+05:30', cost: 520, floor: 800, qty: 3, vendor: 'Kolhapur Leather Co-op' }],
   },
   {
     design: {
@@ -159,7 +160,7 @@ const SEEDS: DesignSeed[] = [
     colour: 'Black',
     list: 649,
     mrp: 699,
-    lots: [{ lotNo: 5, receivedAt: '2026-12-15T16:00:00+05:30', cost: 300, floor: 480, qty: 4, vendor: 'City Distributors' }],
+    lots: [{ lotNo: 7, receivedAt: '2026-12-15T16:00:00+05:30', cost: 300, floor: 480, qty: 4, vendor: 'City Distributors' }],
   },
   {
     design: {
@@ -178,7 +179,7 @@ const SEEDS: DesignSeed[] = [
     colour: 'Red',
     list: 599,
     mrp: 599,
-    lots: [{ lotNo: 4, receivedAt: '2026-12-10T12:30:00+05:30', cost: 250, floor: 420, qty: 3, vendor: 'Rajasthan Crafts' }],
+    lots: [{ lotNo: 8, receivedAt: '2026-12-10T12:30:00+05:30', cost: 250, floor: 420, qty: 3, vendor: 'Rajasthan Crafts' }],
   },
   {
     design: {
@@ -197,7 +198,7 @@ const SEEDS: DesignSeed[] = [
     colour: '',
     list: 249,
     mrp: 249,
-    lots: [{ lotNo: 1, receivedAt: '2026-10-05T11:00:00+05:30', cost: 110, floor: 180, qty: 10, vendor: 'City Distributors' }],
+    lots: [{ lotNo: 9, receivedAt: '2026-10-05T11:00:00+05:30', cost: 110, floor: 180, qty: 10, vendor: 'City Distributors' }],
   },
 ];
 
@@ -206,6 +207,8 @@ export interface DemoData {
   variants: Variant[];
   batches: Batch[];
   movements: StockMovement[];
+  vendors: Vendor[];
+  purchases: Purchase[];
 }
 
 export function buildDemoData(): DemoData {
@@ -247,5 +250,5 @@ export function buildDemoData(): DemoData {
       }
     }
   }
-  return { designs, variants, batches, movements };
+  return { designs, variants, batches, movements, ...purchasesFromBatches(batches) };
 }

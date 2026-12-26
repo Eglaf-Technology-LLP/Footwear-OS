@@ -46,6 +46,8 @@ export interface Design {
   taxClass: string;
   hsn: string;
   searchTerms: string;
+  /** Phone photos, shrunk before saving. The first one is shown in the photo grid. */
+  photos?: string[];
 }
 
 export interface Variant {
@@ -68,6 +70,30 @@ export interface Batch {
   floorPrice: Paise;
   qtyReceived: number;
   vendor: string;
+}
+
+export interface Vendor {
+  id: string;
+  kind: 'vendor' | 'karigar';
+  name: string;
+  mobile?: string;
+  gstin?: string;
+}
+
+/** One delivery. Every pair in it carries its lot number on the tag. */
+export interface Purchase {
+  id: string;
+  lotNo: number;
+  kind: 'purchase' | 'opening';
+  vendorId?: string;
+  vendorBillNo?: string;
+  /** Local calendar day the pairs arrived, YYYY-MM-DD. */
+  receivedOn: string;
+  freight: Paise;
+  packing: Paise;
+  otherCharges: Paise;
+  createdBy?: string;
+  createdAt: string;
 }
 
 export type MovementReason = 'opening' | 'purchase' | 'sale' | 'sale_return';
@@ -202,6 +228,9 @@ export type AuditKind =
   | 'cash_out'
   | 'staff_switch'
   | 'tags_printed'
+  | 'design_saved'
+  | 'vendor_added'
+  | 'stock_received'
   | 'demo_reset';
 
 export interface AuditEvent {

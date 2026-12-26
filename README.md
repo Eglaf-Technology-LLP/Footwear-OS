@@ -13,15 +13,16 @@ Billing, stock and staff control for footwear wholesale and retail businesses wi
 | Business rules: GST per pair (₹2,500 slab), discount limits and approvals, floor price, secret price code, oldest-lot-first, tag barcode, GST bill numbers, shift close | Done, unit-tested ([src/domain](src/domain)) |
 | Database: multi-tenant Supabase schema, row-level security, server functions `post_bill` (recomputes every amount), `decide_approval`, `cancel_bill`, `close_shift`, `set_staff_pin`, `counter_staff` | Done. Security-reviewed; every attack found is a regression test on PGlite ([tests/db](tests/db)). Not yet deployed to a Supabase project |
 | Counter prototype: PIN switching, photo grid, scan, approvals from the owner's or manager's phone, both GST slabs on one bill, receipt, WhatsApp link, shift open and close, tags, stock grid, bills and cancel requests | Works in the browser with demo data saved in localStorage. Not yet connected to Supabase |
-| Not started | Purchase entry screen, wholesale, karigar job work, multi-store transfers, e-invoice, accounts, real sync, installable offline app (service worker), printing tested on real thermal printers |
+| Stock in: new designs with a phone photo, vendors and karigar, deliveries and old stock by size, freight shared per pair, floor and loss checks, tags for the new lot | Works in the browser, owner and manager only. Purchase GST and vendor payments are not recorded yet; a saved lot cannot be corrected yet |
+| Not started | Stock count and corrections, exchange and return, wholesale, karigar job work, multi-store transfers, e-invoice, accounts, real sync, installable offline app (service worker), printing tested on real thermal printers |
 
 ## Run it
 
 ```sh
 npm install
 npm run dev          # http://localhost:8080
-npm test             # 87 unit and database tests
-npm run e2e          # browser test of the demo flow; first run: npx playwright install chromium
+npm test             # 98 unit and database tests
+npm run e2e          # browser tests of the demo and stock entry; first run: npx playwright install chromium
 ```
 
 `npm run e2e` can reuse a Chromium that is already on the machine: set `PW_CHROMIUM_PATH` to its executable.
@@ -38,6 +39,8 @@ npm run e2e          # browser test of the demo flow; first run: npx playwright 
 8. **Shift & cash**: count the notes and close. Staff do not see the expected cash until they close (blind close).
 9. **Bills**: tap **Cancel**, give a reason and send it; approve it on the phone tab. The bill is marked cancelled and its pairs go back into stock.
 
+To show stock entry, change to PIN 1111 (Rakesh, owner), open **Stock in**, add a design with a photo, enter pairs and prices, **Save to stock**, then **Print tags**.
+
 Nothing is approved at the counter, not even by the owner's PIN: approvals and cancellations come only from the owner's or a manager's phone. The owner's own counter limit is 15%.
 
 The ↺ button in the header resets the demo data.
@@ -48,10 +51,10 @@ The ↺ button in the header resets the demo data.
 | --- | --- |
 | `src/domain` | Pure business rules, no React and no database. Money is always integer paise. |
 | `src/data` | Local stores (zustand) shaped like the database tables, demo data, cart logic, the `post_bill` payload |
-| `src/features` | Screens: counter, owner, shift, tags, stock, bills |
+| `src/features` | Screens: counter, owner, shift, stockin, tags, stock, bills |
 | `supabase/migrations` | Schema, row-level security and server functions |
 | `tests/db` | Runs the real migrations on PGlite with a stand-in for Supabase auth |
-| `e2e` | Playwright test of the demo; it writes the screenshots in `docs/screenshots` |
+| `e2e` | Playwright tests of the demo and stock entry; they write the screenshots in `docs/screenshots` |
 
 ## Connecting Supabase (next step)
 

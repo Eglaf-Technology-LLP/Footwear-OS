@@ -405,7 +405,7 @@ begin
   end if;
 
   if new.reason in ('over_limit', 'below_floor') then
-    select v.list_price, b.floor_price into new.list_price, new.floor_price
+    select least(v.list_price, b.mrp), b.floor_price into new.list_price, new.floor_price
     from public.batches b
     join public.variants v on v.id = b.variant_id
     where b.id = new.batch_id and b.business_id = new.business_id;

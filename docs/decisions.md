@@ -116,3 +116,21 @@ Each entry records what was decided, why, and what it costs. Newest last.
 **Open.**
 - Stock may go negative when counters sell offline. Reports flag it instead of refusing a sale that already happened.
 - Wholesale price lists will need `post_bill` to accept the party's list price, not only the catalog one.
+
+## 15. Receiving stock (27 Dec 2026)
+
+**Decision.**
+- One delivery is one purchase and one lot. Sizes and colours are created when they are first received, not when the design is added.
+- Freight, packing and other charges are shared equally by every pair, to the nearest paisa.
+- Only the owner or a manager can enter stock. In the prototype this is checked by PIN; in the database it needs their own login, because row-level security refuses a counter device.
+- A new delivery sets the selling price for the sizes received, older lots included.
+- A pair never lists above the MRP of its own lot. The counter and `post_bill` both use the lower of the catalog price and the lot's MRP, so an old pair sells at its old MRP without a discount approval.
+- If a price cut goes below an older lot's floor, that pair waits for the owner's approval.
+
+**Why.** Before this, raising a price made the counter bill older pairs above their printed MRP, and the server then refused the bill.
+
+**Cost.** Sharing by pair, not by value, makes cheap pairs carry as much freight as costly ones. Photos are shrunk to 360 pixels to fit in browser storage until they move to Supabase Storage.
+
+**Open.**
+- Saving to Supabase needs one server function, so that a delivery is saved completely or not at all.
+- Costs are entered without GST where it is claimed back; the purchase GST itself is not recorded.

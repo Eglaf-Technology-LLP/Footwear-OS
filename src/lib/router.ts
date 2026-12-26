@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 
-export const ROUTES = ['counter', 'owner', 'shift', 'tags', 'stock', 'bills'] as const;
+export const ROUTES = ['counter', 'owner', 'shift', 'stock-in', 'tags', 'stock', 'bills'] as const;
 export type Route = (typeof ROUTES)[number];
 
 function current(): Route {

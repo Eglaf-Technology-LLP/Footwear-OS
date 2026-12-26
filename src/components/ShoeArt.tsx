@@ -2,9 +2,8 @@ import type { ShoeStyle } from '../data/types';
 import { shade } from '../lib/util';
 
 /**
- * Stand-in illustration for the photo grid. In the real app each design shows the photos taken
- * with the phone camera at purchase entry; this keeps the demo light and still lets staff pick
- * by what they see.
+ * Stand-in illustration for a design that has no photo yet, so staff can still pick by what they
+ * see. DesignImage shows the photo when there is one.
  */
 export function ShoeArt({
   style,

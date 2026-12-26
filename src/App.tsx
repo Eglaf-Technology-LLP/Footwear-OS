@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Boxes, Footprints, LayoutGrid, ReceiptText, RefreshCw, RotateCcw, Smartphone, Tags, Wallet, Wifi, WifiOff } from 'lucide-react';
+import { Boxes, Footprints, LayoutGrid, PackagePlus, ReceiptText, RefreshCw, RotateCcw, Smartphone, Tags, Wallet, Wifi, WifiOff } from 'lucide-react';
 import { PinPad } from './components/PinPad';
 import { StaffBadge, Toast } from './components/ui';
-import { listenForOtherTabs, useApprovals, useCounter, useData } from './data/store';
+import { listenForOtherTabs, useApprovals, useCounter, useData, usePurchaseDraft } from './data/store';
 import { go, useRoute, type Route } from './lib/router';
 import { CounterPage } from './features/counter/CounterPage';
 import { OwnerPage } from './features/owner/OwnerPage';
 import { ShiftPage } from './features/shift/ShiftPage';
 import { TagsPage } from './features/tags/TagsPage';
+import { StockInPage } from './features/stockin/StockInPage';
 import { StockPage } from './features/stock/StockPage';
 import { BillsPage } from './features/bills/BillsPage';
 
@@ -15,6 +16,7 @@ const NAV: { route: Route; label: string; icon: typeof LayoutGrid }[] = [
   { route: 'counter', label: 'Counter', icon: LayoutGrid },
   { route: 'owner', label: "Owner's phone", icon: Smartphone },
   { route: 'shift', label: 'Shift & cash', icon: Wallet },
+  { route: 'stock-in', label: 'Stock in', icon: PackagePlus },
   { route: 'tags', label: 'Tags', icon: Tags },
   { route: 'stock', label: 'Stock', icon: Boxes },
   { route: 'bills', label: 'Bills', icon: ReceiptText },
@@ -28,6 +30,8 @@ export function App() {
   const notify = useCallback((message: string, tone: 'info' | 'warn' | 'error' = 'info') => {
     setToast({ message, tone, key: Date.now() });
   }, []);
+  /** Set when Tags is opened from a lot, so its pairs are already filled in. */
+  const [tagLot, setTagLot] = useState<number | null>(null);
   const clearToast = useCallback(() => setToast(null), []);
 
   useEffect(() => listenForOtherTabs(), []);
@@ -87,6 +91,7 @@ export function App() {
     resetDemo();
     useApprovals.setState({ requests: [] });
     useCounter.getState().clearCart();
+    usePurchaseDraft.getState().clearDraft();
     setActiveStaff(null);
     go('counter');
   };
@@ -110,7 +115,10 @@ export function App() {
             <button
               key={r}
               type="button"
-              onClick={() => go(r)}
+              onClick={() => {
+                setTagLot(null);
+                go(r);
+              }}
               className={`relative inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-medium ${
                 route === r ? 'bg-indigo-50 text-indigo-700' : 'text-slate-600 hover:bg-slate-100'
               }`}
@@ -156,8 +164,17 @@ export function App() {
         {route === 'counter' ? <CounterPage notify={notify} /> : null}
         {route === 'owner' ? <OwnerPage /> : null}
         {route === 'shift' ? <ShiftPage notify={notify} /> : null}
-        {route === 'tags' ? <TagsPage notify={notify} /> : null}
-        {route === 'stock' ? <StockPage /> : null}
+        {route === 'tags' ? <TagsPage key={tagLot ?? 'all'} notify={notify} initialLot={tagLot} /> : null}
+        {route === 'stock-in' ? (
+          <StockInPage
+            notify={notify}
+            onPrintTags={(lotNo) => {
+              setTagLot(lotNo);
+              go('tags');
+            }}
+          />
+        ) : null}
+        {route === 'stock' ? <StockPage notify={notify} /> : null}
         {route === 'bills' ? <BillsPage notify={notify} /> : null}
       </main>
 

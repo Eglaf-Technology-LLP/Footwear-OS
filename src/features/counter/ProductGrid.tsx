@@ -1,4 +1,4 @@
-import { ShoeArt } from '../../components/ShoeArt';
+import { DesignImage } from '../../components/DesignImage';
 import { formatINR } from '../../domain/money';
 import type { Design, Variant } from '../../data/types';
 
@@ -48,7 +48,7 @@ export function ProductGrid({
             className="group flex flex-col rounded-2xl bg-white p-3 text-left ring-1 ring-slate-200 transition hover:-translate-y-0.5 hover:shadow-md hover:ring-indigo-300 disabled:opacity-50 disabled:hover:translate-y-0 disabled:hover:shadow-none"
           >
             <div className="flex h-24 items-center justify-center rounded-xl bg-gradient-to-b from-slate-50 to-slate-100">
-              <ShoeArt style={d.style} color={d.colourHex} accent={d.accentHex} className="h-20 w-36" />
+              <DesignImage design={d} className="h-20 w-36" />
             </div>
             <div className="mt-2 line-clamp-1 text-sm font-semibold text-slate-900">{d.name}</div>
             <div className="mt-0.5 flex items-center gap-1.5 text-xs text-slate-500">

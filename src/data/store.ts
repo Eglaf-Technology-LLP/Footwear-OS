@@ -5,6 +5,7 @@ import { closeShift as computeClose, type NoteCounts, type ShiftCloseResult } fr
 import { financialYear, formatBillNumber } from '../domain/billNumber';
 import { DEMO_SETTINGS, DEMO_STAFF, buildDemoData } from './demo';
 import { findOpenShift, shiftFigures } from './selectors';
+import { emptyDraft, planPurchase, purchasesFromBatches, type PurchaseDraft, type ReceiveInput } from './purchase';
 import type {
   ApprovalRequest,
   ApprovalStatus,
@@ -17,11 +18,13 @@ import type {
   Design,
   LineApproval,
   LineState,
+  Purchase,
   Settings,
   Shift,
   Staff,
   StockMovement,
   Variant,
+  Vendor,
 } from './types';
 import { nowIso, uid } from '../lib/util';
 
@@ -44,6 +47,8 @@ interface DataState {
   variants: Variant[];
   batches: Batch[];
   movements: StockMovement[];
+  vendors: Vendor[];
+  purchases: Purchase[];
   bills: Bill[];
   shifts: Shift[];
   cashMovements: CashMovement[];
@@ -57,6 +62,10 @@ interface DataState {
   saveBill: (input: SaveBillInput) => Bill;
   cancelBill: (billId: string, reason: string, staffId: string) => void;
   markSynced: (billIds: readonly string[]) => void;
+  /** Adds the design, or replaces the one with the same id. */
+  saveDesign: (design: Design, staffId: string) => void;
+  addVendor: (vendor: Omit<Vendor, 'id'>, staffId: string) => Vendor;
+  receivePurchase: (input: ReceiveInput, staffId: string) => Purchase;
 }
 
 function freshData() {
@@ -79,10 +88,73 @@ function auditEvent(kind: AuditKind, text: string, staffId?: string, amount?: Pa
   return e;
 }
 
+const canEditStock = (staff: readonly Staff[], staffId: string): boolean => {
+  const role = staff.find((s) => s.id === staffId)?.role;
+  return role === 'owner' || role === 'manager';
+};
+
 export const useData = create<DataState>()(
   persist(
-    (set, get) => ({
+    (set, get) => {
+      /** Browser storage is small and photos fill it: undo the change if it could not be saved. */
+      const commit = (patch: Partial<DataState>) => {
+        const before = get();
+        try {
+          set(patch);
+        } catch {
+          set(before);
+          throw new Error('This browser is out of storage space, so nothing was saved. Remove some photos and try again.');
+        }
+      };
+      const requireStockRole = (staffId: string) => {
+        if (!canEditStock(get().staff, staffId)) throw new Error('Only the owner or a manager can change stock');
+      };
+      return {
       ...freshData(),
+
+      saveDesign: (design, staffId) => {
+        requireStockRole(staffId);
+        const s = get();
+        const no = design.designNo.trim().toUpperCase();
+        if (s.designs.some((d) => d.id !== design.id && d.designNo.toUpperCase() === no)) {
+          throw new Error(`Design number ${no} is already used`);
+        }
+        const exists = s.designs.some((d) => d.id === design.id);
+        commit({
+          designs: exists ? s.designs.map((d) => (d.id === design.id ? design : d)) : [design, ...s.designs],
+          audit: [auditEvent('design_saved', `Design ${no} ${exists ? 'changed' : 'added'}`, staffId), ...s.audit],
+        });
+      },
+
+      addVendor: (vendor, staffId) => {
+        requireStockRole(staffId);
+        const s = get();
+        const name = vendor.name.trim();
+        if (!name) throw new Error('Enter the name');
+        if (s.vendors.some((v) => v.name.toLowerCase() === name.toLowerCase())) throw new Error(`${name} is already in the list`);
+        const saved: Vendor = { ...vendor, name, id: uid() };
+        commit({
+          vendors: [...s.vendors, saved],
+          audit: [auditEvent('vendor_added', `${vendor.kind === 'karigar' ? 'Karigar' : 'Vendor'} ${name} added`, staffId), ...s.audit],
+        });
+        return saved;
+      },
+
+      receivePurchase: (input, staffId) => {
+        requireStockRole(staffId);
+        const s = get();
+        const plan = planPurchase(input, s, staffId);
+        const pairs = plan.batches.reduce((a, b) => a + b.qtyReceived, 0);
+        const value = plan.batches.reduce((a, b) => a + b.landedCost * b.qtyReceived, 0);
+        commit({
+          purchases: [plan.purchase, ...s.purchases],
+          variants: plan.variants,
+          batches: [...s.batches, ...plan.batches],
+          movements: [...s.movements, ...plan.movements],
+          audit: [auditEvent('stock_received', `Lot ${plan.purchase.lotNo}: ${pairs} pairs received`, staffId, value), ...s.audit],
+        });
+        return plan.purchase;
+      },
 
       log: (kind, text, staffId, amount) =>
         set((s) => ({ audit: [auditEvent(kind, text, staffId, amount), ...s.audit].slice(0, 500) })),
@@ -198,8 +270,17 @@ export const useData = create<DataState>()(
 
       markSynced: (billIds) =>
         set((s) => ({ bills: s.bills.map((b) => (billIds.includes(b.id) ? { ...b, synced: true } : b)) })),
-    }),
-    { name: 'fos-data-v1', version: 1 },
+      };
+    },
+    {
+      name: 'fos-data-v1',
+      version: 2,
+      // Version 1 had no purchases or vendors: rebuild them from the lots already in stock.
+      migrate: (old, version) => {
+        const state = old as DataState;
+        return version < 2 ? { ...state, ...purchasesFromBatches(state.batches) } : state;
+      },
+    },
   ),
 );
 
@@ -287,6 +368,24 @@ export const useCounter = create<CounterState>()(
       setOnline: (online) => set({ online }),
     }),
     { name: 'fos-counter-v1', version: 1 },
+  ),
+);
+
+/** The purchase being typed, kept so that a phone call or a page change does not lose it. */
+interface DraftState {
+  draft: PurchaseDraft;
+  setDraft: (patch: Partial<PurchaseDraft>) => void;
+  clearDraft: () => void;
+}
+
+export const usePurchaseDraft = create<DraftState>()(
+  persist(
+    (set) => ({
+      draft: emptyDraft(),
+      setDraft: (patch) => set((s) => ({ draft: { ...s.draft, ...patch } })),
+      clearDraft: () => set({ draft: emptyDraft() }),
+    }),
+    { name: 'fos-purchase-draft-v1', version: 1 },
   ),
 );
 

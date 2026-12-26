@@ -1,21 +1,27 @@
-import { useMemo } from 'react';
-import { Boxes } from 'lucide-react';
-import { Stat } from '../../components/ui';
-import { ShoeArt } from '../../components/ShoeArt';
+import { useMemo, useState } from 'react';
+import { Boxes, Pencil } from 'lucide-react';
+import { Button, Stat } from '../../components/ui';
+import { DesignImage } from '../../components/DesignImage';
 import { formatINR } from '../../domain/money';
 import { stockByBatch } from '../../data/selectors';
 import { useCounter, useData } from '../../data/store';
+import type { Design } from '../../data/types';
+import { compareSizes } from '../../domain/sizes';
 import { daysSince } from '../../lib/util';
+import { DesignDialog } from '../stockin/DesignDialog';
 
 /** Size-wise stock grid per design: gaps (broken sizes) and old lots are visible at a glance. */
-export function StockPage() {
+export function StockPage({ notify }: { notify: (message: string) => void }) {
   const designs = useData((s) => s.designs);
   const variants = useData((s) => s.variants);
   const batches = useData((s) => s.batches);
   const movements = useData((s) => s.movements);
   const staff = useData((s) => s.staff);
   const activeId = useCounter((s) => s.activeStaffId);
-  const isOwner = staff.find((s) => s.id === activeId)?.role === 'owner';
+  const role = staff.find((s) => s.id === activeId)?.role;
+  const isOwner = role === 'owner';
+  const canEdit = isOwner || role === 'manager';
+  const [editing, setEditing] = useState<Design | null>(null);
 
   const view = useMemo(() => {
     const stock = stockByBatch(movements);
@@ -23,7 +29,10 @@ export function StockPage() {
     let value = 0;
     let broken = 0;
     const rows = designs.map((d) => {
-      const dvs = variants.filter((v) => v.designId === d.id);
+      const dvs = variants
+        .filter((v) => v.designId === d.id)
+        .sort((a, b) => a.colour.localeCompare(b.colour) || compareSizes(a.size, b.size));
+      const manyColours = new Set(dvs.map((v) => v.colour)).size > 1;
       const sizes = dvs.map((v) => {
         const vb = batches.filter((b) => b.variantId === v.id);
         const qty = vb.reduce((a, b) => a + (stock.get(b.id) ?? 0), 0);
@@ -37,7 +46,7 @@ export function StockPage() {
       pairs += total;
       value += sizes.reduce((a, s) => a + s.cost, 0);
       broken += gaps;
-      return { design: d, sizes, total, oldest, gaps };
+      return { design: d, manyColours, sizes, total, oldest, gaps };
     });
     return { rows, pairs, value, broken };
   }, [designs, variants, batches, movements]);
@@ -58,7 +67,7 @@ export function StockPage() {
           {view.rows.map((r) => (
             <div key={r.design.id} className="flex flex-wrap items-center gap-3 rounded-2xl bg-white p-3 ring-1 ring-slate-200">
               <div className="flex h-12 w-16 items-center justify-center rounded-lg bg-slate-50">
-                <ShoeArt style={r.design.style} color={r.design.colourHex} accent={r.design.accentHex} className="h-10 w-16" />
+                <DesignImage design={r.design} className="h-10 w-16" />
               </div>
               <div className="w-48 min-w-0">
                 <div className="truncate font-semibold">{r.design.name}</div>
@@ -77,15 +86,32 @@ export function StockPage() {
                     title={s.oldest ? `Oldest lot received ${daysSince(s.oldest)} days ago` : 'None in stock'}
                   >
                     <span className="text-[10px] text-slate-500">{s.variant.size}</span>
+                    {r.manyColours ? <span className="w-full truncate px-0.5 text-center text-[10px]">{s.variant.colour || '–'}</span> : null}
                     <span className="text-sm font-bold">{s.qty}</span>
                   </div>
                 ))}
               </div>
               <div className="num w-20 text-right text-sm font-semibold">{r.total} pairs</div>
+              {canEdit ? (
+                <Button tone="ghost" aria-label={`Change ${r.design.name}`} onClick={() => setEditing(r.design)}>
+                  <Pencil size={15} />
+                </Button>
+              ) : null}
             </div>
           ))}
         </div>
       </div>
+      {editing && activeId ? (
+        <DesignDialog
+          design={editing}
+          staffId={activeId}
+          onClose={() => setEditing(null)}
+          onSaved={(d) => {
+            setEditing(null);
+            notify(`${d.name} saved`);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

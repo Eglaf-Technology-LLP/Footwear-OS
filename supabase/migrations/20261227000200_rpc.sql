@@ -189,6 +189,7 @@ declare
   v_sp public.staff%rowtype;
   v_qty integer;
   v_unit bigint;
+  v_list bigint;
   v_share bigint;
   v_net bigint;
   v_pct numeric;
@@ -308,8 +309,10 @@ begin
     select * into v_variant from public.variants where id = v_batch.variant_id;
     select * into v_design from public.designs where id = v_variant.design_id;
 
-    if (v_line ->> 'list_price')::bigint is distinct from v_variant.list_price then
-      raise exception 'Line %: list price does not match the catalog (%)', v_n, v_variant.list_price;
+    -- An older lot may carry a lower printed MRP than today's price; it lists at that MRP.
+    v_list := least(v_variant.list_price, v_batch.mrp);
+    if (v_line ->> 'list_price')::bigint is distinct from v_list then
+      raise exception 'Line %: list price does not match the catalog (%)', v_n, v_list;
     end if;
     if v_unit > v_batch.mrp then
       raise exception 'Line %: price is above MRP', v_n;
@@ -343,8 +346,8 @@ begin
     end if;
 
     -- Price rules. Nobody is exempt at a counter: the PIN only says who is selling.
-    v_pct := case when v_variant.list_price > 0
-                  then (v_variant.list_price - v_unit) * 100.0 / v_variant.list_price else 0 end;
+    v_pct := case when v_list > 0
+                  then (v_list - v_unit) * 100.0 / v_list else 0 end;
     v_over := v_pct > v_sp.max_discount_percent;
     v_unit_below := v_unit < v_batch.floor_price;
     if not v_unit_below and v_net < v_batch.floor_price * v_qty then
@@ -381,8 +384,8 @@ begin
       v_used := v_used || v_appr_id;
     end if;
 
-    v_list_total := v_list_total + v_variant.list_price * v_qty;
-    v_line_discount := v_line_discount + greatest(0, v_variant.list_price - v_unit) * v_qty;
+    v_list_total := v_list_total + v_list * v_qty;
+    v_line_discount := v_line_discount + greatest(0, v_list - v_unit) * v_qty;
     v_share_total := v_share_total + v_share;
     v_taxable := v_taxable + v_tax.taxable;
     v_tax_total := v_tax_total + v_tax.tax;
@@ -392,7 +395,7 @@ begin
                            to_jsonb(coalesce((v_by_rate ->> v_rate_key)::bigint, 0) + v_tax.tax));
 
     v_lines := v_lines || jsonb_build_array(jsonb_build_object(
-      'batch_id', v_batch.id, 'qty', v_qty, 'mrp', v_batch.mrp, 'list_price', v_variant.list_price,
+      'batch_id', v_batch.id, 'qty', v_qty, 'mrp', v_batch.mrp, 'list_price', v_list,
       'unit_price', v_unit, 'share', v_share, 'rate', v_tax.rate, 'taxable', v_tax.taxable,
       'tax', v_tax.tax, 'gross', v_tax.gross, 'cost', v_batch.landed_cost,
       'salesperson_id', v_sp.id, 'approval_id', v_appr_id

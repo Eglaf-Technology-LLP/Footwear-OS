@@ -17,6 +17,7 @@ import { cartQtyByBatch, findOpenShift, stockByBatch } from '../../data/selector
 import { APPROVAL_MINUTES, useApprovals, useCounter, useData } from '../../data/store';
 import type { ApprovalRequest, Bill, CartLine, Design, Payment, SavedLine, Staff, Variant } from '../../data/types';
 import { formatTime, isValidMobile, printWithPage, uid } from '../../lib/util';
+import { compareSizes } from '../../domain/sizes';
 import { matchesWords, parseQuery, searchText } from '../../lib/search';
 import { go } from '../../lib/router';
 import { CATEGORIES, ProductGrid } from './ProductGrid';
@@ -89,6 +90,7 @@ export function CounterPage({ notify }: { notify: Notify }) {
   const variantsByDesign = useMemo(() => {
     const map = new Map<string, Variant[]>();
     for (const v of variants) map.set(v.designId, [...(map.get(v.designId) ?? []), v]);
+    for (const vs of map.values()) vs.sort((a, b) => a.colour.localeCompare(b.colour) || compareSizes(a.size, b.size));
     return map;
   }, [variants]);
 
@@ -110,6 +112,7 @@ export function CounterPage({ notify }: { notify: Notify }) {
       designs.filter((d) => {
         if (category !== 'all' && d.category !== category) return false;
         const dvs = variantsByDesign.get(d.id) ?? [];
+        if (dvs.length === 0) return false; // added, but nothing received yet
         const text = searchText([d.name, d.designNo, d.category, d.occasion, d.searchTerms, ...new Set(dvs.map((v) => v.colour))]);
         if (!matchesWords(parsed, text)) return false;
         if (parsed.size && !dvs.some((v) => v.size.toUpperCase() === parsed.size)) return false;
@@ -442,7 +445,10 @@ export function CounterPage({ notify }: { notify: Notify }) {
           onRemove={onRemove}
           onCycleSalesperson={onCycleSalesperson}
           onAskApproval={onAskApproval}
-          onResetPrice={(l) => updateLine(l.key, { unitPrice: l.listPrice, state: 'ok', approval: undefined })}
+          onResetPrice={(l) => {
+            const salesperson = lookups.staff.get(l.salespersonId);
+            if (salesperson) applyPrice(l, l.listPrice, salesperson);
+          }}
           onOpenBillDiscount={() => setDiscountOpen(true)}
           onAskBillApproval={onAskBillApproval}
           onClear={() => {

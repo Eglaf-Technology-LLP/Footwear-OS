@@ -24,7 +24,7 @@ interface TagRow {
  * Prints our own barcode tags for handmade stock. The tag carries the variant and the lot, so a
  * scan at the counter knows the exact batch: its cost, MRP and floor price.
  */
-export function TagsPage({ notify }: { notify: Notify }) {
+export function TagsPage({ notify, initialLot }: { notify: Notify; initialLot: number | null }) {
   const settings = useData((s) => s.settings);
   const designs = useData((s) => s.designs);
   const variants = useData((s) => s.variants);
@@ -36,7 +36,15 @@ export function TagsPage({ notify }: { notify: Notify }) {
   const isOwner = staff.find((s) => s.id === activeId)?.role === 'owner';
 
   const [filter, setFilter] = useState('');
-  const [copies, setCopies] = useState<Record<string, number>>({});
+  const [lot, setLot] = useState(initialLot);
+  // Opened from a lot: one tag for each of its pairs still in stock.
+  const [copies, setCopies] = useState<Record<string, number>>(() => {
+    if (initialLot === null) return {};
+    const stock = stockByBatch(movements);
+    return Object.fromEntries(
+      batches.filter((b) => b.lotNo === initialLot).map((b) => [b.id, Math.max(0, stock.get(b.id) ?? 0)]),
+    );
+  });
   const [sheet, setSheet] = useState<{ row: TagRow; n: number }[] | null>(null);
 
   const rows = useMemo((): TagRow[] => {
@@ -51,11 +59,12 @@ export function TagsPage({ notify }: { notify: Notify }) {
         return { batch, variant, design, stock: stock.get(batch.id) ?? 0, code: makeTagCode(variant.variantNo, batch.lotNo) };
       })
       .filter((r): r is TagRow => r !== null)
+      .filter((r) => lot === null || r.batch.lotNo === lot)
       .filter((r) => {
         const q = filter.trim().toLowerCase();
         return !q || `${r.design.name} ${r.design.designNo} ${r.variant.size} ${r.variant.colour}`.toLowerCase().includes(q);
       });
-  }, [batches, variants, designs, movements, filter]);
+  }, [batches, variants, designs, movements, filter, lot]);
 
   const selected = rows.filter((r) => (copies[r.batch.id] ?? 0) > 0);
   const totalTags = selected.reduce((a, r) => a + (copies[r.batch.id] ?? 0), 0);
@@ -102,6 +111,14 @@ export function TagsPage({ notify }: { notify: Notify }) {
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
         />
+        {lot !== null ? (
+          <div className="mt-3 flex items-center gap-2 text-sm">
+            <span className="font-medium">Showing lot {lot} only</span>
+            <Button className="py-1 text-xs" onClick={() => setLot(null)}>
+              Show all lots
+            </Button>
+          </div>
+        ) : null}
         <div className="mt-3 overflow-x-auto rounded-2xl bg-white ring-1 ring-slate-200">
           <table className="w-full text-sm">
             <thead className="bg-slate-50 text-xs text-slate-500">

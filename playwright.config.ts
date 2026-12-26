@@ -9,6 +9,7 @@ export default defineConfig({
   testDir: 'e2e',
   timeout: 90_000,
   fullyParallel: false,
+  workers: 1, // the tests write and read the same docs/screenshots folder
   reporter: [['list']],
   use: {
     baseURL: 'http://localhost:4173',

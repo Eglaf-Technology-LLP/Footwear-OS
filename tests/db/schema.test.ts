@@ -321,6 +321,28 @@ describe('setup', () => {
 });
 
 describe('post_bill', () => {
+  it('sells an older lot at its own MRP after the catalog price goes up', async () => {
+    const setPrice = async (price: number) => {
+      await as(OWNER_A);
+      await db.query(
+        `update public.variants set list_price = $1, mrp = $1 where id = (select variant_id from public.batches where id = $2)`,
+        [price, ids.batch1],
+      );
+    };
+    await setPrice(400_000); // the lot's tags still say ₹3,200
+    try {
+      await as(DEVICE_A);
+      await expect(postBill(makeBill([{ unitPrice: 320_000, listPrice: 400_000 }]))).rejects.toThrow(/does not match the catalog/);
+      const bill = makeBill([{ unitPrice: 320_000 }]);
+      expect(await postBill(bill)).toBe(bill.id); // 20% under the new price, but no approval needed
+      const request = await ask('over_limit', { asked: 280_000 });
+      const row = await one<{ list_price: number }>('select list_price from public.approval_requests where id = $1', [request]);
+      expect(Number(row.list_price)).toBe(320_000);
+    } finally {
+      await setPrice(320_000);
+    }
+  });
+
   it('saves a bill, reduces stock, and ignores a retried sync', async () => {
     const before = await stockOf(ids.batch1!);
     await as(DEVICE_A);

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { BadgeCheck, Ban, Clock, Smartphone, TriangleAlert } from 'lucide-react';
 import { Button, Stat } from '../../components/ui';
-import { ShoeArt } from '../../components/ShoeArt';
+import { DesignImage } from '../../components/DesignImage';
 import { formatINR, rupees } from '../../domain/money';
 import { pickRate, taxForLine } from '../../domain/gst';
 import { canApprove } from '../../domain/pricing';
@@ -302,7 +302,7 @@ function ApprovalCard({
       <div className="flex gap-3">
         {design ? (
           <div className="flex h-14 w-20 shrink-0 items-center justify-center rounded-xl bg-slate-50">
-            <ShoeArt style={design.style} color={design.colourHex} accent={design.accentHex} className="h-12 w-20" />
+            <DesignImage design={design} className="h-12 w-20" />
           </div>
         ) : null}
         <div className="min-w-0 flex-1">

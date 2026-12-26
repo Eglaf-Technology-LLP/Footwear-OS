@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import QRCode from 'qrcode';
 import { CircleAlert, Clock, Percent, RotateCcw, ScanBarcode, Send, Smartphone, Trash2, X } from 'lucide-react';
 import { Button, StaffBadge } from '../../components/ui';
-import { ShoeArt } from '../../components/ShoeArt';
+import { DesignImage } from '../../components/DesignImage';
 import { formatINR, rupees, type Paise } from '../../domain/money';
 import type { BillResult } from '../../domain/bill';
 import type { Lookups } from '../../data/cart';
@@ -148,7 +148,7 @@ export function CartPanel({
             >
               <div className="flex gap-2.5">
                 <div className="flex h-12 w-16 shrink-0 items-center justify-center rounded-lg bg-slate-50">
-                  {design ? <ShoeArt style={design.style} color={design.colourHex} accent={design.accentHex} className="h-10 w-16" /> : null}
+                  {design ? <DesignImage design={design} className="h-10 w-16" /> : null}
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-start justify-between gap-2">
