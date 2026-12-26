@@ -1,0 +1,124 @@
+import { useMemo, useState } from 'react';
+import { UserPlus } from 'lucide-react';
+import { attempt } from '../../components/kit';
+import { Button } from '../../components/ui';
+import { allVouchers } from '../../data/books';
+import { useCounter, useData } from '../../data/store';
+import type { CreditNote, Party } from '../../data/types';
+import { partyBalance } from '../../domain/ledger';
+import { loyaltyPoints } from '../../domain/loyalty';
+import { formatINR, type Paise } from '../../domain/money';
+import { isValidMobile } from '../../lib/util';
+import { inputClass } from '../stockin/Field';
+
+export function findCustomer(parties: readonly Party[], mobile: string): Party | undefined {
+  if (!isValidMobile(mobile)) return undefined;
+  return parties.find((p) => p.mobile === mobile && p.kind === 'customer') ?? parties.find((p) => p.mobile === mobile && p.kind === 'retailer');
+}
+
+export interface CustomerAccount {
+  party: Party | undefined;
+  owes: Paise;
+  points: number;
+}
+
+export function useCustomerAccount(mobile: string): CustomerAccount {
+  const data = useData();
+  return useMemo(() => {
+    const party = findCustomer(data.parties, mobile);
+    if (!party) return { party, owes: 0, points: 0 };
+    return {
+      party,
+      owes: partyBalance(allVouchers(data), party.id),
+      points: loyaltyPoints(data.bills, data.salesReturns, party.id).balance,
+    };
+  }, [data, mobile]);
+}
+
+/** The credit note typed at the counter, and whether it can still pay for something. */
+export function useCreditNote(): { typed: string; found: CreditNote | undefined; usable: CreditNote | null } {
+  const notes = useData((s) => s.creditNotes);
+  const typed = useCounter((s) => s.creditNoteNo).trim().toUpperCase();
+  const found = typed ? notes.find((n) => n.no === typed) : undefined;
+  return { typed, found, usable: found && found.amount > found.used && found.expiresAt > new Date().toISOString() ? found : null };
+}
+
+/** Who is buying: what they owe, their points, and the credit note they brought. */
+export function CustomerBox({
+  mobile,
+  account,
+  points,
+  onPoints,
+}: {
+  mobile: string;
+  account: CustomerAccount;
+  points: number;
+  onPoints: (n: number) => void;
+}) {
+  const notes = useData((s) => s.creditNotes);
+  const saveParty = useData((s) => s.saveParty);
+  const noteNo = useCounter((s) => s.creditNoteNo);
+  const setNoteNo = useCounter((s) => s.setCreditNoteNo);
+  const activeId = useCounter((s) => s.activeStaffId);
+  const [name, setName] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
+  const { typed, found, usable } = useCreditNote();
+
+  const { party } = account;
+  return (
+    <div className="space-y-2 text-sm">
+      {party ? (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+          <span className="font-semibold">{party.name}</span>
+          {account.owes > 0 ? <span className="num text-rose-700">Owes {formatINR(account.owes)}</span> : null}
+          {party.sizes ? <span className="text-slate-500">Sizes: {Object.entries(party.sizes).map(([n, s]) => `${n} ${s}`).join(', ')}</span> : null}
+          {account.points > 0 ? (
+            <button type="button" className="font-semibold text-indigo-700 hover:underline" onClick={() => onPoints(points ? 0 : account.points)}>
+              {points ? 'Do not use points' : `Use ${account.points} points (₹${account.points})`}
+            </button>
+          ) : null}
+        </div>
+      ) : isValidMobile(mobile) && activeId ? (
+        <div className="flex gap-1.5">
+          <input
+            aria-label="Customer name"
+            className={`${inputClass} py-1.5`}
+            placeholder="New customer: name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+          <Button
+            aria-label="Save customer"
+            onClick={() => {
+              if (attempt((m) => setError(m), () => void saveParty({ kind: 'customer', name, mobile }, activeId))) {
+                setName('');
+                setError(null);
+              }
+            }}
+          >
+            <UserPlus size={16} />
+          </Button>
+        </div>
+      ) : null}
+      {error ? <p className="text-xs font-medium text-rose-700">{error}</p> : null}
+      {notes.some((n) => n.amount > n.used) || noteNo ? (
+        <div className="flex items-center gap-2">
+          <input
+            aria-label="Credit note number"
+            className={`num ${inputClass} py-1.5 uppercase`}
+            placeholder="Credit note number"
+            value={noteNo}
+            onChange={(e) => setNoteNo(e.target.value)}
+          />
+          {typed ? (
+            <span className={`num shrink-0 text-xs font-medium ${usable ? 'text-emerald-700' : 'text-rose-700'}`}>
+              {usable ? `${formatINR(usable.amount - usable.used)} left` : found ? 'Used or expired' : 'Not found'}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
