@@ -1,6 +1,7 @@
 import { nowIso, uid } from '../lib/util';
 import { createModuleStore } from './moduleStore';
 import { DEFAULT_RULES, type BuyLine, type ServerSales, type PlacedOrder, type ReorderRules } from './reorder';
+import { localDay } from './purchase';
 import { useData } from './store';
 
 interface ReorderState {
@@ -16,7 +17,7 @@ interface ReorderState {
   setMin: (variantIds: readonly string[], pairs: number, staffId: string) => void;
   /** null goes back to the suggestion. */
   setTyped: (variantId: string, qty: number | null, staffId: string) => void;
-  placeOrder: (vendor: string, lines: readonly BuyLine[], staffId: string) => void;
+  placeOrder: (vendor: string, lines: readonly BuyLine[], staffId: string, more?: Pick<PlacedOrder, 'vendorId' | 'dueOn' | 'note'>) => PlacedOrder;
   /** The vendor will not send the rest. */
   closePlaced: (id: string, staffId: string) => void;
 }
@@ -58,15 +59,18 @@ export const useReorder = createModuleStore<ReorderState>('reorder', (set, get) 
     });
   },
 
-  placeOrder: (vendor, lines, staffId) => {
+  placeOrder: (vendor, lines, staffId, more = {}) => {
     requireSenior(staffId);
     if (lines.length === 0 || lines.some((l) => !whole(l.qty) || l.qty === 0)) throw new Error('Nothing to order');
-    const order: PlacedOrder = { id: uid(), at: nowIso(), by: staffId, vendor, lines: lines.map(({ variantId, qty }) => ({ variantId, qty })) };
+    if (more.dueOn && more.dueOn < localDay()) throw new Error('The day it is expected is over');
+    const no = Math.max(0, ...get().placed.map((o) => o.no ?? 0)) + 1;
+    const order: PlacedOrder = { id: uid(), no, ...more, at: nowIso(), by: staffId, vendor, lines: lines.map(({ variantId, qty }) => ({ variantId, qty })) };
     set((s) => ({
       placed: [order, ...s.placed],
       typed: Object.fromEntries(Object.entries(s.typed).filter(([id]) => !lines.some((l) => l.variantId === id))),
     }));
     useData.getState().log('module', `Ordered ${lines.reduce((a, l) => a + l.qty, 0)} pairs from ${vendor}`, staffId);
+    return order;
   },
 
   closePlaced: (id, staffId) => {

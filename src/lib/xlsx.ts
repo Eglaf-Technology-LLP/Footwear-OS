@@ -156,9 +156,9 @@ export async function readXlsx(file: ArrayBuffer | Uint8Array): Promise<string[]
   if (sheet === null) throw new Error('This Excel file has no sheet that can be read');
   const shared = [...((await get('xl/sharedStrings.xml')) ?? '').matchAll(/<si>([\s\S]*?)<\/si>/g)].map((m) => textOf(m[1]!));
   const rows: string[][] = [];
-  for (const r of sheet.matchAll(/<row\b([^>]*)>([\s\S]*?)<\/row>/g)) {
+  for (const r of sheet.matchAll(/<row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/g)) {
     const row: string[] = [];
-    for (const c of r[2]!.matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+    for (const c of (r[2] ?? '').matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
       const letters = /\br="([A-Z]+)\d+"/.exec(c[1]!)?.[1];
       const i = letters ? [...letters].reduce((a, x) => a * 26 + x.charCodeAt(0) - 64, 0) - 1 : row.length;
       if (i > 500) continue;

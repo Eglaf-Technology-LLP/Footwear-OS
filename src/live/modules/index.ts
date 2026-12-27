@@ -8,6 +8,7 @@ import { team } from './team';
 import { karigar } from './karigar';
 import { brands } from './brands';
 import { kept } from './kept';
+import { shelves } from './shelves';
 import { orders } from './orders';
 import type { LiveModule } from './types';
 import { wholesale } from './wholesale';
@@ -27,6 +28,7 @@ export const LIVE_MODULES: readonly LiveModule<never>[] = [
   orders,
   wholesale,
   karigar,
+  shelves,
   brands,
   selling, desk, collect,
 ];

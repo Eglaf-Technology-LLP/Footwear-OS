@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Lock, PackagePlus, Pencil, Plus, Search, Tags } from 'lucide-react';
+import { FileUp, Lock, PackagePlus, Pencil, Plus, Search, Tags } from 'lucide-react';
 import { DesignImage } from '../../components/DesignImage';
 import { Button } from '../../components/ui';
 import { checkDraft, localDay, type DraftLine } from '../../data/purchase';
@@ -10,7 +10,11 @@ import { formatINR } from '../../domain/money';
 import { SIZE_RUNS, compareSizes } from '../../domain/sizes';
 import { matchesWords, parseQuery, searchText } from '../../lib/search';
 import { formatDate, uid } from '../../lib/util';
+import { designColours } from '../../data/lots';
+import { orderStates } from '../../data/reorder';
+import { go } from '../../lib/router';
 import { theEngine } from '../../live/account';
+import { useVendorOrders } from '../reorder/useVendorOrders';
 import { CATEGORY_DEFAULTS } from './catalog';
 import { DesignDialog } from './DesignDialog';
 import { Field, RupeeInput, inputClass } from './Field';
@@ -124,6 +128,26 @@ function StockIn({
   const patchLine = (key: string, patch: Partial<DraftLine>) =>
     setDraft({ lines: draft.lines.map((l) => (l.key === key ? { ...l, ...patch } : l)) });
 
+  const { data: placed } = useVendorOrders();
+  const waiting = useMemo(() => {
+    const vendor = parties.find((p) => p.id === draft.vendorId);
+    if (!vendor || draft.kind !== 'purchase' || !placed) return [];
+    return orderStates(placed, batches, purchases).filter((s) => s.due > 0 && (s.order.vendorId ? s.order.vendorId === vendor.id : s.order.vendor === vendor.name)).reverse();
+  }, [placed, batches, purchases, parties, draft.vendorId, draft.kind]);
+  /** The pairs still to come of all open orders of this vendor. The person corrects what did not come. */
+  const fillOrders = () => {
+    const due = new Map<string, number>();
+    for (const s of waiting) for (const l of s.lines) if (l.due > 0) due.set(l.variantId, (due.get(l.variantId) ?? 0) + l.due);
+    const lines = designColours(designs, variants).filter((g) => g.variants.some((v) => due.has(v.id))).map((g): DraftLine => {
+      const typed = draft.lines.find((l) => l.designId === g.design.id && l.colour.trim().toLowerCase() === g.colour.toLowerCase());
+      const qty = Object.fromEntries(g.variants.flatMap((v) => (due.has(v.id) ? [[v.size, String(due.get(v.id))]] : [])));
+      const sizes = [...new Set([...(typed?.sizes ?? []), ...g.variants.map((v) => v.size)])].sort(compareSizes);
+      return { ...(typed ?? { key: uid(), designId: g.design.id, colour: g.colour, cost: '', ...(lastPrices(g.design.id, g.colour) ?? { list: '', mrp: '', floor: '' }) }), sizes, qty: { ...typed?.qty, ...qty } };
+    });
+    const keys = new Set(lines.map((l) => l.key));
+    setDraft({ lines: [...draft.lines.filter((l) => !keys.has(l.key)), ...lines] });
+  };
+
   const [saving, setSaving] = useState(false);
   const save = async () => {
     if (saving) return;
@@ -149,11 +173,14 @@ function StockIn({
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto max-w-5xl space-y-4 p-4">
-        <div>
-          <h1 className="flex items-center gap-2 text-xl font-semibold">
-            <PackagePlus size={22} /> Stock in
-          </h1>
-          <p className="text-sm text-slate-500">Each delivery becomes one lot, with its own cost and floor price.</p>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h1 className="flex items-center gap-2 text-xl font-semibold">
+              <PackagePlus size={22} /> Stock in
+            </h1>
+            <p className="text-sm text-slate-500">Each delivery becomes one lot, with its own cost and floor price.</p>
+          </div>
+          <Button onClick={() => go('stock-import')}><FileUp size={16} /> Bring in from Excel</Button>
         </div>
 
         {saved ? (
@@ -244,6 +271,15 @@ function StockIn({
               : 'Enter costs without GST if you claim it back; include GST if you cannot.'}
           </p>
         </section>
+
+        {waiting.length > 0 ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-indigo-50 p-3 ring-1 ring-indigo-200">
+            <span className="text-sm text-indigo-900">
+              Ordered from this vendor and not yet received: {waiting.map((s) => `PO-${s.order.no ?? '?'}, ${s.due} pairs`).join('; ')}.
+            </span>
+            <Button onClick={fillOrders}>Fill in these pairs</Button>
+          </div>
+        ) : null}
 
         {draft.lines.map((l) => (
           <LineCard

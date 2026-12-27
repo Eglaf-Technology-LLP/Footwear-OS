@@ -7,6 +7,7 @@ import { encodePriceCode } from '../../domain/priceCode';
 import { makeTagCode } from '../../domain/tagCode';
 import { stockByBatch } from '../../data/selectors';
 import { useCounter, useData } from '../../data/store';
+import { useTagJob } from '../../data/tagJob';
 import type { Batch, Design, Settings, Variant } from '../../data/types';
 import { formatDate, printWithPage } from '../../lib/util';
 
@@ -39,11 +40,15 @@ export function TagsPage({ notify, initialLot }: { notify: Notify; initialLot: n
   const [filter, setFilter] = useState('');
   const [lot, setLot] = useState(initialLot);
   // Opened from a lot: one tag for each of its pairs still in stock.
+  // Opened after a price change or from a file: the lots whose tags are to be printed.
+  const [job, setJob] = useState(() => (initialLot === null ? useTagJob.getState().lots : null));
+  useEffect(() => useTagJob.setState({ lots: null }), []);
   const [copies, setCopies] = useState<Record<string, number>>(() => {
-    if (initialLot === null) return {};
+    if (initialLot === null && !job) return {};
     const stock = stockByBatch(movements, locationId);
+    const wanted = new Set(job);
     return Object.fromEntries(
-      batches.filter((b) => b.lotNo === initialLot).map((b) => [b.id, Math.max(0, stock.get(b.id) ?? 0)]),
+      batches.filter((b) => (job ? wanted.has(b.id) : b.lotNo === initialLot)).map((b) => [b.id, Math.max(0, stock.get(b.id) ?? 0)]),
     );
   });
   const [sheet, setSheet] = useState<{ row: TagRow; n: number }[] | null>(null);
@@ -52,6 +57,7 @@ export function TagsPage({ notify, initialLot }: { notify: Notify; initialLot: n
     const stock = stockByBatch(movements, locationId);
     const vMap = new Map(variants.map((v) => [v.id, v]));
     const dMap = new Map(designs.map((d) => [d.id, d]));
+    const wanted = job && new Set(job);
     return batches
       .map((batch) => {
         const variant = vMap.get(batch.variantId);
@@ -60,12 +66,12 @@ export function TagsPage({ notify, initialLot }: { notify: Notify; initialLot: n
         return { batch, variant, design, stock: stock.get(batch.id) ?? 0, code: makeTagCode(variant.variantNo, batch.lotNo) };
       })
       .filter((r): r is TagRow => r !== null)
-      .filter((r) => lot === null || r.batch.lotNo === lot)
+      .filter((r) => (lot === null || r.batch.lotNo === lot) && (!wanted || wanted.has(r.batch.id)))
       .filter((r) => {
         const q = filter.trim().toLowerCase();
         return !q || `${r.design.name} ${r.design.designNo} ${r.variant.size} ${r.variant.colour}`.toLowerCase().includes(q);
       });
-  }, [batches, variants, designs, movements, filter, lot, locationId]);
+  }, [batches, variants, designs, movements, filter, lot, job, locationId]);
 
   const selected = rows.filter((r) => (copies[r.batch.id] ?? 0) > 0);
   const totalTags = selected.reduce((a, r) => a + (copies[r.batch.id] ?? 0), 0);
@@ -112,6 +118,12 @@ export function TagsPage({ notify, initialLot }: { notify: Notify; initialLot: n
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
         />
+        {job ? (
+          <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+            <span className="font-medium">Showing only the pairs that need new tags, at {settings.storeName}</span>
+            <Button className="py-1 text-xs" onClick={() => setJob(null)}>Show all lots</Button>
+          </div>
+        ) : null}
         {lot !== null ? (
           <div className="mt-3 flex items-center gap-2 text-sm">
             <span className="font-medium">Showing lot {lot} only</span>

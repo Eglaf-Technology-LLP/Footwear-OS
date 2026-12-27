@@ -2,7 +2,7 @@ import type { Paise } from '../domain/money';
 import { isMadeToOrder } from './selectors';
 import { designColours, sumByVariant, type DesignColour } from './lots';
 import { daysSince } from '../lib/util';
-import type { Batch, Bill, Design, SalesReturn, Variant } from './types';
+import type { Batch, Bill, Design, Purchase, SalesReturn, Variant } from './types';
 
 /* What to buy, what is broken and what does not sell. No React and no storage here. */
 
@@ -22,6 +22,11 @@ export interface PlacedOrder {
   vendor: string;
   lines: { variantId: string; qty: number }[];
   closed?: { at: string; by: string };
+  no?: number;
+  vendorId?: string;
+  /** The day the pairs are expected, YYYY-MM-DD. */
+  dueOn?: string;
+  note?: string;
 }
 
 export interface Speed {
@@ -65,24 +70,58 @@ export function salesSpeed(bills: readonly Bill[], returns: readonly SalesReturn
   return map;
 }
 
-/** Pairs ordered from vendors and not yet received. A later delivery uses up the oldest order first. */
-export function onOrder(placed: readonly PlacedOrder[], batches: readonly Batch[]): Map<string, number> {
-  const receipts = [...batches].sort((a, b) => a.receivedAt.localeCompare(b.receivedAt)).map((b) => ({ ...b, left: b.qtyReceived }));
-  const map = new Map<string, number>();
-  for (const o of [...placed].sort((a, b) => a.at.localeCompare(b.at))) {
-    if (o.closed) continue;
-    for (const l of o.lines) {
-      let due = l.qty;
-      for (const r of receipts) {
-        if (r.variantId !== l.variantId || r.receivedAt <= o.at) continue;
-        const take = Math.min(due, r.left);
-        r.left -= take;
-        due -= take;
-      }
-      if (due > 0) map.set(l.variantId, (map.get(l.variantId) ?? 0) + due);
-    }
+export interface OrderState {
+  order: PlacedOrder;
+  /** qty: ordered. got: came since then. due: still expected, 0 when the order is closed. */
+  lines: { variantId: string; qty: number; got: number; due: number }[];
+  due: number;
+}
+
+/**
+ * What came of every order, newest order first. A delivery of the same vendor, entered after the order, uses
+ * up the oldest order first. A closed order keeps what came before it was closed. Old stock is no delivery.
+ */
+export function orderStates(placed: readonly PlacedOrder[], batches: readonly Batch[], purchases: readonly Purchase[] = []): OrderState[] {
+  const lots = new Map(purchases.map((p) => [p.lotNo, p]));
+  const receipts = new Map<string, { at: string; vendorId?: string; vendor: string; left: number }[]>();
+  for (const b of batches) {
+    const p = lots.get(b.lotNo);
+    if (p?.kind === 'opening') continue;
+    const r = { at: p?.createdAt ?? b.receivedAt, vendor: b.vendor, left: b.qtyReceived, ...(p?.vendorId ? { vendorId: p.vendorId } : {}) };
+    receipts.set(b.variantId, [...(receipts.get(b.variantId) ?? []), r]);
   }
+  for (const list of receipts.values()) list.sort((a, b) => a.at.localeCompare(b.at));
+  const oldFirst = [...placed].sort((a, b) => a.at.localeCompare(b.at) || (a.no ?? 0) - (b.no ?? 0));
+  return oldFirst.map((o): OrderState => {
+    const lines = o.lines.map((l) => {
+      let got = 0;
+      for (const r of receipts.get(l.variantId) ?? []) {
+        const same = o.vendorId && r.vendorId ? o.vendorId === r.vendorId : o.vendor === r.vendor;
+        if (!same || r.at <= o.at || (o.closed && r.at > o.closed.at)) continue;
+        const take = Math.min(l.qty - got, r.left);
+        r.left -= take;
+        got += take;
+      }
+      return { ...l, got, due: o.closed ? 0 : l.qty - got };
+    });
+    return { order: o, lines, due: lines.reduce((a, l) => a + l.due, 0) };
+  }).reverse();
+}
+
+/** Pairs ordered from vendors and not yet received, by size. */
+export function onOrder(placed: readonly PlacedOrder[], batches: readonly Batch[], purchases: readonly Purchase[] = []): Map<string, number> {
+  const map = new Map<string, number>();
+  for (const o of orderStates(placed, batches, purchases)) for (const l of o.lines) if (l.due > 0) map.set(l.variantId, (map.get(l.variantId) ?? 0) + l.due);
   return map;
+}
+
+export type OrderStatus = 'waiting' | 'part' | 'late' | 'done' | 'closed';
+export const ORDER_STATUS: Record<OrderStatus, string> = { waiting: 'Waiting', part: 'Part received', late: 'Late', done: 'Received', closed: 'Closed' };
+export function orderStatus(s: OrderState, today: string): OrderStatus {
+  if (s.order.closed) return 'closed';
+  if (s.due === 0) return 'done';
+  if (s.order.dueOn && s.order.dueOn < today) return 'late';
+  return s.lines.some((l) => l.got > 0) ? 'part' : 'waiting';
 }
 
 export interface Suggestion {

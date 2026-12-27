@@ -6,6 +6,7 @@ import { findByTag } from '../../data/cart';
 import { stockByVariant } from '../../data/count';
 import { stockByBatch } from '../../data/selectors';
 import { LIVE } from '../../data/mode';
+import { shelfKey, useShelves } from '../../data/shelves';
 import { useCounter, useData, useStockCount } from '../../data/store';
 import type { Variant } from '../../data/types';
 import { compareSizes } from '../../domain/sizes';
@@ -40,12 +41,16 @@ export function CountPage({ notify }: { notify: Notify }) {
 
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('all');
+  const shelves = useShelves((s) => s.at);
+  const [byShelf, setByShelf] = useState(false);
   const [reviewing, setReviewing] = useState(false);
 
   const system = useMemo(() => stockByVariant(batches, stockByBatch(movements, locationId)), [batches, movements, locationId]);
   const shown = useMemo(() => {
     const q = parseQuery(query);
-    return designs.flatMap((d) => {
+    const shelfOf = (id: string) => shelves[shelfKey(id, locationId)] ?? '~';
+    const list = byShelf ? [...designs].sort((a, b) => shelfOf(a.id).localeCompare(shelfOf(b.id), 'en-IN', { numeric: true })) : designs;
+    return list.flatMap((d) => {
       if (category !== 'all' && d.category !== category) return [];
       const vs = variants
         .filter((v) => v.designId === d.id)
@@ -55,7 +60,7 @@ export function CountPage({ notify }: { notify: Notify }) {
       if (!/^\d+$/.test(query.trim()) && !matchesWords(q, text)) return [];
       return [{ design: d, variants: vs, colours: [...new Set(vs.map((v) => v.colour))] }];
     });
-  }, [designs, variants, query, category]);
+  }, [designs, variants, query, category, byShelf, shelves, locationId]);
 
   if (!active) return null;
   const counted = Object.keys(rows).length;
@@ -155,6 +160,9 @@ export function CountPage({ notify }: { notify: Notify }) {
                 {c.label}
               </button>
             ))}
+            {Object.keys(shelves).some((k) => k.endsWith(`|${locationId}`)) ? (
+              <label className="flex items-center gap-1.5 text-sm"><input type="checkbox" checked={byShelf} onChange={(e) => setByShelf(e.target.checked)} /> In order of shelves</label>
+            ) : null}
             <span className="num ml-auto text-sm font-semibold">
               {counted} sizes, {pairs} pairs counted
             </span>
@@ -189,7 +197,7 @@ export function CountPage({ notify }: { notify: Notify }) {
             <DesignImage design={design} className="h-12 w-18" />
             <div className="w-44 min-w-0">
               <div className="truncate font-semibold">{design.name}</div>
-              <div className="text-xs text-slate-500">{design.designNo}</div>
+              <div className="text-xs text-slate-500">{design.designNo}{shelves[shelfKey(design.id, locationId)] ? ` · shelf ${shelves[shelfKey(design.id, locationId)]}` : ''}</div>
             </div>
             <div className="flex flex-1 flex-col gap-2">
               {colours.map((colour) => (

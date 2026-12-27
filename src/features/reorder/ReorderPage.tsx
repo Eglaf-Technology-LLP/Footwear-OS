@@ -6,7 +6,7 @@ import { Button, Stat } from '../../components/ui';
 import { designColours, sumByVariant, variantLabel } from '../../data/lots';
 import { LIVE } from '../../data/mode';
 import { localDay } from '../../data/purchase';
-import { brokenSizes, buyLines, buyText, oldStock, onOrder, serverSpeed, suggestAll, type BuyLine, type OldStockRow, type ReorderRules, type Suggestion } from '../../data/reorder';
+import { brokenSizes, buyLines, buyText, oldStock, onOrder, orderStates, serverSpeed, suggestAll, type BuyLine, type OldStockRow, type PlacedOrder, type ReorderRules, type Suggestion } from '../../data/reorder';
 import { useReorder } from '../../data/reorderStore';
 import { stockByBatch } from '../../data/selectors';
 import { useData } from '../../data/store';
@@ -17,22 +17,29 @@ import { formatINR } from '../../domain/money';
 import { formatDate, isValidMobile } from '../../lib/util';
 import { closeVendorOrder, orderFromVendor, saveMinimums, saveRules } from '../../live/actions/stock';
 import { Field, inputClass } from '../stockin/Field';
+import { LowStock } from './LowStock';
+import { useVendorOrders } from './useVendorOrders';
+import { VendorOrders } from './VendorOrders';
 
-type Tab = 'buy' | 'list' | 'broken' | 'old';
+type Tab = 'buy' | 'list' | 'orders' | 'low' | 'broken' | 'old';
 
 export function ReorderPage({ notify }: ModuleProps) {
   const [tab, setTab] = useState<Tab>('buy');
   const data = useData();
   const transfers = useTransfers((s) => s.transfers);
   const { orders, dispatches } = useWholesale();
-  const { rules, min, typed, placed, server } = useReorder();
+  const { rules, min, typed, placed: open, server } = useReorder();
+  const vendorOrders = useVendorOrders();
+  // With the closed orders too: they used up their part of the deliveries.
+  const placed = vendorOrders.data ?? open;
+  const [start, setStart] = useState<readonly BuyLine[]>([]);
   const minimums = useMinimums(notify);
   const all = useMemo(
     () =>
       suggestAll(
         server ? { ...data, speed: serverSpeed(server, rules.countWholesale) } : data,
         {
-          stock: stockByBatch(data.movements), onWay: inTransitByBatch(transfers), ordered: onOrder(placed, data.batches),
+          stock: stockByBatch(data.movements), onWay: inTransitByBatch(transfers), ordered: onOrder(placed, data.batches, data.purchases),
           promised: server ? new Map(Object.entries(server.promised)) : openOrderPairs(orders, dispatches, data.bills), min,
         },
         rules,
@@ -47,11 +54,19 @@ export function ReorderPage({ notify }: ModuleProps) {
         onChange={setTab}
         options={[
           { id: 'buy', label: 'What to buy' }, { id: 'list', label: `Purchase list (${lines.reduce((a, l) => a + l.qty, 0)})` },
+          { id: 'orders', label: 'Orders to vendors' }, { id: 'low', label: 'Low stock' },
           { id: 'broken', label: 'Broken sizes' }, { id: 'old', label: 'Old stock' },
         ]}
       />
       {tab === 'buy' ? <WhatToBuy all={all} minimums={minimums} notify={notify} /> : null}
-      {tab === 'list' ? <PurchaseList lines={lines} skipped={[...all.values()].filter((s) => s.suggested > 0 && typed[s.variantId] === 0).map((s) => s.variantId)} notify={notify} /> : null}
+      {tab === 'list' ? <PurchaseList lines={lines} skipped={[...all.values()].filter((s) => s.suggested > 0 && typed[s.variantId] === 0).map((s) => s.variantId)} placed={placed}
+        onOrder={(l) => {
+          setStart(l);
+          setTab('orders');
+        }}
+        notify={notify} /> : null}
+      {tab === 'orders' ? <VendorOrders view={vendorOrders} start={start} notify={notify} /> : null}
+      {tab === 'low' ? <LowStock all={all} /> : null}
       {tab === 'broken' ? <Broken /> : null}
       {tab === 'old' ? <OldStock /> : null}
     </Page>
@@ -223,10 +238,10 @@ function WhatToBuy({ all, minimums, notify }: { all: ReadonlyMap<string, Suggest
   );
 }
 
-function PurchaseList({ lines, skipped, notify }: { lines: readonly BuyLine[]; skipped: readonly string[]; notify: Notify }) {
+function PurchaseList({ lines, skipped, placed, onOrder, notify }: { lines: readonly BuyLine[]; skipped: readonly string[]; placed: readonly PlacedOrder[]; onOrder: (lines: readonly BuyLine[]) => void; notify: Notify }) {
   const me = useMe();
-  const { designs, variants, parties, settings, batches } = useData();
-  const { placed, placeOrder, closePlaced, setTyped } = useReorder();
+  const { designs, variants, parties, settings, batches, purchases } = useData();
+  const { placeOrder, closePlaced, setTyped } = useReorder();
   const { busy, run } = useChange(notify);
   const vendors = [...new Set(lines.map((l) => l.vendor))].sort();
   const csv = () => {
@@ -237,9 +252,7 @@ function PurchaseList({ lines, skipped, notify }: { lines: readonly BuyLine[]; s
     });
     downloadFile(`purchase-list-${localDay()}.csv`, toCsv([['Vendor', 'Design no.', 'Design', 'Colour', 'Size', 'Pairs'], ...rows]));
   };
-  // Oldest first, each order's open pairs are what it adds to the total still to come.
-  const total = (n: number, list: typeof placed) => [...onOrder(list.slice(0, n), batches).values()].reduce((a, x) => a + x, 0);
-  const waiting = [...placed].sort((a, b) => a.at.localeCompare(b.at)).map((o, i, list) => ({ o, left: total(i + 1, list) - total(i, list) })).filter((x) => x.left > 0);
+  const waiting = orderStates(placed, batches, purchases).filter((x) => x.due > 0).reverse();
   return (
     <>
       {lines.length > 0 ? (
@@ -265,6 +278,7 @@ function PurchaseList({ lines, skipped, notify }: { lines: readonly BuyLine[]; s
               <a href={link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-emerald-700"><MessageCircle size={16} /> WhatsApp</a>
               <Button onClick={() => void navigator.clipboard.writeText(text).then(() => notify('Copied'), () => notify('Could not copy. Select the text instead.', 'error'))}><Copy size={16} /> Copy</Button>
               {LIVE ? <OrderButton vendor={vendor} lines={own} notify={notify} /> : <Button onClick={() => attempt(notify, () => { placeOrder(vendor, own, me.id); return 'Marked as ordered. These pairs now count as coming.'; })}>Mark as ordered</Button>}
+              <Button onClick={() => onOrder(own)}>Order with a day and a note</Button>
               {isValidMobile(mobile) ? null : <span className="text-xs text-slate-500">No mobile saved: WhatsApp asks whom to send it to.</span>}
             </div>
           </Card>
@@ -273,7 +287,7 @@ function PurchaseList({ lines, skipped, notify }: { lines: readonly BuyLine[]; s
       {waiting.length > 0 ? (
         <Card title="Ordered, not yet received">
           <ul className="space-y-2 text-sm">
-            {waiting.map(({ o, left }) => (
+            {waiting.map(({ order: o, due: left }) => (
               <li key={o.id} className="flex flex-wrap items-center gap-3">
                 <span>{formatDate(o.at)} · {o.vendor} · {left} of {o.lines.reduce((a, l) => a + l.qty, 0)} pairs to come</span>
                 <Button disabled={busy} onClick={() => LIVE ? void run(async () => { await closeVendorOrder(o.id); return 'Closed. The pairs are no longer expected.'; }) : attempt(notify, () => { closePlaced(o.id, me.id); return 'Closed. The pairs are no longer expected.'; })}>Rest is not coming</Button>
