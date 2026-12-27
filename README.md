@@ -8,7 +8,7 @@ Billing, stock and staff control for footwear wholesale and retail businesses wi
 
 ## Status on 27 December 2026
 
-Every module below works in the browser. All data is in that one browser (localStorage) until Supabase is connected, so two devices do not see each other's data yet.
+Every module below works in the demo, with all data in one browser. The counter, shifts, bills, approvals, stock entry, staff and settings also work live on Supabase, shared by all devices.
 
 | Group | Modules |
 | --- | --- |
@@ -23,7 +23,7 @@ The app opens and makes bills with no internet once it has been opened online (p
 
 Not done:
 
-- **Supabase**: every module has its tables and server functions, tested on PGlite and not deployed. Tables that move stock or money are read-only; only the server functions write them. No screen reads or writes the database yet.
+- **Supabase**: every module has its tables and server functions, but only the modules named above are connected to them. The live app is tested on a stand-in for Supabase, not yet with a real login.
 - **Outside accounts**: WhatsApp messages open in WhatsApp for a person to send; e-way bill numbers are typed in; there is no payment gateway.
 - **Government and Tally files**: the GSTR-1 JSON, e-invoice JSON and Tally XML are built from the published field lists but have not been tried in the GST offline tool, the e-invoice portal or Tally. GST on expenses and credit carried from last month are not counted. The CA must check every file.
 - **Smaller gaps**: a saved wholesale order cannot be edited (close it and make a new one); a wedding order is delivered in one go; account entries always get today's date; TDS is not handled; the backup file is not encrypted.
@@ -70,19 +70,24 @@ In **Settings**, fill in the shop details and change your own PIN, then use **St
 | --- | --- |
 | `src/domain` | Pure business rules, no React and no database. Money is always integer paise. |
 | `src/data` | Local stores (zustand) shaped like the database tables, demo data, cart logic, the `post_bill` payload |
+| `src/live` | Login, sync with Supabase, settings of the live shop |
 | `src/features` | One folder of screens for each module; [src/modules.ts](src/modules.ts) lists them with the roles that may open them |
 | `supabase/migrations` | Schema, row-level security and server functions |
 | `tests/db` | Runs the real migrations on PGlite with a stand-in for Supabase auth |
+| `tests/live` | The sync engine on the real migrations, and a stand-in for the Supabase API |
 | `e2e` | Playwright tests of every module; some write the screenshots in `docs/screenshots` |
 
-## Connecting Supabase (next step)
+## Live shop on Supabase
 
-1. Create a Supabase project in the Mumbai region.
-2. `npx supabase link`, then `npx supabase db push` to apply the migrations.
-3. Copy `.env.example` to `.env` and fill in the project URL and anon key.
-4. Add one office invoice series: a row in `devices` with `approved = true` and no `auth_user_id`. Wholesale invoices, and bills made from a manager's own login, take their numbers from it.
-5. Move each store that uses `createModuleStore` to its tables and functions (what the functions expect: [docs/decisions.md](docs/decisions.md), entry 23).
-6. Replace the simulated sync in `src/App.tsx` with `supabase.rpc('post_bill', { p_bill: toPostBillPayload(...) })` from `src/data/sync.ts`. Replace the shared localStorage approvals with a Realtime subscription on `approval_requests`.
+1. Create a Supabase project in the Mumbai region and copy `.env.example` to `.env` with its URL and anon (publishable) key.
+2. Apply `supabase/migrations` in order: `npx supabase link` and `npx supabase db push`, or paste them in the SQL Editor.
+3. In the dashboard, under Authentication: add the owner as a user with **Auto Confirm**, and turn on **Allow anonymous sign-ins** (counters use it).
+4. Open the app, log in as the owner and fill in the shop. **Settings** then lists what is left: PINs, first stock, first counter.
+5. On the shop computer, log in as the owner once and tap **Make this device a counter** in Settings. From then on it opens with PINs only.
+
+Connected: login, settings, staff and PINs, counters, stock in, tags, stock, counter, shift, bills, approvals. The other modules work in the demo only and are closed in the live shop. To connect one, move its actions from the refused list in `src/live/engine.ts` to its server functions (what they expect: [docs/decisions.md](docs/decisions.md), entries 23 and 24).
+
+For wholesale invoices, and bills made from a manager's own login, add one office invoice series: a row in `devices` with `approved = true` and no `auth_user_id`.
 
 ## Questions for the client's CA
 

@@ -3,6 +3,7 @@ import { UserPlus } from 'lucide-react';
 import { attempt } from '../../components/kit';
 import { Button } from '../../components/ui';
 import { allVouchers } from '../../data/books';
+import { LIVE } from '../../data/mode';
 import { useCounter, useData } from '../../data/store';
 import type { CreditNote, Party } from '../../data/types';
 import { partyBalance } from '../../domain/ledger';
@@ -30,7 +31,8 @@ export function useCustomerAccount(mobile: string): CustomerAccount {
     return {
       party,
       owes: partyBalance(allVouchers(data), party.id),
-      points: loyaltyPoints(data.bills, data.salesReturns, party.id).balance,
+      // Live, this device holds only recent bills, so it cannot count points yet.
+      points: LIVE ? 0 : loyaltyPoints(data.bills, data.salesReturns, party.id).balance,
     };
   }, [data, mobile]);
 }

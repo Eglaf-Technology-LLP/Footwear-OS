@@ -1,5 +1,6 @@
 import { create, type StateCreator } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { storageName } from './mode';
 
 const stores: { key: string; rehydrate: () => void; reset: () => void }[] = [];
 
@@ -8,7 +9,7 @@ const stores: { key: string; rehydrate: () => void; reset: () => void }[] = [];
  * included in the backup, and reread when another tab changes it.
  */
 export function createModuleStore<T extends object>(name: string, init: StateCreator<T, [['zustand/persist', unknown]], []>) {
-  const key = `fos-${name}-v1`;
+  const key = storageName(`fos-${name}-v1`);
   const store = create<T>()(persist(init, { name: key, version: 1 }));
   stores.push({
     key,

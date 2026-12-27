@@ -9,7 +9,7 @@ export const BACKUP_VERSION = 1;
 export const DATA_KEY = 'fos-data-v1';
 const COUNTER_KEY = 'fos-counter-v1';
 /** Wrong-PIN lock of this device: neither saved nor cleared, or a restore would undo the lock. */
-const SKIP = new Set(['fos-pin-tries']);
+const SKIP = new Set(['fos-pin-tries', 'fos-mode']);
 
 export const isShopKey = (key: string): boolean => key.startsWith('fos-') && !SKIP.has(key);
 

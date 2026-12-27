@@ -4,7 +4,9 @@ import { Button, Stat } from '../../components/ui';
 import { DesignImage } from '../../components/DesignImage';
 import { formatINR } from '../../domain/money';
 import { stockByBatch } from '../../data/selectors';
+import { LIVE } from '../../data/mode';
 import { useCounter, useData } from '../../data/store';
+import { isCounter, useLive } from '../../live/engine';
 import type { Design } from '../../data/types';
 import { compareSizes } from '../../domain/sizes';
 import { go } from '../../lib/router';
@@ -22,7 +24,8 @@ export function StockPage({ notify }: { notify: (message: string) => void }) {
   const activeId = useCounter((s) => s.activeStaffId);
   const role = staff.find((s) => s.id === activeId)?.role;
   const isOwner = role === 'owner';
-  const canEdit = isOwner || role === 'manager';
+  const counter = useLive(isCounter);
+  const canEdit = (isOwner || role === 'manager') && !counter;
   const [editing, setEditing] = useState<Design | null>(null);
 
   const view = useMemo(() => {
@@ -60,9 +63,9 @@ export function StockPage({ notify }: { notify: (message: string) => void }) {
           <h1 className="flex items-center gap-2 text-xl font-semibold">
             <Boxes size={22} /> Stock by size
           </h1>
-          <Button onClick={() => go('count')}>
+          {LIVE ? null : <Button onClick={() => go('count')}>
             <ClipboardCheck size={16} /> Count stock
-          </Button>
+          </Button>}
         </div>
         <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
           <Stat label="Pairs in stock" value={String(view.pairs)} />

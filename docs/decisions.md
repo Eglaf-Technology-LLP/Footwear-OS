@@ -214,3 +214,28 @@ A running offer needs no approval at the counter. It is refused on a bill where 
 **Open.**
 - Tested on PGlite with one connection. Two people acting at the same moment, and a real Supabase project, are not tested.
 - The audit log and the text of old entries keep the name of a customer who was deleted. That needs a rule before real customers are deleted.
+
+## 24. Login and the live counter (27 Dec 2026)
+
+**Decision.**
+- With a Supabase project in `.env` the app opens on a login. "Try the demo" keeps the old demo, with its own storage names, so demo data cannot reach the database.
+- The screens and their store actions stay the same. `src/live/engine.ts` fills the stores from one call, `shop_snapshot()`, and sends what is done on the device from an outbox, in order: customer, shift, cash and bills, shift close.
+- The outbox is in localStorage and is written before the screen says "saved". A sent paper leaves it only when a newer answer of the server is kept on the device; otherwise a power cut could give a used bill number again.
+- A counter is a login of its own with no e-mail (Supabase anonymous sign-in), made on the counter's browser while the owner is logged in there. No password is written down at the shop, and the owner can turn the counter off. Such a login can do nothing until linked and cannot start a business.
+- PINs are checked on the device against the salted hash, so they work offline.
+- `post_bill()` accepts a selling price that was right in the last 3 days, read from the audit log. Otherwise every bill made just before the counter heard of a new price would be refused after the customer left.
+- A bill the server refuses stays on the device with the reason. Other bills go on; the shift does not close on the server until it is solved. Bills, cash and shifts cannot be thrown away from the screen.
+- Approvals are asked at once or not at all. The phone hears of them by Realtime, and by asking every 4 seconds if that fails.
+- The shop opens in one tab only, because two tabs would number bills twice.
+- Screens that are not connected are closed in live mode, and their actions refuse. Stock in is connected, because nothing can be billed without stock.
+
+**Cost.**
+- The whole snapshot is sent again after every change. Fine for a few thousand sizes; a large shop will need changes only.
+- Photos are kept in the database as small pictures, not in Supabase Storage.
+- A device shows bills and shifts of the last 45 days.
+- Removing a line before saving is recorded only on the device, not in the database.
+- A 4-digit PIN hash can be guessed by someone who copies the counter's storage. The PIN only says who is selling; it approves nothing.
+
+**Open.**
+- Tested on PGlite and a stand-in for the Supabase API. A real login, Realtime and two devices at the same moment on the real project are not tested yet.
+- A manager's own login has to be added in the dashboard. Udhaar limits, points and credit notes need their modules connected first.

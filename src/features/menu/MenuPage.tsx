@@ -1,5 +1,8 @@
 import { useMe } from '../../components/kit';
 import { backupReminder } from '../../data/backup';
+import { LIVE } from '../../data/mode';
+import { isCounter, useLive } from '../../live/engine';
+import { liveRoutes } from '../../live/routes';
 import { useBackup } from '../../data/backupStore';
 import { useData } from '../../data/store';
 import { go } from '../../lib/router';
@@ -10,8 +13,13 @@ export function MenuPage() {
   const me = useMe();
   const live = useData((s) => s.settings.live);
   const lastBackup = useBackup((s) => s.lastBackupAt);
-  const reminder = live && me.role === 'owner' ? backupReminder(lastBackup) : null;
-  const mine = MODULES.filter((m) => m.roles.includes(me.role));
+  const reminder = live && !LIVE && me.role === 'owner' ? backupReminder(lastBackup) : null;
+  const counter = useLive(isCounter);
+  const connected = (route: string) => !LIVE || liveRoutes(counter).includes(route);
+  const all = MODULES.filter((m) => m.roles.includes(me.role));
+  const mine = all.filter((m) => connected(m.route));
+  // Billing and stock entry are missing on one of the two logins on purpose, so they are not "later".
+  const later = all.filter((m) => !connected(m.route) && ![...liveRoutes(true), ...liveRoutes(false)].includes(m.route));
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto max-w-6xl space-y-5 p-4">
@@ -44,6 +52,12 @@ export function MenuPage() {
             </div>
           </section>
         ))}
+        {later.length > 0 ? (
+          <section aria-label="Not connected yet" className="text-sm text-slate-500">
+            <h2 className="mb-1 font-semibold text-slate-600">Not connected to the database yet</h2>
+            {later.map((m) => m.label).join(', ')}
+          </section>
+        ) : null}
       </div>
     </div>
   );

@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+import { createJSONStorage, persist } from 'zustand/middleware';
 import type { Paise } from '../domain/money';
 import { closeShift as computeClose, type NoteCounts, type ShiftCloseResult } from '../domain/shift';
 import { financialYear, formatBillNumber } from '../domain/billNumber';
@@ -10,6 +10,7 @@ import { allVouchers } from './books';
 import { DEMO_LOCATIONS, DEMO_PARTIES, DEMO_SETTINGS, DEMO_STAFF, buildDemoData } from './demo';
 import { planCount, type CountInput, type CountRows } from './count';
 import { planLotCorrection, type LotEdit } from './lotCorrection';
+import { LIVE, storageName } from './mode';
 import { MAIN_LOCATION, findOpenShift, keptByBatch, shiftFigures, stockByBatch } from './selectors';
 import { emptyDraft, planPurchase, purchasesFromBatches, type PurchaseDraft, type ReceiveInput } from './purchase';
 import type {
@@ -45,8 +46,8 @@ import { nowIso, uid } from '../lib/util';
  *   useData      — catalog, stock, bills, shifts, audit. Written by the counter.
  *   useApprovals — approval requests. The counter asks; the owner's phone decides.
  *   useCounter   — the bill being made and who is at the counter.
- * In production useData and useApprovals are backed by Supabase (post_bill, decide_approval,
- * Realtime); the shapes match the database tables.
+ * That is the demo. In live mode src/live/engine.ts fills these stores from Supabase and sends what
+ * is done here; the screens stay the same.
  */
 
 export type SaveBillInput = Omit<Bill, 'id' | 'billNo' | 'fy' | 'billedAt' | 'status' | 'synced'>;
@@ -600,8 +601,10 @@ export const useData = create<DataState>()(
       };
     },
     {
-      name: 'fos-data-v1',
+      name: storageName('fos-data-v1'),
       version: 3,
+      // Live, the server has the data and src/live keeps its own copy, so nothing is written here.
+      ...(LIVE ? { storage: createJSONStorage<DataState>(() => ({ getItem: () => null, setItem: () => undefined, removeItem: () => undefined })) } : {}),
       // Version 1 had no purchases or vendors: rebuild them from the lots already in stock.
       migrate: (old, version) => {
         const state = old as DataState;
@@ -657,7 +660,7 @@ export const useApprovals = create<ApprovalsState>()(
         });
       },
     }),
-    { name: 'fos-approvals-v1', version: 1 },
+    { name: storageName('fos-approvals-v1'), version: 1 },
   ),
 );
 
@@ -756,7 +759,7 @@ export const useCounter = create<CounterState>()(
       setBillApproval: (approval) => set({ billApproval: approval }),
       setOnline: (online) => set({ online }),
     }),
-    { name: 'fos-counter-v1', version: 1 },
+    { name: storageName('fos-counter-v1'), version: 1 },
   ),
 );
 
@@ -774,7 +777,7 @@ export const usePurchaseDraft = create<DraftState>()(
       setDraft: (patch) => set((s) => ({ draft: { ...s.draft, ...patch } })),
       clearDraft: () => set({ draft: emptyDraft() }),
     }),
-    { name: 'fos-purchase-draft-v1', version: 1 },
+    { name: storageName('fos-purchase-draft-v1'), version: 1 },
   ),
 );
 
@@ -800,15 +803,15 @@ export const useStockCount = create<CountState>()(
         }),
       clearCount: () => set({ rows: {}, countedBy: [] }),
     }),
-    { name: 'fos-count-v1', version: 1 },
+    { name: storageName('fos-count-v1'), version: 1 },
   ),
 );
 
 /** Keeps tabs in step: when another tab writes a store, this tab reloads it. */
 export function listenForOtherTabs(): () => void {
   const onStorage = (e: StorageEvent) => {
-    if (e.key === 'fos-approvals-v1') void useApprovals.persist.rehydrate();
-    if (e.key === 'fos-data-v1') void useData.persist.rehydrate();
+    if (e.key === storageName('fos-approvals-v1')) void useApprovals.persist.rehydrate();
+    if (e.key === storageName('fos-data-v1')) void useData.persist.rehydrate();
   };
   window.addEventListener('storage', onStorage);
   return () => window.removeEventListener('storage', onStorage);

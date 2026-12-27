@@ -1,3 +1,4 @@
+import { idb } from '../lib/idb';
 import type { BackupFile } from './backup';
 
 /*
@@ -7,27 +8,6 @@ import type { BackupFile } from './backup';
 
 const DB = 'footwear-os-safety';
 
-function run<T>(mode: IDBTransactionMode, action: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const open = indexedDB.open(DB, 1);
-    open.onupgradeneeded = () => open.result.createObjectStore('copy');
-    open.onerror = () => reject(open.error ?? new Error('No storage'));
-    open.onsuccess = () => {
-      const db = open.result;
-      const tx = db.transaction('copy', mode);
-      const req = action(tx.objectStore('copy'));
-      tx.oncomplete = () => {
-        db.close();
-        resolve(req.result);
-      };
-      tx.onabort = tx.onerror = () => {
-        db.close();
-        reject(tx.error ?? new Error('Not saved'));
-      };
-    };
-  });
-}
-
-export const saveSafetyCopy = (file: BackupFile): Promise<unknown> => run('readwrite', (s) => s.put(file, 'last'));
-export const readSafetyCopy = (): Promise<BackupFile | undefined> => run('readonly', (s) => s.get('last') as IDBRequest<BackupFile | undefined>);
-export const dropSafetyCopy = (): Promise<unknown> => run('readwrite', (s) => s.delete('last'));
+export const saveSafetyCopy = (file: BackupFile): Promise<unknown> => idb(DB, 'readwrite', (s) => s.put(file, 'last'));
+export const readSafetyCopy = (): Promise<BackupFile | undefined> => idb(DB, 'readonly', (s) => s.get('last') as IDBRequest<BackupFile | undefined>);
+export const dropSafetyCopy = (): Promise<unknown> => idb(DB, 'readwrite', (s) => s.delete('last'));

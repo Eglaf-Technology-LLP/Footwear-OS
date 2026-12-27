@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Delete, Lock } from 'lucide-react';
 import type { Staff } from '../data/types';
 
@@ -29,19 +29,20 @@ export function PinPad({
 }: {
   title: string;
   subtitle?: string;
-  onSubmit: (pin: string) => string | null;
+  onSubmit: (pin: string) => string | null | Promise<string | null>;
   onCancel?: () => void;
   /** Demo only: shows the PINs so a client can try the prototype. */
   hintStaff?: readonly Staff[];
 }) {
   const [pin, setPin] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const checking = useRef(false);
 
   // onSubmit runs outside any state updater: React may call updaters twice in development,
   // and a PIN approval must never be recorded twice.
   const press = useCallback(
-    (digit: string) => {
-      if (pin.length >= 4) return;
+    async (digit: string) => {
+      if (pin.length >= 4 || checking.current) return;
       const next = pin + digit;
       setError(null);
       if (next.length < 4) {
@@ -54,7 +55,13 @@ export function PinPad({
         setPin('');
         return;
       }
-      const err = onSubmit(next);
+      checking.current = true;
+      let err: string | null;
+      try {
+        err = await onSubmit(next);
+      } finally {
+        checking.current = false;
+      }
       if (err) {
         const wrong = tries.wrong + 1;
         const stop = wrong >= TRIES;
@@ -71,7 +78,7 @@ export function PinPad({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (/^\d$/.test(e.key)) press(e.key);
+      if (/^\d$/.test(e.key)) void press(e.key);
       else if (e.key === 'Backspace') setPin((p) => p.slice(0, -1));
       else if (e.key === 'Escape' && onCancel) onCancel();
     };
@@ -104,7 +111,7 @@ export function PinPad({
             <button
               key={k}
               type="button"
-              onClick={() => press(k)}
+              onClick={() => void press(k)}
               className="num h-14 rounded-xl bg-slate-100 text-xl font-semibold hover:bg-slate-200 active:bg-slate-300"
             >
               {k}
@@ -119,7 +126,7 @@ export function PinPad({
           </button>
           <button
             type="button"
-            onClick={() => press('0')}
+            onClick={() => void press('0')}
             className="num h-14 rounded-xl bg-slate-100 text-xl font-semibold hover:bg-slate-200 active:bg-slate-300"
           >
             0

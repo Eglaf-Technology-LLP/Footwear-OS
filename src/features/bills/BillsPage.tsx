@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Ban, CircleCheck, Clock, ReceiptText, Send } from 'lucide-react';
 import { Button, Modal } from '../../components/ui';
 import { formatINR } from '../../domain/money';
+import { LIVE } from '../../data/mode';
 import { useApprovals, useCounter, useData } from '../../data/store';
 import type { Bill } from '../../data/types';
 import { formatDateTime } from '../../lib/util';
@@ -123,7 +124,7 @@ export function BillsPage({ notify }: { notify: Notify }) {
                       )}
                     </td>
                     <td className="px-3 py-2 text-right">
-                      {b.status === 'paid' ? (
+                      {b.status === 'paid' && !LIVE ? (
                         <Button tone="ghost" className="text-xs" onClick={() => go(`returns?bill=${b.id}`)}>
                           Return
                         </Button>

@@ -3,12 +3,14 @@ import { Lock, PackagePlus, Pencil, Plus, Search, Tags } from 'lucide-react';
 import { DesignImage } from '../../components/DesignImage';
 import { Button } from '../../components/ui';
 import { checkDraft, localDay, type DraftLine } from '../../data/purchase';
+import { LIVE } from '../../data/mode';
 import { useCounter, useData, usePurchaseDraft } from '../../data/store';
 import type { Batch, Design, Purchase } from '../../data/types';
 import { formatINR } from '../../domain/money';
 import { SIZE_RUNS, compareSizes } from '../../domain/sizes';
 import { matchesWords, parseQuery, searchText } from '../../lib/search';
 import { formatDate, uid } from '../../lib/util';
+import { theEngine } from '../../live/account';
 import { CATEGORY_DEFAULTS } from './catalog';
 import { DesignDialog } from './DesignDialog';
 import { Field, RupeeInput, inputClass } from './Field';
@@ -122,20 +124,25 @@ function StockIn({
   const patchLine = (key: string, patch: Partial<DraftLine>) =>
     setDraft({ lines: draft.lines.map((l) => (l.key === key ? { ...l, ...patch } : l)) });
 
-  const save = () => {
+  const [saving, setSaving] = useState(false);
+  const save = async () => {
+    if (saving) return;
     if (!check.input) {
       setShowErrors(true);
       notify('Correct the marked fields first', 'warn');
       return;
     }
+    setSaving(true);
     try {
-      const purchase = receivePurchase(check.input, staffId);
+      const purchase = LIVE ? await theEngine().receivePurchase(check.input) : receivePurchase(check.input, staffId);
       setSaved({ lotNo: purchase.lotNo, pairs: check.pairs });
       setShowErrors(false);
       clearDraft();
       notify(`Lot ${purchase.lotNo}: ${check.pairs} pairs are in stock`);
     } catch (e) {
       notify(e instanceof Error ? e.message : 'The purchase was not saved', 'error');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -308,8 +315,8 @@ function StockIn({
                   Clear
                 </Button>
               ) : null}
-              <Button tone="primary" onClick={save}>
-                Save to stock
+              <Button tone="primary" onClick={() => void save()} disabled={saving}>
+                {saving ? 'Saving…' : 'Save to stock'}
               </Button>
             </div>
           </div>
@@ -403,7 +410,7 @@ function PastLots({
                     <td className="num px-2 py-2 text-right">{formatINR(lot.reduce((a, b) => a + b.landedCost * b.qtyReceived, 0), true)}</td>
                   ) : null}
                   <td className="px-3 py-2 text-right whitespace-nowrap">
-                    {isOwner ? (
+                    {isOwner && !LIVE ? (
                       <Button tone="ghost" className="py-1" onClick={() => onCorrect(p.lotNo)} aria-label={`Correct lot ${p.lotNo}`}>
                         <Pencil size={15} /> Correct
                       </Button>

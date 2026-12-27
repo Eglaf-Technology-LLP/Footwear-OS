@@ -85,7 +85,7 @@ export function CartPanel({
   const due = tender.due;
   const upiAmount = tender.payments.find((p) => p.mode === 'upi')?.amount ?? 0;
   useEffect(() => {
-    if (upiAmount <= 0) {
+    if (upiAmount <= 0 || !settings.upiVpa) {
       setQr(null);
       return;
     }

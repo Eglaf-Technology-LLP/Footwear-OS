@@ -1,0 +1,7 @@
+/** Screens that already read and write the database. All others say so instead of keeping data in the browser. */
+const COUNTER = ['counter', 'shift', 'bills', 'stock', 'tags', 'menu'];
+/** The owner's or a manager's own login: approvals and stock, but no billing, because a bill needs a counter's shift. */
+const OFFICE = ['owner', 'stock-in', 'tags', 'stock', 'bills', 'settings', 'menu'];
+
+export const liveRoutes = (counter: boolean): readonly string[] => (counter ? COUNTER : OFFICE);
+export const homeRoute = (counter: boolean): string => (counter ? 'counter' : 'menu');

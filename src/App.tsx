@@ -2,10 +2,16 @@ import { useCallback, useEffect, useState } from 'react';
 import { Footprints, LayoutDashboard, RefreshCw, RotateCcw, Wifi, WifiOff } from 'lucide-react';
 import { PinPad } from './components/PinPad';
 import { StaffBadge, Toast } from './components/ui';
+import { CAN_LEAVE_DEMO, LIVE, openMode } from './data/mode';
 import { listenForOtherTabs, useApprovals, useCounter, useData, usePurchaseDraft, useStockCount } from './data/store';
 import { rehydrateModuleStore, resetModuleStores } from './data/moduleStore';
 import { go, useRoute } from './lib/router';
 import { MODULES, PINNED } from './modules';
+import { isCounter, onSay, useLive } from './live/engine';
+import { findByPin } from './live/pin';
+import { homeRoute, liveRoutes } from './live/routes';
+import { SyncBadge } from './live/SyncBadge';
+import { LiveSettingsPage } from './live/LiveSettingsPage';
 import { MenuPage } from './features/menu/MenuPage';
 import { CatalogPage } from './features/online/CatalogPage';
 import { CounterPage } from './features/counter/CounterPage';
@@ -22,7 +28,11 @@ const NAV = PINNED.flatMap((route) => MODULES.filter((m) => m.route === route));
 type ToastState = { message: string; tone: 'info' | 'warn' | 'error'; key: number } | null;
 
 export function App() {
-  const route = useRoute();
+  const asked = useRoute();
+  const counter = useLive(isCounter);
+  // An owner's login has no counter, so it opens on the list of screens.
+  const route = LIVE && asked === 'counter' ? homeRoute(counter) : asked;
+  const connected = !LIVE || liveRoutes(counter).includes(route);
   const [toast, setToast] = useState<ToastState>(null);
   const notify = useCallback((message: string, tone: 'info' | 'warn' | 'error' = 'info') => {
     setToast({ message, tone, key: Date.now() });
@@ -31,6 +41,7 @@ export function App() {
   const [tagLot, setTagLot] = useState<number | null>(null);
   const clearToast = useCallback(() => setToast(null), []);
 
+  useEffect(() => onSay(notify), [notify]);
   useEffect(() => listenForOtherTabs(), []);
   useEffect(() => {
     const onStorage = (e: StorageEvent) => rehydrateModuleStore(e.key);
@@ -52,23 +63,25 @@ export function App() {
   const setOnline = useCounter((s) => s.setOnline);
   const pendingApprovals = useApprovals((s) => s.requests.filter((r) => r.status === 'pending').length);
   const active = staff.find((s) => s.id === activeStaffId);
+  const people = useLive((s) => s.snapshot?.staff);
+  const pins = (people ?? []).filter((s) => s.has_pin).map((s) => s.id);
 
   // Offline-first: bills are saved on the device and sent when the internet is back.
-  // Here the "send" is simulated; with Supabase configured it calls post_bill() (see src/data/sync.ts).
+  // In the demo the "send" is only shown; in live mode src/live/engine.ts does it.
   const unsynced = bills.filter((b) => !b.synced).map((b) => b.id);
   const unsyncedKey = unsynced.join(',');
   useEffect(() => {
     // Only the counter tab syncs; the owner's phone and a customer's catalog must never write the counter's data.
-    if (!online || unsyncedKey === '' || route === 'owner' || route === 'catalog') return;
+    if (LIVE || !online || unsyncedKey === '' || route === 'owner' || route === 'catalog') return;
     const ids = unsyncedKey.split(',');
     const t = window.setTimeout(() => markSynced(ids), 1200);
     return () => window.clearTimeout(t);
   }, [online, unsyncedKey, markSynced, route]);
 
   // A cancellation approved on a phone is applied by the counter, which owns the bill data.
-  // (In production decide_approval() cancels the bill on the server in the same step.)
+  // (Live, decide_approval() cancels the bill on the server in the same step.)
   useEffect(() => {
-    if (route === 'owner' || route === 'catalog') return;
+    if (LIVE || route === 'owner' || route === 'catalog') return;
     for (const r of requests) {
       if (r.reason !== 'cancel_bill' || r.status !== 'approved' || !r.billId || !r.decidedBy) continue;
       const bill = bills.find((b) => b.id === r.billId);
@@ -83,8 +96,9 @@ export function App() {
     }
   }, [requests, bills, route, cancelBill, staff, notify]);
 
-  const onPin = (pin: string): string | null => {
-    const s = staff.find((x) => x.pin === pin && !x.inactive);
+  const onPin = async (pin: string): Promise<string | null> => {
+    const found = LIVE ? await findByPin(pin, useLive.getState().snapshot?.staff ?? []) : null;
+    const s = LIVE ? staff.find((x) => x.id === found?.id) : staff.find((x) => x.pin === pin && !x.inactive);
     if (!s) return 'Wrong PIN';
     setActiveStaff(s.id);
     log('staff_switch', `${s.name} took the counter`, s.id);
@@ -112,10 +126,10 @@ export function App() {
   const current = MODULES.find((m) => m.route === route);
   const Module = current?.Component;
   const allowed = !active || !current || current.roles.includes(active.role);
-  const known = route === 'menu' || route === 'count' || Boolean(current);
+  const known = !connected || route === 'menu' || route === 'count' || Boolean(current);
 
   // A customer's link: no PIN, no shop screens.
-  if (route === 'catalog') return <CatalogPage />;
+  if (route === 'catalog') return LIVE ? <p className="p-10 text-center text-slate-600">The online catalog is not open yet.</p> : <CatalogPage />;
 
   return (
     <div className="flex h-full flex-col">
@@ -127,7 +141,7 @@ export function App() {
           <div className="hidden leading-tight md:block">
             <div className="text-sm font-semibold">{settings.businessName}</div>
             <div className="text-[11px] text-slate-500">
-              {settings.storeName} · counter {settings.seriesPrefix}
+              {settings.storeName}{settings.seriesPrefix ? ` · counter ${settings.seriesPrefix}` : ''}
             </div>
           </div>
         </div>
@@ -135,7 +149,7 @@ export function App() {
           <LayoutDashboard size={16} />
         </button>
         <nav className="flex min-w-0 flex-1 gap-1 overflow-x-auto">
-          {NAV.filter((m) => (!active || m.roles.includes(active.role)) && !(live && active && !isSenior && m.route === 'owner')).map(({ route: r, label, icon: Icon }) => (
+          {NAV.filter((m) => (!LIVE || liveRoutes(counter).includes(m.route)) && (!active || m.roles.includes(active.role)) && !(live && active && !isSenior && m.route === 'owner')).map(({ route: r, label, icon: Icon }) => (
             <button
               key={r}
               type="button"
@@ -167,6 +181,8 @@ export function App() {
             All
           </button>
         </nav>
+        {LIVE ? <SyncBadge /> : null}
+        {CAN_LEAVE_DEMO ? <button type="button" onClick={() => openMode('live')} className="shrink-0 rounded-lg px-2 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-50">Leave demo</button> : null}
         {live ? null : <button
           type="button"
           onClick={() => setOnline(!online)}
@@ -180,7 +196,7 @@ export function App() {
         </button>}
         {live || route !== 'owner' ? (
           active ? (
-            <StaffBadge staff={active} onClick={() => setActiveStaff(null)} />
+            <StaffBadge staff={active} {...(LIVE && !counter ? {} : { onClick: () => setActiveStaff(null) })} />
           ) : null
         ) : null}
         {live ? null : <button
@@ -196,14 +212,14 @@ export function App() {
 
       <main className="min-h-0 flex-1">
         {route === 'counter' || !known ? <CounterPage notify={notify} /> : null}
-        {route === 'owner' && !live ? <OwnerPage /> : null}
-        {route === 'owner' && live && active && isSenior ? <OwnerPage key={active.id} signedIn={active.id} /> : null}
-        {route === 'owner' && live && active && !isSenior ? (
+        {connected && route === 'owner' && !live ? <OwnerPage /> : null}
+        {connected && route === 'owner' && live && active && isSenior ? <OwnerPage key={active.id} signedIn={active.id} /> : null}
+        {connected && route === 'owner' && live && active && !isSenior ? (
           <p className="p-10 text-center text-slate-600">{active.name} cannot open this page. Ask the owner.</p>
         ) : null}
-        {route === 'shift' ? <ShiftPage notify={notify} /> : null}
+        {connected && route === 'shift' ? <ShiftPage notify={notify} /> : null}
         {route === 'tags' ? <TagsPage key={tagLot ?? 'all'} notify={notify} initialLot={tagLot} /> : null}
-        {route === 'stock-in' ? (
+        {connected && route === 'stock-in' ? (
           <StockInPage
             notify={notify}
             onPrintTags={(lotNo) => {
@@ -213,20 +229,39 @@ export function App() {
           />
         ) : null}
         {route === 'stock' ? <StockPage notify={notify} /> : null}
-        {route === 'count' ? <CountPage notify={notify} /> : null}
+        {connected && route === 'count' ? <CountPage notify={notify} /> : null}
         {route === 'menu' && active ? <MenuPage /> : null}
-        {Module && active && allowed ? <Module key={route} notify={notify} /> : null}
-        {Module && active && !allowed ? (
+        {connected ? null : <NotConnected label={current?.label ?? 'This screen'} counter={counter} />}
+        {LIVE && route === 'settings' && active ? <LiveSettingsPage notify={notify} /> : null}
+        {Module && active && allowed && connected && !(LIVE && route === 'settings') ? <Module key={route} notify={notify} /> : null}
+        {Module && active && !allowed && connected ? (
           <p className="p-10 text-center text-slate-600">{active.name} cannot open this page. Ask the owner.</p>
         ) : null}
         {route === 'bills' ? <BillsPage notify={notify} /> : null}
       </main>
 
       {needsPin ? (
-        <PinPad title="Who is at the counter?" subtitle="Enter your 4-digit PIN" onSubmit={onPin} {...(settings.hidePins ? {} : { hintStaff: staff.filter((s) => !s.inactive) })} />
+        <PinPad title="Who is at the counter?" subtitle={LIVE && !staff.some((s) => !s.inactive && pins.includes(s.id)) ? 'Nobody has a PIN yet. The owner sets PINs in Settings on their own phone.' : 'Enter your 4-digit PIN'} onSubmit={onPin} {...(settings.hidePins ? {} : { hintStaff: staff.filter((s) => !s.inactive) })} />
       ) : null}
 
       {toast ? <Toast key={toast.key} message={toast.message} tone={toast.tone} onDone={clearToast} /> : null}
+    </div>
+  );
+}
+
+function NotConnected({ label, counter }: { label: string; counter: boolean }) {
+  const route = useRoute();
+  const elsewhere = liveRoutes(!counter).includes(route);
+  return (
+    <div className="mx-auto max-w-md p-10 text-center">
+      <h1 className="text-lg font-semibold">{label} is not {elsewhere ? 'on this login' : 'connected yet'}</h1>
+      <p className="mt-1 text-sm text-slate-600">
+        {elsewhere
+          ? counter
+            ? "Open it from the owner's or a manager's own login."
+            : 'Open it on a counter. A bill needs a counter and its shift.'
+          : 'It works in the demo, but does not save to the database yet, so it is closed here.'}
+      </p>
     </div>
   );
 }
