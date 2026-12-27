@@ -7,6 +7,7 @@ import { online } from './online';
 import { team } from './team';
 import { karigar } from './karigar';
 import { kept } from './kept';
+import { shelves } from './shelves';
 import { orders } from './orders';
 import type { LiveModule } from './types';
 import { wholesale } from './wholesale';
@@ -25,6 +26,7 @@ export const LIVE_MODULES: readonly LiveModule<never>[] = [
   orders,
   wholesale,
   karigar,
+  shelves,
 ];
 
 export const modulesOf = (route: string, counter: boolean): readonly LiveModule<never>[] =>

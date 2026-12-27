@@ -1,6 +1,6 @@
 import type { ComponentType } from 'react';
 import {
-  ArrowLeftRight, BadgePercent, BookOpen, Boxes, CalendarHeart, ChartColumn, ClipboardCheck, DatabaseBackup, Globe, Hammer, HandCoins, Heart, Landmark,
+  ArrowLeftRight, BadgePercent, BookOpen, Boxes, CalendarHeart, ChartColumn, ClipboardCheck, DatabaseBackup, FileUp, IndianRupee, Globe, Hammer, HandCoins, Heart, Landmark,
   LayoutGrid, PackagePlus, ReceiptText, Settings, ShoppingCart, Smartphone, Tags, Truck, Undo2, Users, Wallet, type LucideIcon,
 } from 'lucide-react';
 import type { ModuleProps } from './components/kit';
@@ -16,6 +16,8 @@ import { OnlineOrdersPage } from './features/online/OnlineOrdersPage';
 import { OrdersPage } from './features/orders/OrdersPage';
 import { PartiesPage } from './features/parties/PartiesPage';
 import { PayablesPage } from './features/payables/PayablesPage';
+import { PriceChangePage } from './features/stock/PriceChangePage';
+import { StockImportPage } from './features/stock/StockImportPage';
 import { ReorderPage } from './features/reorder/ReorderPage';
 import { ReportsPage } from './features/reports/ReportsPage';
 import { ReturnsPage } from './features/returns/ReturnsPage';
@@ -52,6 +54,8 @@ export const MODULES: readonly AppModule[] = [
   { route: 'count', label: 'Count stock', hint: 'Match the shelf to the system', icon: ClipboardCheck, group: 'Stock', roles: ALL },
   { route: 'transfers', label: 'Transfers', hint: 'Between stores and godown', icon: ArrowLeftRight, group: 'Stock', roles: ALL, Component: TransfersPage },
   { route: 'reorder', label: 'Reorder', hint: 'What to buy, what is not selling', icon: ShoppingCart, group: 'Stock', roles: SENIOR, Component: ReorderPage },
+  { route: 'price-change', label: 'Change prices', hint: 'Many items at once', icon: IndianRupee, group: 'Stock', roles: OWNER, Component: PriceChangePage },
+  { route: 'stock-import', label: 'Bring in from Excel', hint: 'Stock, vendors and customers', icon: FileUp, group: 'Stock', roles: SENIOR, Component: StockImportPage },
   { route: 'wholesale', label: 'Wholesale', hint: 'Orders, dispatch, invoice', icon: Truck, group: 'Orders and wholesale', roles: SENIOR, Component: WholesalePage },
   { route: 'orders', label: 'Wedding orders', hint: 'Custom pairs, advance, delivery', icon: CalendarHeart, group: 'Orders and wholesale', roles: ALL, Component: OrdersPage },
   { route: 'karigar', label: 'Karigar', hint: 'Material, job work, wages', icon: Hammer, group: 'Orders and wholesale', roles: SENIOR, Component: KarigarPage },
