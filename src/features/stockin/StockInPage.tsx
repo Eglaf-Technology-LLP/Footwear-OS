@@ -410,7 +410,7 @@ function PastLots({
                     <td className="num px-2 py-2 text-right">{formatINR(lot.reduce((a, b) => a + b.landedCost * b.qtyReceived, 0), true)}</td>
                   ) : null}
                   <td className="px-3 py-2 text-right whitespace-nowrap">
-                    {isOwner && !LIVE ? (
+                    {isOwner ? (
                       <Button tone="ghost" className="py-1" onClick={() => onCorrect(p.lotNo)} aria-label={`Correct lot ${p.lotNo}`}>
                         <Pencil size={15} /> Correct
                       </Button>

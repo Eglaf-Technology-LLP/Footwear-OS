@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { BadgePercent, Plus } from 'lucide-react';
-import { Page, Table, attempt, useMe, type ModuleProps } from '../../components/kit';
+import { Page, Table, attempt, useChange, useMe, type ModuleProps } from '../../components/kit';
 import { Button, Modal } from '../../components/ui';
+import { LIVE } from '../../data/mode';
 import { useOffers } from '../../data/offerStore';
 import { localDay, parseRupees } from '../../data/purchase';
 import type { Offer } from '../../domain/offers';
 import { formatINR } from '../../domain/money';
+import { saveOffer as saveOfferLive, switchOffer } from '../../live/actions/stock';
 import { CATEGORIES } from '../counter/ProductGrid';
 import { Field, RupeeInput, inputClass } from '../stockin/Field';
 
@@ -21,7 +23,10 @@ const describe = (o: Offer) =>
 
 export function OffersPage({ notify }: ModuleProps) {
   const me = useMe();
-  const offers = useOffers((s) => s.offers);
+  const saved = useOffers((s) => s.offers);
+  // The server gives them in no fixed order.
+  const offers = LIVE ? [...saved].sort((a, b) => b.from.localeCompare(a.from) || a.name.localeCompare(b.name)) : saved;
+  const { busy, run } = useChange(notify);
   const saveOffer = useOffers((s) => s.saveOffer);
   const [editing, setEditing] = useState<Offer | 'new' | null>(null);
   const today = localDay();
@@ -43,7 +48,7 @@ export function OffersPage({ notify }: ModuleProps) {
           { head: 'On', cell: (o) => (o.categories.length ? o.categories.join(', ') : 'Everything') },
           { head: 'Dates', cell: (o) => `${o.from} to ${o.to}` },
           { head: 'Now', cell: state },
-          { head: '', right: true, cell: (o) => <Button className="py-1 text-xs" onClick={() => attempt(notify, () => saveOffer({ ...o, active: !o.active }, me.id))}>{o.active ? 'Stop' : 'Start'}</Button> },
+          { head: '', right: true, cell: (o) => <Button className="py-1 text-xs" disabled={busy} onClick={() => LIVE ? void run(async () => { await switchOffer(o.id, !o.active); return `${o.name} ${o.active ? 'stopped' : 'started'}`; }) : attempt(notify, () => saveOffer({ ...o, active: !o.active }, me.id))}>{o.active ? 'Stop' : 'Start'}</Button> },
         ]}
       />
       {editing ? <OfferDialog offer={editing === 'new' ? undefined : editing} notify={notify} onClose={() => setEditing(null)} /> : null}
@@ -65,6 +70,18 @@ function OfferDialog({ offer, notify, onClose }: { offer: Offer | undefined; not
   const [from, setFrom] = useState(offer?.from ?? localDay());
   const [to, setTo] = useState(offer?.to ?? localDay());
   const [belowFloor, setBelowFloor] = useState(offer?.belowFloor ?? false);
+  const { busy, run } = useChange(notify);
+  const saveLive = () =>
+    void run(async () => {
+      const min = minBill.trim() ? parseRupees(minBill) : 0;
+      const off = amount.trim() ? parseRupees(amount) : 0;
+      if (min === null || off === null) throw new Error('Check the amounts');
+      await saveOfferLive(
+        { ...(offer ? { id: offer.id } : {}), name, type, percent: Number(percent), amount: off, minBill: min, buy: Number(buy), get: Number(get), categories, from, to, belowFloor, active: true },
+        me.id,
+      );
+      return 'Offer saved';
+    }).then((ok) => ok && onClose());
   const save = () =>
     attempt(notify, () => {
       const min = minBill.trim() ? parseRupees(minBill) : 0;
@@ -78,9 +95,9 @@ function OfferDialog({ offer, notify, onClose }: { offer: Offer | undefined; not
       return 'Offer saved';
     });
   return (
-    <Modal title={offer ? 'Change offer' : 'New offer'} onClose={onClose} footer={<div className="flex justify-end"><Button tone="primary" onClick={save}>Save offer</Button></div>}>
+    <Modal title={offer ? 'Change offer' : 'New offer'} onClose={onClose} footer={<div className="flex justify-end"><Button tone="primary" disabled={busy} onClick={LIVE ? saveLive : save}>{busy ? 'Saving…' : 'Save offer'}</Button></div>}>
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Name on the bill" className="col-span-2"><input className={inputClass} autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Diwali offer" /></Field>
+        <Field label="Name on the bill" className="col-span-2" {...(LIVE && offer ? { hint: 'The name stays, because bills carry it. For another name make a new offer.' } : {})}><input className={inputClass} autoFocus disabled={LIVE && Boolean(offer)} value={name} onChange={(e) => setName(e.target.value)} placeholder="Diwali offer" /></Field>
         <Field label="Kind" className="col-span-2">
           <select className={inputClass} value={type} onChange={(e) => setType(e.target.value as Offer['type'])}>
             {Object.entries(TYPES).map(([id, label]) => <option key={id} value={id}>{label}</option>)}

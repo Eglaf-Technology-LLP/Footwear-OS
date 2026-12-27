@@ -1,11 +1,14 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button, Modal } from '../../components/ui';
 import { isNewestLot, type LotEdit } from '../../data/lotCorrection';
+import { LIVE } from '../../data/mode';
 import { parseRupees } from '../../data/purchase';
 import { useCounter, useData } from '../../data/store';
 import type { Batch, Variant } from '../../data/types';
 import { compareSizes } from '../../domain/sizes';
 import { formatDateTime } from '../../lib/util';
+import { theEngine } from '../../live/account';
+import { correctLot as correctLotLive } from '../../live/actions/stock';
 import { Field, RupeeInput, inputClass } from './Field';
 
 interface Group {
@@ -69,13 +72,20 @@ export function LotDialog({
   );
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const locations = useData((s) => s.locations);
+  const [place, setPlace] = useState(useData.getState().settings.locationId);
+  const pairsChanged = groups.some((g) => g.sizes.some(({ batch }) => qty[batch.id] !== String(batch.qtyReceived)));
+  useEffect(() => {
+    if (LIVE) void theEngine().want('stock-in'); // the earlier corrections
+  }, []);
 
   const patch = (key: string, p: Partial<Group>) => setGroups(groups.map((g) => (g.key === key ? { ...g, ...p } : g)));
 
   const save = () => {
     // A pair in the open bill holds the old prices, and the server would refuse that bill.
     const variantIds = new Set(groups.flatMap((g) => g.sizes.map((s) => s.variant.id)));
-    if (cartLines.some((l) => variantIds.has(l.variantId))) {
+    if (!LIVE && cartLines.some((l) => variantIds.has(l.variantId))) {
       return setError('A pair of this design is in the open bill. Save or clear the bill first.');
     }
     const edits: LotEdit[] = [];
@@ -89,6 +99,15 @@ export function LotDialog({
         if (!/^\d+$/.test(q)) return setError(`${g.title}: enter the pairs of every size`);
         edits.push({ batchId: batch.id, qtyReceived: Number(q), landedCost, mrp, floorPrice, ...(g.newest ? { listPrice: listPrice! } : {}) });
       }
+    }
+    if (LIVE) {
+      setBusy(true);
+      setError(null);
+      const opened = groups.flatMap((g) => g.sizes.map((s) => ({ ...s, newest: g.newest })));
+      correctLotLive(lotNo, opened, edits, reason, place)
+        .then((r) => onSaved(r.tagsChanged), (e: unknown) => setError(e instanceof Error ? e.message : 'Not saved'))
+        .finally(() => setBusy(false));
+      return;
     }
     try {
       onSaved(correctLot(lotNo, edits, reason, staffId).tagsChanged);
@@ -110,8 +129,8 @@ export function LotDialog({
           </span>
           <div className="flex shrink-0 gap-2">
             <Button onClick={onClose}>Close</Button>
-            <Button tone="primary" onClick={save}>
-              Save correction
+            <Button tone="primary" onClick={save} disabled={busy}>
+              {busy ? 'Saving…' : 'Save correction'}
             </Button>
           </div>
         </div>
@@ -158,6 +177,13 @@ export function LotDialog({
             </div>
           </section>
         ))}
+        {LIVE && pairsChanged && locations.length > 1 ? (
+          <Field label="The pairs are added or taken off at">
+            <select className={inputClass} value={place} onChange={(e) => setPlace(e.target.value)}>
+              {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+            </select>
+          </Field>
+        ) : null}
         <Field label="Reason for the correction">
           <input className={inputClass} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Typed the wrong cost" />
         </Field>

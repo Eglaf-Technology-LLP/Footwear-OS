@@ -63,7 +63,7 @@ export function StockPage({ notify }: { notify: (message: string) => void }) {
           <h1 className="flex items-center gap-2 text-xl font-semibold">
             <Boxes size={22} /> Stock by size
           </h1>
-          {LIVE ? null : <Button onClick={() => go('count')}>
+          {LIVE && counter ? null : <Button onClick={() => go('count')}>
             <ClipboardCheck size={16} /> Count stock
           </Button>}
         </div>

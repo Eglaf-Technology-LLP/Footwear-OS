@@ -22,6 +22,8 @@ export const SHORT_REASONS: Record<ShortReason, string> = {
 };
 
 interface Step {
+  /** Live: the id the app sent it with. */
+  id?: string;
   at: string;
   by: string;
 }
@@ -78,6 +80,9 @@ export function transferStatus(t: Transfer): TransferStatus {
   return t.shortage ? 'short' : 'in_transit';
 }
 
+/** Pairs picked for one step must not be taken for the count of the next one. */
+export const pickKey = (t: Transfer): string => `${t.id}:${(t.dispatch ? 1 : 0) + t.receipts.length + t.writeOffs.length}`;
+
 export const pairsOf = (lots: readonly { qty: number }[]): number => lots.reduce((a, l) => a + l.qty, 0);
 
 export interface TransferInput {
@@ -91,6 +96,8 @@ interface TransfersState {
   transfers: Transfer[];
   /** Pairs scanned or typed so far, kept so that a page change or another person's PIN loses nothing. */
   picked: Record<string, Picked>;
+  /** Live: pairs promised to customers, which cannot be sent. */
+  kept: { place: string; batchId: string; qty: number }[];
   setPicked: (transferId: string, picked: Picked) => void;
   /** Anyone may ask. */
   request: (input: TransferInput, staffId: string) => Transfer;
@@ -130,6 +137,7 @@ export const useTransfers = createModuleStore<TransfersState>('transfers', (set,
   return {
     transfers: [],
     picked: {},
+    kept: [],
     setPicked: (id, picked) => set((s) => ({ picked: { ...s.picked, [id]: picked } })),
 
     request: (input, staffId) => {

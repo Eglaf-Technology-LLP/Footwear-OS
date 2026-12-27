@@ -785,6 +785,10 @@ export const usePurchaseDraft = create<DraftState>()(
 interface CountState {
   rows: CountRows;
   countedBy: string[];
+  /** Where the shelf is. A count of one store must not be saved for another. */
+  place?: string | undefined;
+  /** Live: the id this count was sent with, until something is counted again. */
+  sent?: string | undefined;
   setRow: (variantId: string, row: CountRows[string] | null, staffId: string) => void;
   clearCount: () => void;
 }
@@ -799,9 +803,10 @@ export const useStockCount = create<CountState>()(
           const rows = { ...s.rows };
           if (row) rows[variantId] = row;
           else delete rows[variantId];
-          return { rows, countedBy: s.countedBy.includes(staffId) ? s.countedBy : [...s.countedBy, staffId] };
+          const place = Object.keys(s.rows).length > 0 ? s.place : useData.getState().settings.locationId;
+          return { rows, place, sent: undefined, countedBy: s.countedBy.includes(staffId) ? s.countedBy : [...s.countedBy, staffId] };
         }),
-      clearCount: () => set({ rows: {}, countedBy: [] }),
+      clearCount: () => set({ rows: {}, countedBy: [], place: undefined, sent: undefined }),
     }),
     { name: storageName('fos-count-v1'), version: 1 },
   ),

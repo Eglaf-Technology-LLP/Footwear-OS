@@ -1,14 +1,17 @@
 import { useMemo, useState } from 'react';
 import { ArrowLeftRight } from 'lucide-react';
-import { attempt, Card, Page, Table, Tabs, useMe, type ModuleProps } from '../../components/kit';
+import { attempt, Card, Page, Table, Tabs, useChange, useMe, type ModuleProps } from '../../components/kit';
 import { DesignSearch, GroupTitle, SizeInputs } from '../../components/SizeGrid';
 import { Button, Stat } from '../../components/ui';
 import { designColours, sumByVariant, type DesignColour } from '../../data/lots';
+import { LIVE } from '../../data/mode';
 import { stockByBatch } from '../../data/selectors';
 import { useData } from '../../data/store';
 import { inTransitByBatch, inTransitValue, pairsOf, STATUS_LABEL, transferStatus, useTransfers, onTheWay, type Transfer } from '../../data/transfersStore';
 import { formatINR } from '../../domain/money';
 import { formatDateTime } from '../../lib/util';
+import { askTransfer } from '../../live/actions/stock';
+import { PlacePicker } from '../../live/PlacePicker';
 import { Field, inputClass } from '../stockin/Field';
 import { TransferDetail } from './TransferDetail';
 
@@ -32,6 +35,16 @@ export function TransfersPage({ notify }: ModuleProps) {
   const [draft, setDraft] = useState<Draft>({ from: locations.find((l) => l.id !== here)?.id ?? '', to: here, note: '', groups: [], qty: {} });
   const name = (id: string) => locations.find((l) => l.id === id)?.name ?? '?';
 
+  const { busy, run } = useChange(notify);
+  const saveLive = () =>
+    void run(async () => {
+      const t = await askTransfer({ from: draft.from, to: draft.to, note: draft.note, lines: Object.entries(draft.qty).map(([variantId, qty]) => ({ variantId, qty })) }, me.id);
+      setDraft({ ...draft, note: '', groups: [], qty: {} });
+      setTab('open');
+      setOpenId(t.id);
+      return `${t.no} saved. ${name(t.from)} must send it now.`;
+    });
+
   const current = transfers.find((t) => t.id === openId);
   if (current) return <TransferDetail transfer={current} notify={notify} onBack={() => setOpenId(null)} />;
 
@@ -46,7 +59,7 @@ export function TransfersPage({ notify }: ModuleProps) {
   };
 
   return (
-    <Page icon={ArrowLeftRight} title="Transfers" hint={`This device works for ${name(here)}. Pairs on the way are in no store until they are received.`}>
+    <Page icon={ArrowLeftRight} title="Transfers" hint={`This device works for ${name(here)}. Pairs on the way are in no store until they are received.`} actions={<PlacePicker />}>
       <Tabs
         value={tab}
         onChange={setTab}
@@ -83,8 +96,9 @@ export function TransfersPage({ notify }: ModuleProps) {
           draft={draft}
           setDraft={setDraft}
           notify={notify}
+          busy={busy}
           onSave={() =>
-            attempt(notify, () => {
+            LIVE ? saveLive() : attempt(notify, () => {
               const t = useTransfers.getState().request(
                 { from: draft.from, to: draft.to, note: draft.note, lines: Object.entries(draft.qty).map(([variantId, qty]) => ({ variantId, qty })) },
                 me.id,
@@ -110,7 +124,7 @@ export function TransfersPage({ notify }: ModuleProps) {
   );
 }
 
-function NewTransfer({ draft, setDraft, notify, onSave }: { draft: Draft; setDraft: (d: Draft) => void; notify: ModuleProps['notify']; onSave: () => void }) {
+function NewTransfer({ draft, setDraft, notify, busy, onSave }: { busy: boolean; draft: Draft; setDraft: (d: Draft) => void; notify: ModuleProps['notify']; onSave: () => void }) {
   const { locations, designs, variants, batches, movements } = useData();
   const groups = useMemo(() => designColours(designs, variants), [designs, variants]);
   const there = useMemo(() => sumByVariant(batches, stockByBatch(movements, draft.from)), [batches, movements, draft.from]);
@@ -158,7 +172,7 @@ function NewTransfer({ draft, setDraft, notify, onSave }: { draft: Draft; setDra
       ))}
       <div className="flex items-center justify-end gap-3">
         <span className="num text-sm font-semibold">{pairs} pairs</span>
-        <Button tone="primary" disabled={pairs === 0} onClick={onSave}>Save transfer</Button>
+        <Button tone="primary" disabled={pairs === 0 || busy} onClick={onSave}>{busy ? 'Saving…' : 'Save transfer'}</Button>
       </div>
     </>
   );

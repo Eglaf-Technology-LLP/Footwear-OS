@@ -5,10 +5,13 @@ import { Button } from '../../components/ui';
 import { findByTag } from '../../data/cart';
 import { stockByVariant } from '../../data/count';
 import { stockByBatch } from '../../data/selectors';
+import { LIVE } from '../../data/mode';
 import { useCounter, useData, useStockCount } from '../../data/store';
 import type { Variant } from '../../data/types';
 import { compareSizes } from '../../domain/sizes';
 import { matchesWords, parseQuery, searchText } from '../../lib/search';
+import { theEngine } from '../../live/account';
+import { PlacePicker } from '../../live/PlacePicker';
 import { CATEGORIES } from '../counter/ProductGrid';
 import { CountReview } from './CountReview';
 import { PastCounts } from './PastCounts';
@@ -30,6 +33,8 @@ export function CountPage({ notify }: { notify: Notify }) {
   const rows = useStockCount((s) => s.rows);
   const setRow = useStockCount((s) => s.setRow);
   const clearCount = useStockCount((s) => s.clearCount);
+  const locations = useData((s) => s.locations);
+  const countPlace = useStockCount((s) => s.place);
   const active = staff.find((s) => s.id === activeId);
   const canReview = active?.role === 'owner' || active?.role === 'manager';
 
@@ -82,6 +87,25 @@ export function CountPage({ notify }: { notify: Notify }) {
     notify(`${name}, size ${variant.size}: ${count} counted`);
   };
 
+  if (LIVE && counted > 0 && countPlace !== locationId) {
+    const other = locations.find((l) => l.id === countPlace);
+    return (
+      <div className="mx-auto max-w-md space-y-3 p-10 text-center">
+        <h1 className="text-lg font-semibold">A count of {other?.name ?? 'another shop'} is not saved yet</h1>
+        <p className="text-sm text-slate-600">{counted} sizes, {pairs} pairs were counted there. Finish it first, or clear it.</p>
+        <div className="flex justify-center gap-2">
+          {other ? <Button tone="primary" onClick={() => theEngine().choosePlace(other.id)}>Go on with {other.name}</Button> : null}
+          <Button
+            onClick={() => {
+              if (window.confirm('Clear everything counted so far?')) clearCount();
+            }}
+          >
+            Clear
+          </Button>
+        </div>
+      </div>
+    );
+  }
   if (reviewing && canReview) {
     return <CountReview staffId={active.id} isOwner={active.role === 'owner'} notify={notify} onBack={() => setReviewing(false)} />;
   }
@@ -96,6 +120,7 @@ export function CountPage({ notify }: { notify: Notify }) {
           <p className="text-sm text-slate-500">
             Scan each tag, or type the pairs on the shelf. Type 0 when a size has none; a size left empty is not counted and does not change.
           </p>
+          {LIVE ? <div className="mt-2 max-w-sm"><PlacePicker disabled={counted > 0} /></div> : null}
         </div>
 
         <div className="sticky top-0 z-10 space-y-2 bg-slate-100 py-2">

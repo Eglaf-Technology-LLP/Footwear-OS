@@ -1,6 +1,6 @@
 import { nowIso, uid } from '../lib/util';
 import { createModuleStore } from './moduleStore';
-import { DEFAULT_RULES, type BuyLine, type PlacedOrder, type ReorderRules } from './reorder';
+import { DEFAULT_RULES, type BuyLine, type ServerSales, type PlacedOrder, type ReorderRules } from './reorder';
 import { useData } from './store';
 
 interface ReorderState {
@@ -10,6 +10,8 @@ interface ReorderState {
   /** Quantities typed over the suggestion. */
   typed: Record<string, number>;
   placed: PlacedOrder[];
+  /** Live: worked out by the server, because this device has only the bills of the last 45 days. */
+  server: ServerSales | null;
   setRules: (rules: ReorderRules, staffId: string) => void;
   setMin: (variantIds: readonly string[], pairs: number, staffId: string) => void;
   /** null goes back to the suggestion. */
@@ -30,6 +32,7 @@ export const useReorder = createModuleStore<ReorderState>('reorder', (set, get) 
   min: {},
   typed: {},
   placed: [],
+  server: null,
 
   setRules: (rules, staffId) => {
     requireSenior(staffId);

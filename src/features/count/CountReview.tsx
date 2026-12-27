@@ -1,12 +1,15 @@
 import { useMemo, useState } from 'react';
 import { ArrowLeft, TriangleAlert } from 'lucide-react';
+import { useChange } from '../../components/kit';
 import { Button, Stat } from '../../components/ui';
 import { defaultReason, reviewCount, stockByVariant } from '../../data/count';
 import { stockByBatch } from '../../data/selectors';
+import { LIVE } from '../../data/mode';
 import { useCounter, useData, useStockCount } from '../../data/store';
 import type { CountReason, Variant } from '../../data/types';
 import { formatINR } from '../../domain/money';
 import { compareSizes } from '../../domain/sizes';
+import { saveCount as saveCountLive } from '../../live/actions/stock';
 import { inputClass } from '../stockin/Field';
 import type { Notify } from './CountPage';
 
@@ -41,6 +44,7 @@ export function CountReview({
   const clearCount = useStockCount((s) => s.clearCount);
   const [reasons, setReasons] = useState<Record<string, CountReason>>({});
   const [note, setNote] = useState('');
+  const { busy, run } = useChange(notify);
 
   const stock = useMemo(() => stockByBatch(movements, locationId), [movements, locationId]);
   const review = useMemo(() => reviewCount(rows, batches, stock), [rows, batches, stock]);
@@ -67,6 +71,15 @@ export function CountReview({
     .sort((a, b) => a.designId.localeCompare(b.designId) || compareSizes(a.size, b.size));
 
   const save = () => {
+    if (LIVE) {
+      const reasons = Object.fromEntries(different.map((l) => [l.variantId, reasonOf(l.variantId, l.diff)]));
+      const message = different.length > 0 ? 'Count saved. The system now matches the shelf.' : 'Count saved. Everything matched.';
+      void run(async () => {
+        await saveCountLive({ rows, reasons, note, countedBy });
+        return message;
+      }).then((ok) => ok && onBack());
+      return;
+    }
     if (cartLines.length > 0) {
       notify('A bill is open at the counter. Save or clear it first, so its pairs are not counted twice.', 'warn');
       return;
@@ -199,8 +212,8 @@ export function CountReview({
             <span className="mb-1 block text-xs font-medium text-slate-600">Note (optional)</span>
             <input className={inputClass} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Monthly count, front shelf" />
           </label>
-          <Button tone="primary" onClick={save} disabled={review.length === 0 || review.some((l) => l.stale)}>
-            Save count and correct stock
+          <Button tone="primary" onClick={save} disabled={busy || review.length === 0 || review.some((l) => l.stale)}>
+            {busy ? 'Saving…' : 'Save count and correct stock'}
           </Button>
         </div>
       </div>

@@ -30,6 +30,18 @@ export interface Speed {
   lastSold?: string;
 }
 
+/** Sales of the whole shop as the server adds them up: pairs of the last 30 and 90 days. */
+export interface ServerSales {
+  sold: { variantId: string; lastSold: string; retail: [number, number]; all: [number, number] }[];
+  /** Pairs still to send on wholesale orders, per size. */
+  promised: Record<string, number>;
+}
+export const serverSpeed = (s: ServerSales, countWholesale: boolean): Map<string, Speed> =>
+  new Map(s.sold.map((x) => {
+    const [sold30, sold90] = countWholesale ? x.all : x.retail;
+    return [x.variantId, { sold30, sold90, lastSold: x.lastSold }];
+  }));
+
 /** Pairs sold per size, less pairs that came back. Cancelled bills do not count. */
 export function salesSpeed(bills: readonly Bill[], returns: readonly SalesReturn[], countWholesale: boolean, now = new Date()): Map<string, Speed> {
   const map = new Map<string, Speed>();
@@ -119,12 +131,12 @@ export function suggest(
 }
 
 export function suggestAll(
-  data: { variants: readonly Variant[]; batches: readonly Batch[]; bills: readonly Bill[]; salesReturns: readonly SalesReturn[] },
+  data: { variants: readonly Variant[]; batches: readonly Batch[]; bills: readonly Bill[]; salesReturns: readonly SalesReturn[]; speed?: ReadonlyMap<string, Speed> },
   maps: { stock: ReadonlyMap<string, number>; onWay: ReadonlyMap<string, number>; ordered: ReadonlyMap<string, number>; promised: ReadonlyMap<string, number>; min: Record<string, number> },
   rules: ReorderRules,
   now = new Date(),
 ): Map<string, Suggestion> {
-  const speed = salesSpeed(data.bills, data.salesReturns, rules.countWholesale, now);
+  const speed = data.speed ?? salesSpeed(data.bills, data.salesReturns, rules.countWholesale, now);
   const stock = sumByVariant(data.batches, maps.stock);
   const onWay = sumByVariant(data.batches, maps.onWay);
   const first = new Map<string, string>();
@@ -179,13 +191,13 @@ export interface OldStockRow {
 
 /** Pairs that came in at least `from` and less than `to` days ago and are still here. */
 export function oldStock(
-  data: { designs: readonly Design[]; variants: readonly Variant[]; batches: readonly Batch[]; bills: readonly Bill[] },
+  data: { designs: readonly Design[]; variants: readonly Variant[]; batches: readonly Batch[]; bills: readonly Bill[]; speed?: ReadonlyMap<string, Speed> },
   stock: ReadonlyMap<string, number>,
   from: number,
   to = Infinity,
   now = new Date(),
 ): OldStockRow[] {
-  const speed = salesSpeed(data.bills, [], true, now);
+  const speed = data.speed ?? salesSpeed(data.bills, [], true, now);
   return designColours(data.designs, data.variants)
     .flatMap((g): OldStockRow[] => {
       const lots = data.batches.filter((b) => {

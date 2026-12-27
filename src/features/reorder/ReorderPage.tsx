@@ -1,11 +1,12 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Copy, Download, MessageCircle, ShoppingCart } from 'lucide-react';
-import { attempt, Card, downloadFile, Page, Table, Tabs, toCsv, useMe, waLink, type ModuleProps, type Notify } from '../../components/kit';
+import { attempt, Card, downloadFile, Page, PartySelect, Table, Tabs, toCsv, useChange, useMe, waLink, type ModuleProps, type Notify } from '../../components/kit';
 import { GroupTitle } from '../../components/SizeGrid';
 import { Button, Stat } from '../../components/ui';
 import { designColours, sumByVariant, variantLabel } from '../../data/lots';
+import { LIVE } from '../../data/mode';
 import { localDay } from '../../data/purchase';
-import { brokenSizes, buyLines, buyText, oldStock, onOrder, suggestAll, type BuyLine, type OldStockRow, type Suggestion } from '../../data/reorder';
+import { brokenSizes, buyLines, buyText, oldStock, onOrder, serverSpeed, suggestAll, type BuyLine, type OldStockRow, type ReorderRules, type Suggestion } from '../../data/reorder';
 import { useReorder } from '../../data/reorderStore';
 import { stockByBatch } from '../../data/selectors';
 import { useData } from '../../data/store';
@@ -14,6 +15,7 @@ import { openOrderPairs } from '../../data/wholesale';
 import { useWholesale } from '../../data/wholesaleStore';
 import { formatINR } from '../../domain/money';
 import { formatDate, isValidMobile } from '../../lib/util';
+import { closeVendorOrder, orderFromVendor, saveMinimums, saveRules } from '../../live/actions/stock';
 import { Field, inputClass } from '../stockin/Field';
 
 type Tab = 'buy' | 'list' | 'broken' | 'old';
@@ -23,18 +25,19 @@ export function ReorderPage({ notify }: ModuleProps) {
   const data = useData();
   const transfers = useTransfers((s) => s.transfers);
   const { orders, dispatches } = useWholesale();
-  const { rules, min, typed, placed } = useReorder();
+  const { rules, min, typed, placed, server } = useReorder();
+  const minimums = useMinimums(notify);
   const all = useMemo(
     () =>
       suggestAll(
-        data,
+        server ? { ...data, speed: serverSpeed(server, rules.countWholesale) } : data,
         {
           stock: stockByBatch(data.movements), onWay: inTransitByBatch(transfers), ordered: onOrder(placed, data.batches),
-          promised: openOrderPairs(orders, dispatches, data.bills), min,
+          promised: server ? new Map(Object.entries(server.promised)) : openOrderPairs(orders, dispatches, data.bills), min,
         },
         rules,
       ),
-    [data, transfers, orders, dispatches, rules, min, placed],
+    [data, transfers, orders, dispatches, rules, min, placed, server],
   );
   const lines = useMemo(() => buyLines(all, typed, data.batches), [all, typed, data.batches]);
   return (
@@ -47,7 +50,7 @@ export function ReorderPage({ notify }: ModuleProps) {
           { id: 'broken', label: 'Broken sizes' }, { id: 'old', label: 'Old stock' },
         ]}
       />
-      {tab === 'buy' ? <WhatToBuy all={all} notify={notify} /> : null}
+      {tab === 'buy' ? <WhatToBuy all={all} minimums={minimums} notify={notify} /> : null}
       {tab === 'list' ? <PurchaseList lines={lines} skipped={[...all.values()].filter((s) => s.suggested > 0 && typed[s.variantId] === 0).map((s) => s.variantId)} notify={notify} /> : null}
       {tab === 'broken' ? <Broken /> : null}
       {tab === 'old' ? <OldStock /> : null}
@@ -55,13 +58,83 @@ export function ReorderPage({ notify }: ModuleProps) {
   );
 }
 
+/**
+ * Minimums typed on the live shop go to the server a moment after the last key, together, so that filling
+ * many boxes in a row does not wait for each one.
+ */
+function useMinimums(notify: Notify) {
+  const [typed, setTyped] = useState<Record<string, number>>({});
+  const work = useRef({ next: {} as Record<string, number>, timer: 0, busy: false });
+  const flush = async () => {
+    const w = work.current;
+    if (w.busy) return;
+    w.busy = true;
+    while (Object.keys(w.next).length > 0) {
+      const sent = w.next;
+      w.next = {};
+      try {
+        await saveMinimums(sent);
+      } catch (e) {
+        notify(`Minimum not saved: ${e instanceof Error ? e.message : 'try again'}`, 'error');
+      }
+      // A box typed again meanwhile keeps its newer number.
+      setTyped((t) => Object.fromEntries(Object.entries(t).filter(([id]) => id in w.next)));
+    }
+    w.busy = false;
+  };
+  useEffect(() => () => {
+    window.clearTimeout(work.current.timer);
+    void flush();
+  }, []);
+  const set = (ids: readonly string[], pairs: number) => {
+    const patch = Object.fromEntries(ids.map((id) => [id, pairs]));
+    Object.assign(work.current.next, patch);
+    setTyped((t) => ({ ...t, ...patch }));
+    window.clearTimeout(work.current.timer);
+    work.current.timer = window.setTimeout(() => void flush(), 700);
+  };
+  return { typed, set };
+}
+
+/** Leaving the days box by a tap on the tick makes two changes at once; the second must not undo the first. */
+function useRules(notify: Notify) {
+  const [wanted, setWanted] = useState<ReorderRules | null>(null);
+  const work = useRef({ next: null as ReorderRules | null, busy: false });
+  const change = async (patch: Partial<ReorderRules>) => {
+    const w = work.current;
+    w.next = { ...(w.next ?? useReorder.getState().rules), ...patch };
+    setWanted(w.next);
+    if (w.busy) return;
+    w.busy = true;
+    try {
+      for (let sent: ReorderRules | null = null; sent !== w.next; ) {
+        sent = w.next;
+        await saveRules(sent);
+      }
+      notify('Saved');
+    } catch (e) {
+      notify(e instanceof Error ? e.message : 'Not saved', 'error');
+    }
+    w.busy = false;
+    w.next = null;
+    setWanted(null);
+  };
+  return { wanted, change };
+}
+
 const digits = (text: string) => text.replace(/\D/g, '').slice(0, 4);
 
-function WhatToBuy({ all, notify }: { all: ReadonlyMap<string, Suggestion>; notify: Notify }) {
+function WhatToBuy({ all, minimums, notify }: { all: ReadonlyMap<string, Suggestion>; minimums: ReturnType<typeof useMinimums>; notify: Notify }) {
   const me = useMe();
   const { designs, variants } = useData();
-  const { rules, setRules, setMin, min, typed, setTyped } = useReorder();
-  const [days, setDays] = useState(String(rules.coverDays));
+  const { rules, setRules, setMin: setMinHere, min: savedMin, typed, setTyped } = useReorder();
+  const min = LIVE ? { ...savedMin, ...minimums.typed } : savedMin;
+  const setMin = (ids: readonly string[], pairs: number) => (LIVE ? minimums.set(ids, pairs) : void attempt(notify, () => setMinHere(ids, pairs, me.id)));
+  const live = useRules(notify);
+  const shownRules = live.wanted ?? rules;
+  const changeRules = (patch: Partial<ReorderRules>) => (LIVE ? void live.change(patch) : void attempt(notify, () => setRules({ ...rules, ...patch }, me.id)));
+  /** null: nothing is typed, so the box shows the saved days, also when they change elsewhere. */
+  const [days, setDays] = useState<string | null>(null);
   const [onlyBuy, setOnlyBuy] = useState(false);
   const groups = useMemo(() => designColours(designs, variants), [designs, variants]);
   const buy = (id: string) => typed[id] ?? all.get(id)?.suggested ?? 0;
@@ -76,20 +149,22 @@ function WhatToBuy({ all, notify }: { all: ReadonlyMap<string, Suggestion>; noti
         <div className="mt-3 flex flex-wrap items-end gap-4">
           <Field label="Keep stock for how many days">
             <input
-              className={`${inputClass} w-28`} inputMode="numeric" value={days}
+              className={`${inputClass} w-28`} inputMode="numeric" value={days ?? String(shownRules.coverDays)}
               onChange={(e) => setDays(digits(e.target.value))}
               onBlur={() => {
-                if (Number(days) !== rules.coverDays && !attempt(notify, () => setRules({ ...rules, coverDays: Number(days) }, me.id))) setDays(String(rules.coverDays));
+                if (days !== null && Number(days) !== rules.coverDays) changeRules({ coverDays: Number(days) });
+                setDays(null);
               }}
             />
           </Field>
           <label className="flex items-center gap-2 pb-2 text-sm">
-            <input type="checkbox" checked={rules.countWholesale} onChange={(e) => attempt(notify, () => setRules({ ...rules, countWholesale: e.target.checked }, me.id))} />
+            <input type="checkbox" checked={shownRules.countWholesale} onChange={(e) => changeRules({ countWholesale: e.target.checked })} />
             Count wholesale sales in the speed
           </label>
           <label className="flex items-center gap-2 pb-2 text-sm">
             <input type="checkbox" checked={onlyBuy} onChange={(e) => setOnlyBuy(e.target.checked)} /> Show only what to buy
           </label>
+          {Object.keys(minimums.typed).length > 0 || live.wanted ? <span role="status" className="pb-2 text-sm text-slate-500">Saving…</span> : null}
         </div>
       </Card>
       {shown.map((g) => {
@@ -103,7 +178,7 @@ function WhatToBuy({ all, notify }: { all: ReadonlyMap<string, Suggestion>; noti
                 <input
                   aria-label={`Minimum for every size of ${g.design.name}`} className={small} inputMode="numeric"
                   value={g.variants.every((v) => min[v.id] === first) ? (first ?? '') : ''}
-                  onChange={(e) => attempt(notify, () => setMin(g.variants.map((v) => v.id), Number(digits(e.target.value)), me.id))}
+                  onChange={(e) => setMin(g.variants.map((v) => v.id), Number(digits(e.target.value)))}
                 />
               </label>
             </div>
@@ -126,7 +201,7 @@ function WhatToBuy({ all, notify }: { all: ReadonlyMap<string, Suggestion>; noti
                           />
                         </td>
                         <td className={s.inStock <= 0 ? 'font-semibold text-rose-700' : ''}>{s.inStock}</td>
-                        <td className="px-1"><input aria-label={`Minimum size ${v.size}`} className={small} inputMode="numeric" value={min[v.id] ?? ''} onChange={(e) => attempt(notify, () => setMin([v.id], Number(digits(e.target.value)), me.id))} /></td>
+                        <td className="px-1"><input aria-label={`Minimum size ${v.size}`} className={small} inputMode="numeric" value={min[v.id] ?? ''} onChange={(e) => setMin([v.id], Number(digits(e.target.value)))} /></td>
                         <td>{s.onWay + s.ordered}</td><td>{s.sold30}</td><td>{s.sold90}</td>
                         <td className="min-w-64 px-2 py-1 text-left text-xs text-slate-600">
                           {s.how}
@@ -152,6 +227,7 @@ function PurchaseList({ lines, skipped, notify }: { lines: readonly BuyLine[]; s
   const me = useMe();
   const { designs, variants, parties, settings, batches } = useData();
   const { placed, placeOrder, closePlaced, setTyped } = useReorder();
+  const { busy, run } = useChange(notify);
   const vendors = [...new Set(lines.map((l) => l.vendor))].sort();
   const csv = () => {
     const rows = lines.map((l) => {
@@ -188,7 +264,7 @@ function PurchaseList({ lines, skipped, notify }: { lines: readonly BuyLine[]; s
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <a href={link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-emerald-700"><MessageCircle size={16} /> WhatsApp</a>
               <Button onClick={() => void navigator.clipboard.writeText(text).then(() => notify('Copied'), () => notify('Could not copy. Select the text instead.', 'error'))}><Copy size={16} /> Copy</Button>
-              <Button onClick={() => attempt(notify, () => { placeOrder(vendor, own, me.id); return 'Marked as ordered. These pairs now count as coming.'; })}>Mark as ordered</Button>
+              {LIVE ? <OrderButton vendor={vendor} lines={own} notify={notify} /> : <Button onClick={() => attempt(notify, () => { placeOrder(vendor, own, me.id); return 'Marked as ordered. These pairs now count as coming.'; })}>Mark as ordered</Button>}
               {isValidMobile(mobile) ? null : <span className="text-xs text-slate-500">No mobile saved: WhatsApp asks whom to send it to.</span>}
             </div>
           </Card>
@@ -200,12 +276,35 @@ function PurchaseList({ lines, skipped, notify }: { lines: readonly BuyLine[]; s
             {waiting.map(({ o, left }) => (
               <li key={o.id} className="flex flex-wrap items-center gap-3">
                 <span>{formatDate(o.at)} · {o.vendor} · {left} of {o.lines.reduce((a, l) => a + l.qty, 0)} pairs to come</span>
-                <Button onClick={() => attempt(notify, () => { closePlaced(o.id, me.id); return 'Closed. The pairs are no longer expected.'; })}>Rest is not coming</Button>
+                <Button disabled={busy} onClick={() => LIVE ? void run(async () => { await closeVendorOrder(o.id); return 'Closed. The pairs are no longer expected.'; }) : attempt(notify, () => { closePlaced(o.id, me.id); return 'Closed. The pairs are no longer expected.'; })}>Rest is not coming</Button>
               </li>
             ))}
           </ul>
         </Card>
       ) : null}
+    </>
+  );
+}
+
+/** Live, an order belongs to a vendor in the list. The name on the last lot may be missing there, or be there twice. */
+function OrderButton({ vendor, lines, notify }: { vendor: string; lines: readonly BuyLine[]; notify: Notify }) {
+  const parties = useData((s) => s.parties);
+  const [chosen, setChosen] = useState('');
+  const { busy, run } = useChange(notify);
+  const same = parties.filter((p) => p.name === vendor && (p.kind === 'vendor' || p.kind === 'karigar'));
+  const vendorId = same.length === 1 ? same[0]!.id : chosen;
+  return (
+    <>
+      {same.length === 1 ? null : <div className="w-56"><PartySelect label={`Ordered from, for ${vendor}`} kinds={['vendor', 'karigar']} value={chosen} onChange={setChosen} /></div>}
+      <Button
+        disabled={busy || !vendorId}
+        onClick={() => void run(async () => {
+          await orderFromVendor(vendorId, lines);
+          return 'Marked as ordered. These pairs now count as coming.';
+        })}
+      >
+        {busy ? 'Saving…' : 'Mark as ordered'}
+      </Button>
     </>
   );
 }
@@ -250,12 +349,14 @@ function OldStock() {
   const me = useMe();
   const data = useData();
   const transfers = useTransfers((s) => s.transfers);
+  const server = useReorder((s) => s.server);
   const isOwner = me.role === 'owner';
   const [over180, over90] = useMemo(() => {
     const stock = stockByBatch(data.movements);
     for (const [id, n] of inTransitByBatch(transfers)) stock.set(id, (stock.get(id) ?? 0) + n);
-    return [oldStock(data, stock, 180), oldStock(data, stock, 90, 180)] as const;
-  }, [data, transfers]);
+    const sales = server ? { ...data, speed: serverSpeed(server, true) } : data;
+    return [oldStock(sales, stock, 180), oldStock(sales, stock, 90, 180)] as const;
+  }, [data, transfers, server]);
   const sum = (rows: readonly OldStockRow[], pick: (r: OldStockRow) => number) => rows.reduce((a, r) => a + pick(r), 0);
   const table = (rows: readonly OldStockRow[]) => (
     <Table

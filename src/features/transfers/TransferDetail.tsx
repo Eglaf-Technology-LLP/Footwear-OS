@@ -1,24 +1,33 @@
 import { useMemo, useState } from 'react';
 import { useOnline } from '../../data/onlineStore';
 import { ArrowLeft, Printer } from 'lucide-react';
-import { attempt, Card, useMe, type Notify } from '../../components/kit';
+import { attempt, Card, useChange, useMe, useSenior, type Notify } from '../../components/kit';
 import { cellClass, PrintDialog } from '../../components/PrintDialog';
 import { GroupTitle, ScanBox, SizeInputs } from '../../components/SizeGrid';
 import { Button } from '../../components/ui';
+import { LIVE } from '../../data/mode';
 import { addScan, designColours, freeStock, nPairs, NOTHING_PICKED, setTyped, sumByVariant, type LotQty } from '../../data/lots';
 import { useCounter, useData } from '../../data/store';
 import {
-  canActFor, onTheWay, pairsOf, SHORT_REASONS, STATUS_LABEL, transferStatus, useTransfers, type ShortReason, type Transfer,
+  canActFor, onTheWay, pairsOf, pickKey, SHORT_REASONS, STATUS_LABEL, transferStatus, useTransfers, type ShortReason, type Transfer,
 } from '../../data/transfersStore';
 import { formatINR } from '../../domain/money';
 import { formatDate, formatDateTime } from '../../lib/util';
+import { cancelTransfer, freeToSend, receiveTransfer, sendTransfer, writeOffTransfer } from '../../live/actions/stock';
+import { isCounter, useLive } from '../../live/engine';
 import { Field, inputClass } from '../stockin/Field';
 
 export function TransferDetail({ transfer: t, notify, onBack }: { transfer: Transfer; notify: Notify; onBack: () => void }) {
   const me = useMe();
   const { locations, designs, variants, batches, movements, staff, settings } = useData();
   const cart = useCounter((s) => s.lines);
-  const picked = useTransfers((s) => s.picked[t.id]) ?? NOTHING_PICKED;
+  const pickId = LIVE ? pickKey(t) : t.id;
+  const typed = useTransfers((s) => s.picked[pickId]) ?? NOTHING_PICKED;
+  const kept = useTransfers((s) => s.kept);
+  const { busy, run } = useChange(notify);
+  /** A counter asks and cancels; pairs are sent and received from the owner's or a manager's own login. */
+  const counter = useLive(isCounter);
+  const askOnly = LIVE && counter;
   const actions = useTransfers.getState();
   const [carrier, setCarrier] = useState('');
   const [place, setPlace] = useState(t.to);
@@ -33,16 +42,18 @@ export function TransferDetail({ transfer: t, notify, onBack }: { transfer: Tran
   const receiving = status === 'in_transit' || status === 'short';
   const way = useMemo(() => sumByVariant(batches, onTheWay(t)), [batches, t]);
   const webOrders = useOnline((s) => s.orders);
-  const free = useMemo(() => sumByVariant(batches, freeStock(movements, t.from, cart, settings.locationId, webOrders, { shelfOnly: true })), [batches, movements, t.from, cart, settings.locationId, webOrders]);
+  const free = useMemo(() => sumByVariant(batches, LIVE ? freeToSend(movements, kept, t.from) : freeStock(movements, t.from, cart, settings.locationId, webOrders, { shelfOnly: true })), [batches, movements, t.from, cart, settings.locationId, webOrders, kept]);
   const asked = new Map(t.lines.map((l) => [l.variantId, l.qty]));
   const limit = sending ? asked : way;
+  // Live, another login can receive some of these pairs meanwhile. A size that is gone has no box to clear.
+  const picked = LIVE ? { ...typed, count: Object.fromEntries(Object.entries(typed.count).filter(([id]) => limit.has(id))) } : typed;
   const groups = designColours(designs, variants)
     .map((g) => ({ ...g, variants: g.variants.filter((v) => limit.has(v.id)) }))
     .filter((g) => g.variants.length > 0);
   const total = Object.values(picked.count).reduce((a, n) => a + n, 0);
   const left = [...way.values()].reduce((a, n) => a + n, 0) - total;
-  const mayAct = sending ? canActFor(t.from, me.role, settings.locationId) : canActFor(place, me.role, settings.locationId);
-  const senior = me.role === 'owner' || me.role === 'manager';
+  const senior = useSenior();
+  const mayAct = LIVE ? senior : sending ? canActFor(t.from, me.role, settings.locationId) : canActFor(place, me.role, settings.locationId);
 
   const words = (lots: readonly LotQty[]) => {
     const sum = sumByVariant(batches, new Map(lots.map((l) => [l.batchId, l.qty])));
@@ -52,6 +63,17 @@ export function TransferDetail({ transfer: t, notify, onBack }: { transfer: Tran
       .map(({ g, own }) => ({ key: g.key, name: `${g.design.designNo} ${g.design.name}${g.colour ? `, ${g.colour}` : ''}`, hsn: g.design.hsn, sizes: own.map((v) => `${v.size}×${sum.get(v.id)}`).join(', '), pairs: own.reduce((a, v) => a + (sum.get(v.id) ?? 0), 0) }));
   };
   const line = (lots: readonly LotQty[]) => words(lots).map((w) => `${w.name}: ${w.sizes}`).join('; ');
+
+  const moveLive = () =>
+    void run(async () => {
+      if (sending) {
+        await sendTransfer(t.id, picked, carrier);
+        setPlace(t.to);
+        return `${nPairs(total)} are on the way to ${name(t.to)}`;
+      }
+      await receiveTransfer(t.id, picked, place, place === t.to && left > 0 ? reason || undefined : undefined);
+      return `${nPairs(total)} received at ${name(place)}`;
+    });
 
   return (
     <div className="h-full overflow-y-auto">
@@ -64,7 +86,15 @@ export function TransferDetail({ transfer: t, notify, onBack }: { transfer: Tran
         </div>
         <p className="text-sm font-medium">{name(t.from)} → {name(t.to)}</p>
 
-        {sending || receiving ? (
+        {askOnly && (sending || receiving) ? (
+          <Card title={sending ? 'Pairs asked for' : 'Still on the way'}>
+            <p className="num text-sm">
+              {groups.map((g) => `${g.design.designNo} ${g.design.name}${g.colour ? `, ${g.colour}` : ''}: ${g.variants.map((v) => `${v.size}×${limit.get(v.id)}`).join(', ')}`).join('; ')}
+            </p>
+            <p className="mt-2 text-sm text-amber-800">The owner or a manager {sending ? 'sends' : 'receives'} these pairs from their own login.</p>
+          </Card>
+        ) : null}
+        {(sending || receiving) && !askOnly ? (
           <>
             <Card title={sending ? 'What is going into the carton' : 'What is in the carton'}>
               <div className="space-y-3">
@@ -82,7 +112,7 @@ export function TransferDetail({ transfer: t, notify, onBack }: { transfer: Tran
                     if ((picked.count[v.id] ?? 0) + 1 > (limit.get(v.id) ?? 0)) {
                       return notify(sending ? `Size ${v.size}: not asked, or already enough` : `Size ${v.size}: more than was sent. Keep it aside and call ${name(t.from)}.`, 'error');
                     }
-                    actions.setPicked(t.id, addScan(picked, batch));
+                    actions.setPicked(pickId, addScan(picked, batch));
                     notify(`Size ${v.size}: ${(picked.count[v.id] ?? 0) + 1}`);
                   }}
                 />
@@ -93,7 +123,7 @@ export function TransferDetail({ transfer: t, notify, onBack }: { transfer: Tran
                       variants={g.variants}
                       label={sending ? 'Pairs to send' : 'Pairs received'}
                       value={(id) => picked.count[id] ?? 0}
-                      onChange={(id, n) => actions.setPicked(t.id, setTyped(picked, id, n, batches))}
+                      onChange={(id, n) => actions.setPicked(pickId, setTyped(picked, id, n, batches))}
                       hint={(id) => {
                         const n = picked.count[id] ?? 0;
                         return sending
@@ -125,7 +155,7 @@ export function TransferDetail({ transfer: t, notify, onBack }: { transfer: Tran
                     onClick={() => {
                       let p = NOTHING_PICKED;
                       for (const l of t.lines) p = setTyped(p, l.variantId, Math.max(0, Math.min(l.qty, free.get(l.variantId) ?? 0)), batches);
-                      actions.setPicked(t.id, p);
+                      actions.setPicked(pickId, p);
                     }}
                   >
                     Fill all
@@ -134,8 +164,9 @@ export function TransferDetail({ transfer: t, notify, onBack }: { transfer: Tran
                 {mayAct ? (
                   <Button
                     tone="primary"
+                    disabled={busy}
                     onClick={() =>
-                      attempt(notify, () => {
+                      LIVE ? moveLive() : attempt(notify, () => {
                         if (sending) {
                           actions.dispatch(t.id, carrier, me.id);
                           setPlace(t.to);
@@ -146,7 +177,7 @@ export function TransferDetail({ transfer: t, notify, onBack }: { transfer: Tran
                       })
                     }
                   >
-                    {sending ? 'Send' : 'Receive'}
+                    {busy ? 'Saving…' : sending ? 'Send' : 'Receive'}
                   </Button>
                 ) : null}
               </div>
@@ -168,7 +199,7 @@ export function TransferDetail({ transfer: t, notify, onBack }: { transfer: Tran
               <Field label="Reason for the loss" className="w-full sm:w-72">
                 <input className={inputClass} value={why} onChange={(e) => setWhy(e.target.value)} />
               </Field>
-              <Button tone="danger" onClick={() => attempt(notify, () => { actions.writeOff(t.id, why, me.id); return 'Written off as a loss'; })}>Write off</Button>
+              <Button tone="danger" disabled={busy} onClick={() => LIVE ? void run(async () => { await writeOffTransfer(t.id, why); return 'Written off as a loss'; }) : attempt(notify, () => { actions.writeOff(t.id, why, me.id); return 'Written off as a loss'; })}>Write off</Button>
             </div>
           </Card>
         ) : null}
@@ -179,7 +210,7 @@ export function TransferDetail({ transfer: t, notify, onBack }: { transfer: Tran
               <Field label="Reason" className="w-full sm:w-72">
                 <input className={inputClass} value={why} onChange={(e) => setWhy(e.target.value)} />
               </Field>
-              <Button onClick={() => attempt(notify, () => { actions.cancel(t.id, why, me.id); return `${t.no} cancelled`; })}>Cancel transfer</Button>
+              <Button disabled={busy} onClick={() => LIVE ? void run(async () => { await cancelTransfer(t.id, why, me.id); return `${t.no} cancelled`; }) : attempt(notify, () => { actions.cancel(t.id, why, me.id); return `${t.no} cancelled`; })}>Cancel transfer</Button>
             </div>
           </Card>
         ) : null}
@@ -189,9 +220,9 @@ export function TransferDetail({ transfer: t, notify, onBack }: { transfer: Tran
             <li>{formatDateTime(t.requestedAt)} · {who(t.requestedBy)} asked for {nPairs(pairsOf(t.lines))}{t.note ? `: ${t.note}` : ''}</li>
             {t.cancelled ? <li>{formatDateTime(t.cancelled.at)} · {who(t.cancelled.by)} cancelled: {t.cancelled.reason}</li> : null}
             {t.dispatch ? <li>{formatDateTime(t.dispatch.at)} · {who(t.dispatch.by)} sent {nPairs(pairsOf(t.dispatch.lots))}{t.dispatch.carrier ? ` with ${t.dispatch.carrier}` : ''} ({line(t.dispatch.lots)})</li> : null}
-            {t.receipts.map((r) => <li key={r.at}>{formatDateTime(r.at)} · {who(r.by)} received {nPairs(pairsOf(r.lots))} at {name(r.place)} ({line(r.lots)})</li>)}
+            {t.receipts.map((r) => <li key={r.id ?? r.at}>{formatDateTime(r.at)} · {who(r.by)} received {nPairs(pairsOf(r.lots))} at {name(r.place)} ({line(r.lots)})</li>)}
             {t.shortage ? <li>{formatDateTime(t.shortage.at)} · {who(t.shortage.by)} reported a shortage: {SHORT_REASONS[t.shortage.reason]}</li> : null}
-            {t.writeOffs.map((r) => <li key={r.at}>{formatDateTime(r.at)} · {who(r.by)} wrote off {nPairs(pairsOf(r.lots))}: {r.reason}{me.role === 'owner' ? ` (${formatINR(r.value)})` : ''}</li>)}
+            {t.writeOffs.map((r) => <li key={r.id ?? r.at}>{formatDateTime(r.at)} · {who(r.by)} wrote off {nPairs(pairsOf(r.lots))}: {r.reason}{me.role === 'owner' ? ` (${formatINR(r.value)})` : ''}</li>)}
           </ol>
         </Card>
       </div>
