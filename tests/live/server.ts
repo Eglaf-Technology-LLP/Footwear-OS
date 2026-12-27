@@ -85,11 +85,16 @@ export class FakeSupabase {
 // Over HTTP
 // ---------------------------------------------------------------------------------------------------
 
-/** Every e-mail at example.com is a login of its own, all with the password test-password. Counters sign up without an e-mail. */
+/**
+ * Every e-mail at example.com is a login of its own, all with the password test-password. Counters sign up
+ * without an e-mail. Someone at signup.example.com must sign up first, and confirm.example.com also waits
+ * for the e-mail to be confirmed: the first log in answers "not confirmed", the second works.
+ */
 async function serve(port: number): Promise<void> {
   const shop = await FakeSupabase.open();
   const people = new Map<string, Login>();
   const logins = new Map<string, Login>();
+  const signedUp = new Map<string, { password: string; confirmed: boolean }>();
   const session = (login: Login) => {
     const exp = Math.floor(Date.now() / 1000) + 3600;
     const part = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
@@ -123,13 +128,28 @@ async function serve(port: number): Promise<void> {
           return old ? send(200, session(old)) : send(400, { error_code: 'refresh_token_not_found', msg: 'Invalid Refresh Token' });
         }
         const email = String(input.email);
+        const own = signedUp.get(email);
+        if (own && input.password === own.password) {
+          if (own.confirmed) return send(200, session(people.get(email)!));
+          own.confirmed = true;
+          return send(400, { error_code: 'email_not_confirmed', msg: 'Email not confirmed' });
+        }
         if (email.endsWith('@example.com') && input.password === 'test-password') {
           if (!people.has(email)) people.set(email, await shop.addLogin());
           return send(200, session(people.get(email)!));
         }
         return send(400, { error_code: 'invalid_credentials', msg: 'Invalid login credentials' });
       }
-      if (url.pathname === '/auth/v1/signup') return send(200, session(await shop.addLogin(true)));
+      if (url.pathname === '/auth/v1/signup') {
+        if (!input.email) return send(200, session(await shop.addLogin(true)));
+        const email = String(input.email);
+        if (people.has(email)) return send(422, { error_code: 'user_already_exists', msg: 'User already registered' });
+        const made = await shop.addLogin();
+        people.set(email, made);
+        const confirmed = !email.endsWith('@confirm.example.com');
+        signedUp.set(email, { password: String(input.password), confirmed });
+        return send(200, confirmed ? session(made) : person(made));
+      }
       if (url.pathname === '/auth/v1/user') return login ? send(200, person(login)) : send(401, { message: 'no login' });
       if (url.pathname === '/auth/v1/logout') return send(204, undefined);
       const path = /^\/rest\/v1\/(rpc\/)?([a-z_]+)$/.exec(url.pathname);

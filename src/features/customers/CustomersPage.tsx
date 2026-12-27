@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
 import { Heart, UserPlus } from 'lucide-react';
-import { Card, Page, Table, Tabs, useMe, type ModuleProps } from '../../components/kit';
+import { Card, Page, Table, Tabs, useMe, useSenior, type ModuleProps } from '../../components/kit';
 import { Button } from '../../components/ui';
-import { isSenior, searchCustomers } from '../../data/customers';
+import { searchCustomers } from '../../data/customers';
 import { useData } from '../../data/store';
 import { isValidMobile } from '../../lib/util';
 import { Field, inputClass } from '../stockin/Field';
@@ -12,14 +12,16 @@ import { MessagesTab } from './MessagesTab';
 
 export function CustomersPage({ notify }: ModuleProps) {
   const me = useMe();
-  const senior = isSenior(me.role);
+  const senior = useSenior();
+  // Live, a counter never gets the whole list, whoever entered the PIN.
+  const role = senior ? me.role : 'salesperson';
   const parties = useData((s) => s.parties);
   const [tab, setTab] = useState<'find' | 'messages'>('find');
   const [query, setQuery] = useState('');
   const [openId, setOpenId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
 
-  const found = useMemo(() => searchCustomers(parties, query, me.role), [parties, query, me.role]);
+  const found = useMemo(() => searchCustomers(parties, query, role), [parties, query, role]);
   const list = 'list' in found ? found.list : [];
   // One exact hit opens by itself; the owner and manager may also pick from the list.
   const shownId = openId ?? (list.length === 1 && query.trim() ? list[0]!.id : null);

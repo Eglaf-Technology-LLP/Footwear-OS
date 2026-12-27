@@ -137,6 +137,7 @@ export class Engine {
       this.photos = saved.photos;
       this.answers.clear();
       for (const [name, data] of Object.entries(saved.modules ?? {})) this.answers.set(name, { stamp: '', data });
+      useLive.setState({ modules: Object.fromEntries([...this.answers.keys()].map((name) => [name, 'ready' as const])) });
       this.adopt(saved.snapshot);
       void this.sync({ force: true });
       return;
@@ -177,6 +178,9 @@ export class Engine {
     const names = modulesOf(route, this.snap.device !== null).map((m) => m.name);
     for (const n of names) this.wanted.add(n);
     if (names.some((n) => !this.answers.has(n) || useLive.getState().modules[n] !== 'ready')) await this.sync();
+    // With no internet the server was not even asked for the module, so nobody has said "failed" yet.
+    const missing = names.filter((n) => !this.answers.has(n) && !['old', 'failed'].includes(useLive.getState().modules[n] ?? ''));
+    if (missing.length > 0) useLive.setState((s) => ({ modules: { ...s.modules, ...Object.fromEntries(missing.map((n) => [n, 'failed' as const])) } }));
   }
 
   private async loadModules(): Promise<void> {
@@ -642,8 +646,8 @@ function installActions(engine: Engine, snapshot: Snapshot): void {
     saveBill: (input) => {
       onlyAt(counter, AT_COUNTER);
       // Offline, the same note could be spent at two counters.
-      if (!useLive.getState().online && input.payments.some((p) => p.mode === 'credit_note')) {
-        throw new Error('No internet. A credit note is checked on the server, so take another payment or wait.');
+      if (!useLive.getState().online && input.payments.some((p) => p.mode === 'credit_note' || p.mode === 'loyalty')) {
+        throw new Error('No internet. A credit note and points are checked on the server, so take another payment or wait.');
       }
       return both(() => local.saveBill(input), (bill) => enqueue({ kind: 'bill', bill }));
     },

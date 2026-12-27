@@ -1,12 +1,15 @@
 import { useState } from 'react';
-import { Card, attempt, useMe, type Notify } from '../../components/kit';
+import { Card, attempt, useChange, useMe, type Notify } from '../../components/kit';
 import { Button, Modal } from '../../components/ui';
+import { LIVE } from '../../data/mode';
 import { parseRupees } from '../../data/purchase';
 import { useData } from '../../data/store';
 import { monthName, rulesInWords, type PayFrom } from '../../data/team';
-import { paySheet, recordAdvance, runSalary, saveTerms, useTeam } from '../../data/teamStore';
+import { recordAdvance, runSalary, saveTerms, useTeam, type PaySheet } from '../../data/teamStore';
 import type { Staff } from '../../data/types';
 import { formatINR } from '../../domain/money';
+import { recordAdvanceLive, runSalaryLive, saveTermsLive } from '../../live/actions/team';
+import { useDrawer } from '../../live/useDrawer';
 import { Field, RupeeInput, inputClass } from '../stockin/Field';
 import { Payslips } from './Payslips';
 
@@ -38,13 +41,16 @@ function Row({ label, value }: { label: string; value: string }) {
   );
 }
 
-export function SalaryTab({ month, notify }: { month: string; notify: Notify }) {
+/** sheetOf: the figures of one person this month. Missing while the server has not answered. */
+export function SalaryTab({ month, sheetOf, reload, notify }: { month: string; sheetOf: (staffId: string) => PaySheet | undefined; reload: () => void; notify: Notify }) {
   const me = useMe();
   const owner = me.role === 'owner';
   const rules = useTeam().rules;
   const people = useData().staff.filter((s) => s.role !== 'owner'); // whole stores: the sheets read bills and books
   const [paying, setPaying] = useState<Staff | null>(null);
   const [setting, setSetting] = useState<Staff | null>(null);
+  const payingSheet = paying && sheetOf(paying.id);
+  const settingSheet = setting && sheetOf(setting.id);
 
   return (
     <div className="space-y-4">
@@ -54,8 +60,8 @@ export function SalaryTab({ month, notify }: { month: string; notify: Notify }) 
           <Card title="How salary is counted"><ul className="list-disc space-y-1 pl-5 text-sm text-slate-700">{rulesInWords(rules).map((r) => <li key={r}>{r}</li>)}</ul></Card>
           <div className="grid gap-3 md:grid-cols-2">
             {people.map((s) => {
-              const p = paySheet(me.id, s.id, month);
-              if (s.inactive && !p.terms) return null;
+              const p = sheetOf(s.id);
+              if (!p || (s.inactive && !p.terms)) return null;
               return (
                 <Card key={s.id} title={`${s.name}${s.inactive ? ' (left)' : ''}, ${monthName(month)}`}>
                   {p.run ? (
@@ -88,8 +94,8 @@ export function SalaryTab({ month, notify }: { month: string; notify: Notify }) 
           <Payslips notify={notify} />
         </>
       ) : null}
-      {paying ? <PayDialog staff={paying} month={month} notify={notify} onClose={() => setPaying(null)} /> : null}
-      {setting ? <TermsDialog staff={setting} month={month} notify={notify} onClose={() => setSetting(null)} /> : null}
+      {paying && payingSheet ? <PayDialog staff={paying} month={month} now={payingSheet} reload={reload} notify={notify} onClose={() => setPaying(null)} /> : null}
+      {setting && settingSheet ? <TermsDialog staff={setting} month={month} terms={settingSheet.terms} notify={notify} onClose={() => setSetting(null)} /> : null}
     </div>
   );
 }
@@ -100,6 +106,27 @@ function Advance({ people, notify }: { people: readonly Staff[]; notify: Notify 
   const [amount, setAmount] = useState('');
   const [direction, setDirection] = useState<'out' | 'in'>('out');
   const [from, setFrom] = useState<PayFrom>('drawer');
+  const { busy, run } = useChange(notify);
+  const drawer = useDrawer(from === 'drawer', direction === 'out' ? 'From the drawer of' : 'Into the drawer of');
+  const typed = () => {
+    if (!staffId) throw new Error('Choose the person');
+    return { staffId, amount: amountOf(amount, 'amount'), direction, from };
+  };
+  const save = () => {
+    if (LIVE) {
+      void run(async () => {
+        await recordAdvanceLive(typed(), drawer.deviceId);
+        setAmount('');
+        return 'Advance saved';
+      });
+    } else {
+      attempt(notify, () => {
+        const no = recordAdvance(typed(), me.id);
+        setAmount('');
+        return `Saved as ${no}`;
+      });
+    }
+  };
   return (
     <Card title="Advance">
       <div className="grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-5">
@@ -117,15 +144,8 @@ function Advance({ people, notify }: { people: readonly Staff[]; notify: Notify 
         </Field>
         <Field label="Advance amount"><RupeeInput value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
         <PayFromSelect value={from} onChange={setFrom} />
-        <Button
-          tone="primary"
-          onClick={() => attempt(notify, () => {
-            if (!staffId) throw new Error('Choose the person');
-            const no = recordAdvance({ staffId, amount: amountOf(amount, 'amount'), direction, from }, me.id);
-            setAmount('');
-            return `Saved as ${no}`;
-          })}
-        >
+        {drawer.field}
+        <Button tone="primary" disabled={busy} onClick={save}>
           Save advance
         </Button>
       </div>
@@ -134,20 +154,31 @@ function Advance({ people, notify }: { people: readonly Staff[]; notify: Notify 
   );
 }
 
-function PayDialog({ staff, month, notify, onClose }: { staff: Staff; month: string; notify: Notify; onClose: () => void }) {
+function PayDialog({ staff, month, now, reload, notify, onClose }: { staff: Staff; month: string; now: PaySheet; reload: () => void; notify: Notify; onClose: () => void }) {
   const me = useMe();
-  const [sheet] = useState(() => paySheet(me.id, staff.id, month));
+  const [first] = useState(now);
+  // Live, a sale or an advance at the counter can change the figures while this is open.
+  const sheet = LIVE ? now : first;
   const [bonus, setBonus] = useState('');
   const [bonusNote, setBonusNote] = useState('');
   const canTake = Math.max(0, Math.min(sheet.advance, sheet.earned));
   const [advance, setAdvance] = useState(canTake > 0 ? String(canTake / 100) : '');
   const [from, setFrom] = useState<PayFrom>('drawer');
+  const { busy, run } = useChange(notify);
   const net = sheet.earned + (parseRupees(bonus) ?? 0) - (parseRupees(advance) ?? 0);
-  const pay = () =>
-    attempt(notify, () => {
-      const run = runSalary({ staffId: staff.id, month, bonus: amountOf(bonus, 'bonus'), bonusNote, advanceCut: amountOf(advance, 'advance'), from }, me.id);
-      return `Salary paid, payslip ${run.no}`;
-    });
+  const drawer = useDrawer(from === 'drawer' && net > 0, 'From the drawer of');
+  const typed = () => ({ staffId: staff.id, month, bonus: amountOf(bonus, 'bonus'), bonusNote, advanceCut: amountOf(advance, 'advance'), from });
+  const pay = async () => {
+    const ok = LIVE
+      ? await run(async () => {
+          const input = typed();
+          await runSalaryLive(input, sheet.earned + input.bonus - input.advanceCut, drawer.deviceId);
+          return 'Salary paid. The payslip is below.';
+        })
+      : attempt(notify, () => `Salary paid, payslip ${runSalary(typed(), me.id).no}`);
+    if (ok) onClose();
+    else if (LIVE) reload();
+  };
   return (
     <Modal
       title={`Salary of ${staff.name}, ${monthName(month)}`}
@@ -156,33 +187,40 @@ function PayDialog({ staff, month, notify, onClose }: { staff: Staff; month: str
       footer={
         <div className="flex items-center justify-between gap-3">
           <span className="text-sm">To pay <b className="num">{formatINR(net)}</b></span>
-          <Button tone="success" onClick={() => { if (pay()) onClose(); }}>Pay salary</Button>
+          <Button tone="success" disabled={busy || Boolean(sheet.run)} onClick={() => void pay()}>Pay salary</Button>
         </div>
       }
     >
       <div className="space-y-3">
+        {sheet.run ? <p role="alert" className="text-sm text-rose-700">This salary is already paid ({sheet.run.no}).</p> : null}
         <p className="text-sm">Earned {formatINR(sheet.earned)}: salary {formatINR(sheet.terms?.monthly ?? 0)}, cut {formatINR(sheet.cut)}, incentive {formatINR(sheet.incentive)}</p>
         <Field label="Bonus (optional)"><RupeeInput value={bonus} onChange={(e) => setBonus(e.target.value)} /></Field>
         {bonus.trim() ? <Field label="Bonus for"><input className={inputClass} value={bonusNote} onChange={(e) => setBonusNote(e.target.value)} placeholder="Diwali" /></Field> : null}
         <Field label="Take back from advance" hint={`Advance now ${formatINR(sheet.advance)}`}><RupeeInput value={advance} onChange={(e) => setAdvance(e.target.value)} /></Field>
         <PayFromSelect value={from} onChange={setFrom} />
+        {drawer.field}
       </div>
     </Modal>
   );
 }
 
-function TermsDialog({ staff, month, notify, onClose }: { staff: Staff; month: string; notify: Notify; onClose: () => void }) {
+function TermsDialog({ staff, month, terms: old, notify, onClose }: { staff: Staff; month: string; terms: PaySheet['terms']; notify: Notify; onClose: () => void }) {
   const me = useMe();
-  const [old] = useState(() => paySheet(me.id, staff.id, month).terms);
   const [monthly, setMonthly] = useState(old ? String(old.monthly / 100) : '');
   const [fromMonth, setFromMonth] = useState(month);
   const [joinedOn, setJoinedOn] = useState(old?.joinedOn ?? '');
+  const { busy, run } = useChange(notify);
+  const save = async () => {
+    const typed = () => ({ staffId: staff.id, monthly: amountOf(monthly, 'salary'), fromMonth, joinedOn });
+    const ok = LIVE ? await run(async () => (await saveTermsLive(typed()), 'Salary set')) : attempt(notify, () => (saveTerms(typed(), me.id), 'Salary set'));
+    if (ok) onClose();
+  };
   return (
     <Modal
       title={`Salary of ${staff.name}`}
       size="sm"
       onClose={onClose}
-      footer={<div className="flex justify-end"><Button tone="primary" onClick={() => { if (attempt(notify, () => (saveTerms({ staffId: staff.id, monthly: amountOf(monthly, 'salary'), fromMonth, joinedOn }, me.id), 'Salary set'))) onClose(); }}>Save salary</Button></div>}
+      footer={<div className="flex justify-end"><Button tone="primary" disabled={busy} onClick={() => void save()}>Save salary</Button></div>}
     >
       <div className="space-y-3">
         <Field label="Monthly salary"><RupeeInput value={monthly} onChange={(e) => setMonthly(e.target.value)} /></Field>

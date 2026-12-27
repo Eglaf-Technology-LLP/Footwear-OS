@@ -1,4 +1,5 @@
 /** Count, lot correction, transfers, reorder and offers on the live shop. */
+import { LIVE_MODULES } from '../../src/live/modules';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { NOTHING_PICKED, setTyped } from '../../src/data/lots';
 import { useOffers } from '../../src/data/offerStore';
@@ -126,7 +127,9 @@ it('corrects a lot, and refuses when it changed under the open window', async ()
 
 it('lets a counter ask for pairs, and only the person who asked cancel there', async () => {
   await as(shop.device, 'transfers', 'reorder', 'count');
-  expect(useLive.getState().modules).toEqual({ transfers: 'ready' });
+  // Points and online orders are always loaded on a counter; count and reorder never are.
+  const always = LIVE_MODULES.filter((m) => m.always && m.counter.length > 0).map((m) => [m.name, 'ready']);
+  expect(useLive.getState().modules).toEqual({ ...Object.fromEntries(always), transfers: 'ready' });
   const input = { from: d().locations[0]!.id, to: godown, note: 'Fair', lines: [{ variantId: variant('7'), qty: 4 }] };
   shop.lose.add('request_transfer');
   const asked = await act.askTransfer(input, person('Priya').id);

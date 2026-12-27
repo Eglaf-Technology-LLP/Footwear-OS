@@ -27,7 +27,16 @@ function storedUser(): { id: string; is_anonymous?: boolean } | null {
   }
 }
 
+/** The link in a "confirm your e-mail" message comes back here with its answer in the address. It must not stay there. */
+function noteFromLink(): string {
+  const { hash } = window.location;
+  if (!/access_token=|error_code=/.test(hash)) return '';
+  window.location.hash = '';
+  return hash.includes('error_code=') ? 'This link is used or too old. Try to log in; if that does not work, sign up again.' : 'Your e-mail is confirmed. Log in now.';
+}
+
 export async function boot(): Promise<void> {
+  const note = noteFromLink();
   if (navigator.locks && !(await holdTab())) return useLive.setState({ phase: 'other_tab' });
   // Ask the browser not to clear unsent bills when the disk is full.
   void navigator.storage?.persist?.().catch(() => false);
@@ -37,7 +46,7 @@ export async function boot(): Promise<void> {
   const { data } = await supabase().auth.getSession();
   const user = data.session?.user ?? storedUser();
   if (user) await theEngine().start(user.id, user.is_anonymous ?? false);
-  else useLive.setState({ phase: 'login' });
+  else useLive.setState({ phase: 'login', note });
 }
 
 /** Two tabs would give two bills the same number. The lock ends by itself when the tab closes. */
@@ -58,7 +67,42 @@ export async function login(email: string, password: string): Promise<void> {
     if (!error.status) throw new Error('No internet. The first login needs it.');
     throw new Error(error.message);
   }
+  useLive.setState({ note: '' }); // it was about the login page
   await theEngine().start(data.user.id);
+}
+
+/**
+ * A manager makes their own login with the code from the owner. 'confirm': the project asks for a
+ * confirmed e-mail first, so the code is entered after that.
+ */
+export async function signUpWithCode(email: string, password: string, code: string): Promise<'in' | 'confirm'> {
+  if (password.length < 8) throw new Error('The password must have at least 8 letters or digits');
+  const { data, error } = await supabase().auth.signUp({ email: email.trim(), password, options: { emailRedirectTo: window.location.origin } });
+  if (error) {
+    if (error.code === 'user_already_exists' || error.code === 'email_exists') throw new Error('This e-mail already has a login. Go back, log in, and enter the code there.');
+    if (error.code === 'signup_disabled') throw new Error('In Supabase, open Authentication, then Sign In / Providers, turn on "Allow new users to sign up", and try again');
+    if (!error.status) throw new Error('No internet. The first login needs it.');
+    throw new Error(error.message);
+  }
+  if (!data.session || !data.user) return 'confirm';
+  let refused = '';
+  try {
+    await redeem(code);
+  } catch (e) {
+    refused = e instanceof Error ? e.message : 'The code was not accepted';
+  }
+  await theEngine().start(data.user.id);
+  // The login exists now, so the code is entered again on the next screen.
+  if (refused) useLive.setState({ note: refused });
+  return 'in';
+}
+
+const redeem = async (code: string): Promise<void> => void readAnswer(await supabase().rpc('redeem_invite', { p_code: code }));
+
+/** For someone who is logged in but belongs to no shop yet. */
+export async function enterCode(code: string): Promise<void> {
+  await redeem(code);
+  await theEngine().sync({ force: true });
 }
 
 export const unsent = (): number => waiting(useOutbox.getState().items).length;

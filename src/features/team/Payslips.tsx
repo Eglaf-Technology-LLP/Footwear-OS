@@ -1,12 +1,15 @@
 import { useState } from 'react';
 import { MessageCircle, Printer } from 'lucide-react';
-import { Card, attempt, useMe, waLink, type Notify } from '../../components/kit';
+import { Card, attempt, useChange, useMe, waLink, type Notify } from '../../components/kit';
 import { Button, Modal, PrintPortal } from '../../components/ui';
+import { LIVE } from '../../data/mode';
 import { useData } from '../../data/store';
 import { canSeePay, monthName, payslipText, type PayRun } from '../../data/team';
 import { reverseSalary, useTeam } from '../../data/teamStore';
 import { formatINR } from '../../domain/money';
 import { isValidMobile, printWithPage } from '../../lib/util';
+import { reverseSalaryLive } from '../../live/actions/team';
+import { useDrawer } from '../../live/useDrawer';
 import { Field, inputClass } from '../stockin/Field';
 
 /** Salaries already paid: one person's, or everyone's for the owner. */
@@ -18,6 +21,13 @@ export function Payslips({ staffId, notify }: { staffId?: string; notify: Notify
   const runs = allRuns.filter((r) => (!staffId || r.staffId === staffId) && canSeePay(me, r.staffId));
   const [open, setOpen] = useState<PayRun | null>(null);
   const [reason, setReason] = useState('');
+  const { busy, run } = useChange(notify);
+  const drawer = useDrawer(open?.paidBy === 'drawer' && open.net > 0, 'Cash back into the drawer of');
+  const undo = async (r: PayRun) => {
+    const message = 'Salary undone. It can be paid again.';
+    const ok = LIVE ? await run(async () => (await reverseSalaryLive(r.id, reason, drawer.deviceId), message)) : attempt(notify, () => (reverseSalary(r.id, reason, me.id), message));
+    if (ok) setOpen(null);
+  };
   const nameOf = (id: string) => staff.find((s) => s.id === id)?.name ?? 'Staff';
   const mobile = staff.find((s) => s.id === open?.staffId)?.mobile;
   const text = open ? payslipText(open, { name: nameOf(open.staffId) }, shop) : '';
@@ -46,9 +56,10 @@ export function Payslips({ staffId, notify }: { staffId?: string; notify: Notify
             )}
           </div>
           {me.role === 'owner' ? (
-            <div className="mt-5 flex items-end gap-2 border-t border-slate-100 pt-3">
+            <div className="mt-5 flex flex-wrap items-end gap-2 border-t border-slate-100 pt-3">
+              {drawer.field}
               <Field label="Paid by mistake? Reason" className="flex-1"><input className={inputClass} value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
-              <Button tone="danger" onClick={() => { if (attempt(notify, () => (reverseSalary(open.id, reason, me.id), 'Salary undone. It can be paid again.'))) setOpen(null); }}>Undo salary</Button>
+              <Button tone="danger" disabled={busy} onClick={() => void undo(open)}>Undo salary</Button>
             </div>
           ) : null}
           <PrintPortal>

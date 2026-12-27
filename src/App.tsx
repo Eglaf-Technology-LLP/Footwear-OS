@@ -130,7 +130,8 @@ export function App() {
   const known = !connected || route === 'menu' || route === 'count' || Boolean(current);
 
   // A customer's link: no PIN, no shop screens.
-  if (route === 'catalog') return LIVE ? <p className="p-10 text-center text-slate-600">The online catalog is not open yet.</p> : <CatalogPage />;
+  // (The link of a live shop opens src/live/PublicShop.tsx before anyone is asked to log in, see main.tsx.)
+  if (route === 'catalog') return <CatalogPage />;
 
   return (
     <div className="flex h-full flex-col">

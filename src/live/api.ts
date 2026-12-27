@@ -37,7 +37,7 @@ interface Answer {
 
 /** The database writes money in paise: "owes only 50000" is ₹500. */
 const inRupees = (message: string) =>
-  message.replace(/(^Credit limit exceeded:|, limit|owes only|owes us only|drawer has only|credit note has only|^We owe .+ only|^Only(?= \d+ is left to pay)|already has(?= \d+ of advance)) (\d+)/g, (_, before: string, paise: string) => `${before} ${formatINR(Number(paise))}`);
+  message.replace(/(^Credit limit exceeded:|, limit|owes only|owes us only|drawer has only|credit note has only|^We owe .+ only|^Only(?= \d+ is left to pay)|already has(?= \d+ of advance)|^Not deleted:|credit note \S+ still has|^The pay is now|^The amount is now) (\d+)/g, (_, before: string, paise: string) => `${before} ${formatINR(Number(paise))}`);
 
 /** 401 is an old login (it is renewed by itself), 408, 429 and 5xx are passing troubles. */
 export function readAnswer({ data, error, status }: Answer): unknown {
@@ -68,6 +68,12 @@ export function supabase(): SupabaseClient {
   if (!SUPABASE) throw new Error('No Supabase project is set up');
   client ??= createClient(SUPABASE.url, SUPABASE.key, { auth: { storageKey: AUTH_KEY, detectSessionInUrl: false } });
   return client;
+}
+
+/** For a customer who opens the catalog link: no login, whoever uses this browser. */
+export function visitorClient(): SupabaseClient {
+  if (!SUPABASE) throw new Error('No Supabase project is set up');
+  return createClient(SUPABASE.url, SUPABASE.key, { auth: { storageKey: 'foslive-visitor', persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
 }
 
 /** A second client with its own login, kept only in memory. Used to make the login of a counter. */
