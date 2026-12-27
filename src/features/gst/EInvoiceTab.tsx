@@ -25,13 +25,16 @@ function PlaceFields({ who, value, onChange }: { who: string; value: Place; onCh
   );
 }
 
-export function EInvoiceTab({ g, bills, notify }: { g: GstMonth; bills: readonly Bill[]; notify: Notify }) {
+/** firmIds: the firms of the chosen GST number. Missing on an older database: the firm of the place in Settings. */
+export function EInvoiceTab({ g, bills, firmIds, notify }: { g: GstMonth; bills: readonly Bill[]; firmIds?: readonly string[] | undefined; notify: Notify }) {
   const shopSettings = useData((s) => s.settings);
   const snapshot = useLive((s) => s.snapshot);
-  const firmId = snapshot?.locations.find((l) => l.id === shopSettings.locationId)?.firm_id;
+  const home = snapshot?.locations.find((l) => l.id === shopSettings.locationId)?.firm_id;
+  const firmId = !firmIds || firmIds.includes(home ?? '') ? home : firmIds[0];
   const firm = snapshot?.firms.find((f) => f.id === firmId);
   // The portal wants the name on the GST certificate, which may differ from the name on the board.
-  const settings = firm ? { ...shopSettings, businessName: firm.legal_name } : shopSettings;
+  const settings = firm ? { ...shopSettings, businessName: firm.legal_name, gstin: firm.gstin ?? '', stateCode: firm.state_code, ...(firmId === home ? {} : { address: firm.address ?? '' }) } : shopSettings;
+  const shopKey = firmId === home || !firmId ? 'shop' : firmId;
   const parties = useData((s) => s.parties);
   const { places, savePlace } = useGst();
   // Live, what is typed stays here until it is saved for everyone.
@@ -46,14 +49,14 @@ export function EInvoiceTab({ g, bills, notify }: { g: GstMonth; bills: readonly
   const doc = g.b2b.find((x) => x.id === billId);
   const bill = bills.find((b) => b.id === billId);
   const placeOf = (id: string, address: string | undefined): Place => typed[id] ?? places[id] ?? { address: address ?? '', city: '', pin: pinIn(address) };
-  const shop = placeOf('shop', settings.address);
+  const shop = placeOf(shopKey, settings.address);
   const buyer = placeOf(doc?.party?.id ?? '', doc?.party?.address);
   const setPlace = (id: string, p: Place) => (LIVE ? setTyped({ ...typed, [id]: p }) : savePlace(id, p));
   const buyerId = doc?.party?.id ?? '';
   const keepPlaces = () =>
     void run(async () => {
-      await savePlaces(typed.shop ?? null, typed[buyerId] ? { id: buyerId, place: typed[buyerId] } : null);
-      setTyped(({ shop: _shop, [buyerId]: _buyer, ...others }) => others);
+      await savePlaces(typed[shopKey] ?? null, typed[buyerId] ? { id: buyerId, place: typed[buyerId] } : null, firmId);
+      setTyped(({ [shopKey]: _shop, [buyerId]: _buyer, ...others }) => others);
       return 'Addresses saved';
     });
   const set = (patch: Partial<Transport>) => setT({ ...t, ...patch });
@@ -99,9 +102,9 @@ export function EInvoiceTab({ g, bills, notify }: { g: GstMonth; bills: readonly
         </Field>
         {doc && bill ? (
           <>
-            <PlaceFields who="Shop" value={shop} onChange={(p) => setPlace('shop', p)} />
+            <PlaceFields who="Shop" value={shop} onChange={(p) => setPlace(shopKey, p)} />
             <PlaceFields who="Customer" value={buyer} onChange={(p) => setPlace(buyerId, p)} />
-            {typed.shop || typed[buyerId] ? <Button disabled={busy} onClick={keepPlaces}>Save the addresses for next time</Button> : null}
+            {typed[shopKey] || typed[buyerId] ? <Button disabled={busy} onClick={keepPlaces}>Save the addresses for next time</Button> : null}
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" checked={withTransport} onChange={(e) => setWithTransport(e.target.checked)} />
               Add transport details for the e-way bill{doc.value > EWAY_LIMIT ? ' (this bill is over the limit)' : ''}

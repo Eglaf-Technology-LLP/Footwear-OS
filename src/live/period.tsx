@@ -37,7 +37,7 @@ export function loadError(e: unknown): string {
 interface Got<A> { key: string; stamp: string; answer: A; at: string }
 
 /** One question about a period, kept until the period or the shop changes. */
-function useAnswer<A extends { stamp: string }>(fn: string, period: Period | null) {
+export function useAnswer<A extends { stamp: string }>(fn: string, period: Period | null) {
   const stamp = useLive((s) => s.snapshot?.stamp);
   const online = useLive((s) => s.online);
   const key = period ? `${period.from}/${period.to}` : '';

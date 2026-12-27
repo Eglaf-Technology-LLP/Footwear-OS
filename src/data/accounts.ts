@@ -2,6 +2,7 @@ import { ACCOUNTS, type AccountId, type Voucher, type VoucherLine } from '../dom
 import { formatINR, type Paise } from '../domain/money';
 import { expectedCash } from '../domain/shift';
 import { dayOf, type Period } from './period';
+import { localDay } from './purchase';
 import { findOpenShift, shiftFigures } from './selectors';
 import { useData, type DataState } from './store';
 import type { CashMovement } from './types';
@@ -33,6 +34,8 @@ export interface EntryInput {
   mode: EntryMode;
   amount: Paise | null;
   note: string;
+  /** YYYY-MM-DD, only for an older day than today. */
+  day?: string;
 }
 
 const REVERSED = 'rev:';
@@ -62,6 +65,9 @@ export function saveEntry(input: EntryInput, staffId: string): Voucher {
   const note = input.note.trim();
   if ((input.kind === 'other_expense' || input.kind === 'other_income') && note.length < 3) throw new Error('Write what it was for');
   if (kind.cashOnly && input.mode === 'bank') throw new Error('Choose which cash went to or came from the bank');
+  if (input.day && input.day > localDay()) throw new Error('The date is in the future');
+  const at = input.day && input.day !== localDay() ? new Date(`${input.day}T12:00:00`).toISOString() : undefined;
+  if (at && input.mode === 'drawer') throw new Error('Cash of the counter drawer moves today. For an older day choose another way of paying.');
   if (input.mode === 'drawer' && kind.direction === 'out') requireDrawerCash(d, input.amount);
   return d.recordMoney({
     direction: kind.direction,
@@ -71,6 +77,7 @@ export function saveEntry(input: EntryInput, staffId: string): Voucher {
     text: note ? `${kind.label}: ${note}` : kind.label,
     staffId,
     ...(input.mode === 'outside' ? { outsideDrawer: true } : {}),
+    ...(at ? { at } : {}),
   });
 }
 

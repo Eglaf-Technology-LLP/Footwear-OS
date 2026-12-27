@@ -11,25 +11,42 @@ import { useData } from '../../data/store';
 import { STATES } from '../../domain/gstin';
 import { formatINR } from '../../domain/money';
 import { formatDate } from '../../lib/util';
-import { useLive } from '../../live/engine';
+import { creditChain, creditOf, gstr3b, inwardOf, keptReturn, moneyToPay, papersFor, plus, type GstPapers, type Registration } from '../../data/gstBooks';
+import type { Settings } from '../../data/types';
+import { useFirmOfPlace, useGstPapers, useRegistrations } from '../../live/gstPapers';
 import { Loaded, usePapers } from '../../live/period';
 import { Field, inputClass } from '../stockin/Field';
 import { EInvoiceTab } from './EInvoiceTab';
+import { Gst3bTab } from './Gst3bTab';
+import { MatchTab } from './MatchTab';
+import { monthName, type GstDesk } from './parts';
+import { PurchaseRegister, SalesRegister } from './RegisterTabs';
+import { SetupTab } from './SetupTab';
+import { YearTab } from './YearTab';
 
 const TABS = [
   { id: 'summary', label: 'Summary' },
+  { id: '3b', label: 'GSTR-3B' },
+  { id: 'sales', label: 'Sales register' },
+  { id: 'purchases', label: 'Purchase register' },
+  { id: '2b', label: 'GSTR-2B match' },
+  { id: 'year', label: 'Year and CA pack' },
   { id: 'b2b', label: 'B2B' },
   { id: 'b2c', label: 'B2C' },
   { id: 'notes', label: 'Credit notes' },
   { id: 'hsn', label: 'HSN' },
   { id: 'series', label: 'Bill numbers' },
   { id: 'einvoice', label: 'E-invoice and e-way' },
+  { id: 'setup', label: 'Dates and setup' },
 ] as const;
 type TabId = (typeof TABS)[number]['id'];
+/** A composition shop files no GSTR-1 or 3B and takes no credit. */
+const COMPOSITION_TABS: TabId[] = ['summary', 'purchases', 'setup'];
+/** These need the papers of migration 20261227001600. */
+const NEW_TABS: TabId[] = ['3b', 'sales', 'purchases', '2b', 'year', 'setup'];
 
 const day = (d: string) => <span className="whitespace-nowrap">{formatDate(`${d}T12:00:00`)}</span>;
 const place = (pos: string) => (pos ? `${STATES[pos] ?? ''} (${pos})` : 'Not known');
-const monthName = (m: string) => new Date(`${m}-01T12:00:00`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
 
 interface TaxCells {
   taxable: number;
@@ -85,72 +102,116 @@ function Hsn({ rows }: { rows: readonly HsnRow[] }) {
 
 export function GstPage({ notify }: ModuleProps) {
   const settings = useData((s) => s.settings);
+  const { all, here } = useRegistrations();
+  const [chosen, setChosen] = useState('');
   const [month, setMonth] = useState(() => localDay().slice(0, 7));
   const [tab, setTab] = useState<TabId>('summary');
+  const facts = useGstPapers(month);
+  // The database may be older than this page. Then it shows what it did before: all numbers together.
+  const old = facts.data === null && facts.error !== null;
+  const r = all.find((x) => x.key === chosen) ?? here;
+  const composition = old ? settings.composition : r.composition;
   // A composition shop files for a quarter.
-  const view = usePapers(settings.composition ? compositionQuarter({ bills: [], salesReturns: [] }, month).quarter : monthPeriod(month));
-  const numbers = useLive((s) => new Set(s.snapshot?.firms.map((f) => f.gstin)).size);
+  const view = usePapers(composition ? compositionQuarter({ bills: [], salesReturns: [] }, month).quarter : monthPeriod(month));
 
   return (
-    <Page icon={ReceiptText} title="GST" hint={`GSTIN ${settings.gstin}`}>
-      <Field label="Month" className="max-w-48">
-        <input type="month" className={inputClass} value={month} max={localDay().slice(0, 7)} onChange={(e) => e.target.value && setMonth(e.target.value)} />
-      </Field>
+    <Page icon={ReceiptText} title="GST" hint={`GSTIN ${old ? settings.gstin : r.gstin}`}>
+      <div className="flex flex-wrap gap-3">
+        <Field label="Month" className="w-48">
+          <input type="month" className={inputClass} value={month} max={localDay().slice(0, 7)} onChange={(e) => e.target.value && setMonth(e.target.value)} />
+        </Field>
+        {all.length > 1 && !old ? (
+          <Field label="GST number" className="w-80">
+            <select className={inputClass} value={r.key} onChange={(e) => setChosen(e.target.value)}>
+              {all.map((x) => <option key={x.key} value={x.key}>{x.gstin || 'No GSTIN'}, {x.name}</option>)}
+            </select>
+          </Field>
+        ) : null}
+      </div>
       <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
         Your CA must check these files before filing. This page does not send anything: uploading needs your login on the GST portal, or an account with a GST provider.
       </p>
-      {numbers > 1 ? <p className="rounded-xl bg-rose-50 p-3 text-sm text-rose-900">This shop has {numbers} GST numbers. The figures here are of all of them together, so do not file them as they are.</p> : null}
-      <Loaded view={view}>{(papers) => <Month papers={papers} month={month} tab={tab} onTab={setTab} notify={notify} />}</Loaded>
+      {old ? <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-900">{facts.error} Until then GSTR-3B, the registers, GSTR-2B and the year are not here.</p> : null}
+      {old && all.length > 1 ? <p className="rounded-xl bg-rose-50 p-3 text-sm text-rose-900">This shop has {all.length} GST numbers. The figures here are of all of them together, so do not file them as they are.</p> : null}
+      {old ? <Loaded view={view}>{(papers) => <Month papers={papers} month={month} tab={tab} onTab={setTab} notify={notify} />}</Loaded> : (
+        <Loaded view={facts}>
+          {(p) => <Loaded view={view}>{(papers) => <OneNumber papers={papers} p={p} r={r} many={all.length > 1} month={month} tab={tab} onTab={setTab} notify={notify} />}</Loaded>}
+        </Loaded>
+      )}
     </Page>
   );
 }
 
-function Month({ papers, month, tab, onTab, notify }: { papers: Papers; month: string; tab: TabId; onTab: (t: TabId) => void; notify: Notify }) {
-  const g = useMemo(() => gstMonth(papers, month), [papers, month]);
+interface MonthProps {
+  papers: Papers;
+  month: string;
+  tab: TabId;
+  onTab: (t: TabId) => void;
+  notify: Notify;
+}
+
+/** The papers and the credit of one GST number. */
+function OneNumber({ papers, p, r, many, ...rest }: MonthProps & { p: GstPapers; r: Registration; many: boolean }) {
+  const { month, notify } = rest;
+  const firmOfPlace = useFirmOfPlace();
+  const mine = useMemo(() => papersFor(papers, r, firmOfPlace, p.bill_firms), [papers, r, firmOfPlace, p]);
+  const desk = useMemo((): GstDesk => {
+    const rows = inwardOf(p.inward, r, papers.parties);
+    return { p, r, many, rows, month, notify, chain: creditChain(p, r, papers.parties, month), g: gstMonth(mine, month, creditOf(rows, month)) };
+  }, [p, r, many, papers, mine, month, notify]);
+  return <Month {...rest} papers={mine} desk={desk} />;
+}
+
+function Month({ papers, month, tab, onTab, notify, desk }: MonthProps & { desk?: GstDesk }) {
+  const g = useMemo(() => desk?.g ?? gstMonth(papers, month), [desk, papers, month]);
   // A shop that changed to composition in the middle of a year still files GSTR-1 for its older months.
   const composition = papers.settings.composition && g.bills.length === 0 && g.notes.length === 0;
+  const tabs = TABS.filter((t) => (desk || !NEW_TABS.includes(t.id)) && (!composition || COMPOSITION_TABS.includes(t.id)));
+  const open = tabs.some((t) => t.id === tab) ? tab : 'summary';
   return (
     <>
-      {composition ? <Composition papers={papers} month={month} /> : (
+      {tabs.length > 1 && !(composition && !desk) ? <Tabs value={open} options={tabs} onChange={onTab} /> : null}
+      {open === 'summary' ? (composition ? <Composition papers={papers} month={month} /> : <Summary g={g} settings={papers.settings} desk={desk} />) : null}
+      {desk && open === '3b' ? <Gst3bTab desk={desk} /> : null}
+      {desk && open === 'sales' ? <SalesRegister desk={desk} /> : null}
+      {desk && open === 'purchases' ? <PurchaseRegister desk={desk} /> : null}
+      {desk && open === '2b' ? <MatchTab desk={desk} /> : null}
+      {desk && open === 'year' ? <YearTab desk={desk} /> : null}
+      {desk && open === 'setup' ? <SetupTab p={desk.p} r={desk.r} month={month} notify={notify} /> : null}
+      {open === 'b2b' ? <Docs rows={g.b2b} empty="No bills to customers with a GSTIN this month." /> : null}
+      {open === 'b2c' ? <B2c g={g} /> : null}
+      {open === 'notes' ? (
         <>
-          <Tabs value={tab} options={TABS} onChange={onTab} />
-          {tab === 'summary' ? <Summary g={g} /> : null}
-          {tab === 'b2b' ? <Docs rows={g.b2b} empty="No bills to customers with a GSTIN this month." /> : null}
-          {tab === 'b2c' ? <B2c g={g} /> : null}
-          {tab === 'notes' ? (
-            <>
-              <Docs rows={g.notes} empty="No returns this month." />
-              <p className="text-sm text-slate-600">Returns of customers with a GSTIN and of large bills to other states go in the file one by one. All others are taken off the B2C total.</p>
-            </>
-          ) : null}
-          {tab === 'hsn' ? (
-            <>
-              <h2 className="text-sm font-semibold">Sold to customers with a GSTIN</h2>
-              <Hsn rows={g.hsnB2b} />
-              <h2 className="text-sm font-semibold">Sold to everyone else</h2>
-              <Hsn rows={g.hsnB2c} />
-              <p className="text-sm text-slate-600">Less returns. A shop with yearly sales over ₹5 crore needs 6-digit HSN codes; change them on the design.</p>
-            </>
-          ) : null}
-          {tab === 'series' ? (
-            <Table
-              rows={g.series}
-              keyOf={(r) => r.from}
-              empty="No bills this month."
-              columns={[
-                { head: 'Document', cell: (r) => (r.nature === 'invoice' ? 'Bills' : 'Credit notes') },
-                { head: 'From', cell: (r) => r.from },
-                { head: 'To', cell: (r) => r.to },
-                { head: 'Total', right: true, cell: (r) => r.total },
-                { head: 'Cancelled', right: true, cell: (r) => r.cancelled.length },
-                { head: 'Issued', right: true, cell: (r) => r.total - r.cancelled.length },
-                { head: 'Cancelled numbers', cell: (r) => r.cancelled.join(', ') || 'None' },
-              ]}
-            />
-          ) : null}
-          {tab === 'einvoice' ? <EInvoiceTab g={g} bills={papers.bills} notify={notify} /> : null}
+          <Docs rows={g.notes} empty="No returns this month." />
+          <p className="text-sm text-slate-600">Returns of customers with a GSTIN and of large bills to other states go in the file one by one. All others are taken off the B2C total.</p>
         </>
-      )}
+      ) : null}
+      {open === 'hsn' ? (
+        <>
+          <h2 className="text-sm font-semibold">Sold to customers with a GSTIN</h2>
+          <Hsn rows={g.hsnB2b} />
+          <h2 className="text-sm font-semibold">Sold to everyone else</h2>
+          <Hsn rows={g.hsnB2c} />
+          <p className="text-sm text-slate-600">Less returns. A shop with yearly sales over ₹5 crore needs 6-digit HSN codes; change them on the design.</p>
+        </>
+      ) : null}
+      {open === 'series' ? (
+        <Table
+          rows={g.series}
+          keyOf={(x) => x.from}
+          empty="No bills this month."
+          columns={[
+            { head: 'Document', cell: (x) => (x.nature === 'invoice' ? 'Bills' : 'Credit notes') },
+            { head: 'From', cell: (x) => x.from },
+            { head: 'To', cell: (x) => x.to },
+            { head: 'Total', right: true, cell: (x) => x.total },
+            { head: 'Cancelled', right: true, cell: (x) => x.cancelled.length },
+            { head: 'Issued', right: true, cell: (x) => x.total - x.cancelled.length },
+            { head: 'Cancelled numbers', cell: (x) => x.cancelled.join(', ') || 'None' },
+          ]}
+        />
+      ) : null}
+      {open === 'einvoice' ? <EInvoiceTab key={desk?.r.key} g={g} bills={papers.bills} firmIds={desk?.r.firmIds} notify={notify} /> : null}
     </>
   );
 }
@@ -176,15 +237,24 @@ const FILES = [
   ['hsn_b2b', 'HSN, B2B'], ['hsn_b2c', 'HSN, B2C'], ['docs', 'Bill numbers'],
 ] as const;
 
-function Summary({ g }: { g: GstMonth }) {
-  const settings = useData((s) => s.settings);
+function Summary({ g, settings, desk }: { g: GstMonth; settings: Settings; desk: GstDesk | undefined }) {
+  // With the credit of earlier months, when it is known.
+  const r3 = desk ? gstr3b(g, desk.rows, desk.r, desk.chain.opening, keptReturn(desk.p, desk.r, g.month)?.figures.typed) : null;
   const csv = gstCsv(g);
   const heads = (h: { cgst: number; sgst: number; igst: number }) => h.cgst + h.sgst + h.igst;
   const rows = [
     { label: 'GST on sales, less returns (3.1 a)', ...g.output },
-    { label: 'GST paid on purchases (4 A)', ...g.input },
-    { label: 'To pay in money', ...g.payable.cash },
-    { label: 'Input GST left for next month', ...g.payable.left },
+    ...(r3 ? [
+      { label: 'GST on bills under reverse charge (3.1 d)', ...r3.reverse },
+      { label: 'Credit from the month before', ...r3.opening },
+      { label: 'Credit of this month (4 C)', ...r3.credit.net },
+      { label: 'To pay in money', ...plus(r3.cash, r3.reverse) },
+      { label: 'Input GST left for next month', ...r3.left },
+    ] : [
+      { label: 'GST paid on purchases (4 A)', ...g.input },
+      { label: 'To pay in money', ...g.payable.cash },
+      { label: 'Input GST left for next month', ...g.payable.left },
+    ]),
   ];
   return (
     <>
@@ -197,7 +267,7 @@ function Summary({ g }: { g: GstMonth }) {
         <Stat label="Taxable sales" value={formatINR(g.output.taxable)} hint={`${count(g.bills.length, 'bill')}, ${count(g.notes.length, 'return')}`} />
         <Stat label="GST on sales" value={formatINR(heads(g.output))} />
         <Stat label="GST on purchases" value={formatINR(heads(g.input))} />
-        <Stat label="GST to pay" value={formatINR(heads(g.payable.cash))} />
+        <Stat label="GST to pay" value={formatINR(r3 ? moneyToPay(r3) : heads(g.payable.cash))} />
       </div>
       <Card title={`GSTR-3B, ${monthName(g.month)}`}>
         <Table
@@ -211,7 +281,10 @@ function Summary({ g }: { g: GstMonth }) {
             { head: 'IGST', right: true, cell: (r) => formatINR(r.igst) },
           ]}
         />
-        <p className="mt-2 text-xs text-slate-500">Only what is entered here. Input GST carried from last month, GST on expenses and purchases missing from GSTR-2B are not counted.</p>
+        <p className="mt-2 text-xs text-slate-500">
+          {r3 ? 'Only what is entered here. The whole form, with interest and late fee, is on the tab GSTR-3B. Compare the credit with GSTR-2B before claiming it.'
+            : 'Only what is entered here. Input GST carried from last month, GST on expenses and purchases missing from GSTR-2B are not counted.'}
+        </p>
       </Card>
       <Card title="By rate, less returns">
         <Table rows={g.rates} keyOf={(r) => String(r.rate)} empty="Nothing this month." columns={[{ head: 'Rate', cell: (r) => `${r.rate}%` }, ...taxColumns]} />
