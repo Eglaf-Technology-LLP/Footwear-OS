@@ -35,7 +35,7 @@ The app opens and makes bills with no internet once it has been opened online (p
 
 Not done:
 
-- **Supabase**: the live app is tested on a stand-in for Supabase with the real migrations. On the real project, billing and stock have been used; all migrations up to 002000 are installed there; 002100 (gift vouchers, deliveries, combo and coupon offers, unusual activity) is still to be run. The parts of 001500 and later have not been used there yet. The camera was tested with a film in place of a camera, not yet with a real phone and a printed tag.
+- **Supabase**: the live app is tested on a stand-in for Supabase with the real migrations. On the real project, billing and stock have been used; all migrations up to 002100 are installed there. The parts of 001500 and later have not been used there yet. The camera was tested with a film in place of a camera, not yet with a real phone and a printed tag.
 - **Outside accounts**: WhatsApp messages open in WhatsApp for a person to send; e-way bill numbers are typed in; there is no payment gateway.
 - **Government and Tally files**: the GSTR-1 JSON, e-invoice JSON and Tally XML are built from the published field lists but have not been tried in the GST offline tool, the e-invoice portal or Tally. GSTR-2B matching has not been tried with a real file from the portal. The CA must check every file.
 - **Smaller gaps**: a saved wholesale order cannot be edited (close it and make a new one); a wedding order is delivered in one go; an import from Excel brings no opening balances; vendor orders carry no rate; there is no wholesale challan; a delivery charge paid by UPI is entered by hand; TDS is not handled; the backup file is not encrypted.
