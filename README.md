@@ -8,7 +8,7 @@ Billing, stock and staff control for footwear wholesale and retail businesses wi
 
 ## Status on 27 December 2026
 
-Every module below works in the demo, with all data in one browser. The counter, shifts, bills, approvals, stock entry, staff and settings also work live on Supabase, shared by all devices.
+Every module below works in the demo, with all data in one browser. The counter, shifts, bills, returns, udhaar, approvals, stock entry, staff and settings also work live on Supabase, shared by all devices.
 
 | Group | Modules |
 | --- | --- |
@@ -85,7 +85,7 @@ In **Settings**, fill in the shop details and change your own PIN, then use **St
 4. Open the app, log in as the owner and fill in the shop. **Settings** then lists what is left: PINs, first stock, first counter.
 5. On the shop computer, log in as the owner once and tap **Make this device a counter** in Settings. From then on it opens with PINs only.
 
-Connected: login, settings, staff and PINs, counters, stock in, tags, stock, counter, shift, bills, approvals. The other modules work in the demo only and are closed in the live shop. To connect one, move its actions from the refused list in `src/live/engine.ts` to its server functions (what they expect: [docs/decisions.md](docs/decisions.md), entries 23 and 24).
+Connected: login, settings, staff and PINs, counters, stock in, tags, stock, counter, shift, bills, approvals, exchange and return, parties and udhaar. The other modules work in the demo only and are closed in the live shop. To connect one, move its actions from the refused list in `src/live/engine.ts` to its server functions (what they expect: [docs/decisions.md](docs/decisions.md), entries 23 to 25).
 
 For wholesale invoices, and bills made from a manager's own login, add one office invoice series: a row in `devices` with `approved = true` and no `auth_user_id`.
 

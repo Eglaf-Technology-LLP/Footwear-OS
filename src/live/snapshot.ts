@@ -2,9 +2,11 @@ import { summarizeByRate, type PriceMode, type TaxRule } from '../domain/gst';
 import type { Offer } from '../domain/offers';
 import type { StaffRole } from '../domain/pricing';
 import type { NoteCounts } from '../domain/shift';
+import { allVouchers } from '../data/books';
+import type { AccountId, Voucher } from '../domain/ledger';
 import type { DataState } from '../data/store';
 import type {
-  ApprovalRequest, ApprovalStatus, AuditEvent, Bill, CashMovement, Design, Location, Party, PartyKind, PriceListId, Purchase, Settings, ShoeStyle, Shift, Staff,
+  ApprovalRequest, ApprovalStatus, AuditEvent, Bill, CashMovement, CreditNote, Design, Location, Party, PartyKind, PriceListId, Purchase, SalesReturn, Settings, ShoeStyle, Shift, Staff,
   StockMovement,
 } from '../data/types';
 import type { Queued } from './outbox';
@@ -31,6 +33,16 @@ interface SnapBill {
   }[];
   payments: { mode: Bill['payments'][number]['mode']; amount: number; reference: string | null }[];
 }
+interface SnapReturn {
+  id: string; return_no: string; fy: string; at: string; bill_id: string; bill_no: string; customer_id: string | null; customer_mobile: string | null;
+  created_by: string; shift_id: string | null; location_id: string; taxable: number; tax: number; total: number; reason: string; settle: SalesReturn['settle'];
+  lines: { line_no: number; batch_id: string; qty: number; rate: number; taxable: number; tax: number; gross: number; landed_cost: number; damaged: boolean }[];
+}
+/** What a buyer owes by age. Only for the owner's or a manager's login. */
+export interface SnapDue { party_id: string; d30: number; d60: number; d90: number; older: number; oldest_days: number }
+/** The answer of find_bills(). */
+export interface FoundBills { bills: SnapBill[]; returns: SnapReturn[] }
+
 interface BusinessSettings {
   price_code_word?: string; default_price_mode?: PriceMode; cash_out_limit?: number; tax_classes?: Record<string, TaxRule>; phone?: string; upi_vpa?: string;
 }
@@ -73,6 +85,14 @@ export interface Snapshot {
   cash: { id: string; shift_id: string; kind: 'in' | 'out'; amount: number; reason: string; staff_id: string; at: string }[];
   bills: SnapBill[];
   bill_seq: Record<string, number>;
+  // Missing while the database, or the answer kept on the device, is older than migration 20261227000900.
+  returns?: SnapReturn[];
+  credit_notes?: {
+    id: string; no: string; return_id: string; amount: number; balance: number; issued_at: string; expires_at: string; customer_mobile: string | null;
+  }[];
+  /** Positive: they owe us. A counter gets buyers only. */
+  accounts?: { party_id: string; account: AccountId; amount: number }[];
+  dues?: SnapDue[];
 }
 
 /** Every other answer of shop_snapshot(). */
@@ -139,6 +159,41 @@ function toBill(b: SnapBill, s: Snapshot, batches: Map<string, Snapshot['batches
   });
 }
 
+function toReturn(r: SnapReturn, batches: Map<string, Snapshot['batches'][number]>): SalesReturn {
+  return filled<SalesReturn>({
+    id: r.id, returnNo: r.return_no, fy: r.fy, at: iso(r.at), billId: r.bill_id, billNo: r.bill_no, customerId: r.customer_id, customerMobile: r.customer_mobile,
+    createdBy: r.created_by, shiftId: r.shift_id, locationId: r.location_id, taxable: r.taxable, tax: r.tax, total: r.total, reason: r.reason, settle: r.settle,
+    lines: r.lines.map((l) => ({
+      billLine: l.line_no - 1, variantId: batches.get(l.batch_id)?.variant_id ?? '', batchId: l.batch_id, qty: l.qty, rate: l.rate, taxable: l.taxable, tax: l.tax,
+      gross: l.gross, landedCost: l.landed_cost, damaged: l.damaged,
+    })),
+  });
+}
+
+export function readFound(found: FoundBills, s: Snapshot): { bills: Bill[]; returns: SalesReturn[] } {
+  const batches = new Map(s.batches.map((b) => [b.id, b]));
+  return { bills: found.bills.map((b) => toBill(b, s, batches)), returns: found.returns.map((r) => toReturn(r, batches)) };
+}
+
+/**
+ * The device holds only recent papers, so their sum is not what a party owes. One entry per party
+ * brings it to the balance of the server; what waits in the outbox then counts on top.
+ */
+function balancing(s: Snapshot, known: Omit<Parameters<typeof allVouchers>[0], 'vouchers'>): Voucher[] {
+  if (!s.accounts) return [];
+  const missing = new Map<string, { partyId: string; account: AccountId; amount: number }>();
+  const add = (partyId: string, account: AccountId, amount: number) => {
+    const key = `${partyId}:${account}`;
+    missing.set(key, { partyId, account, amount: (missing.get(key)?.amount ?? 0) + amount });
+  };
+  for (const a of s.accounts) add(a.party_id, a.account, a.amount);
+  for (const l of allVouchers({ ...known, vouchers: [] }).flatMap((v) => v.lines)) if (l.partyId) add(l.partyId, l.account, -l.amount);
+  return [...missing].filter(([, m]) => m.amount !== 0).map(([key, m]) => ({
+    id: `balance-${key}`, at: new Date(Date.now() - 46 * 86_400_000).toISOString(), kind: 'journal', text: 'All other entries',
+    lines: [{ account: m.account, amount: m.amount, partyId: m.partyId }, { account: 'capital', amount: -m.amount }],
+  }));
+}
+
 export type LiveData = Pick<
   DataState,
   | 'settings' | 'staff' | 'designs' | 'variants' | 'batches' | 'movements' | 'parties' | 'locations' | 'salesReturns' | 'creditNotes' | 'vouchers' | 'returnSeq'
@@ -183,6 +238,20 @@ export function buildState(s: Snapshot, photos: Photos, queue: readonly Queued[]
   const billSeq = { ...s.bill_seq };
   for (const [fy, n] of Object.entries(seq)) billSeq[fy] = Math.max(billSeq[fy] ?? 0, n);
 
+  const salesReturns = (s.returns ?? []).map((r) => toReturn(r, batchById));
+  const creditNotes = (s.credit_notes ?? []).map((n) => filled<CreditNote>({
+    id: n.id, no: n.no, returnId: n.return_id, amount: n.amount, issuedAt: iso(n.issued_at), expiresAt: iso(n.expires_at), customerMobile: n.customer_mobile,
+    used: n.amount - n.balance + newBills.flatMap((b) => b.payments).reduce((a, p) => a + (p.mode === 'credit_note' && p.reference === n.no ? p.amount : 0), 0),
+  }));
+  const batches: LiveData['batches'] = s.batches.map((b) => ({
+    id: b.id, variantId: b.variant_id, lotNo: b.lot_no, receivedAt: iso(b.received_at), landedCost: b.landed_cost, mrp: b.mrp, floorPrice: b.floor_price,
+    qtyReceived: b.qty_received, vendor: b.vendor,
+  }));
+  const purchases = s.purchases.map((p) => filled<Purchase>({
+    id: p.id, lotNo: p.lot_no, kind: p.kind, vendorId: p.vendor_id, vendorBillNo: p.vendor_bill_no, receivedOn: p.bill_date, freight: p.freight, packing: p.packing,
+    otherCharges: p.other_charges, gst: p.gst || undefined, settled: p.settled || undefined, createdBy: p.created_by, createdAt: iso(p.created_at),
+  }));
+
   const designs: Design[] = s.designs.map((d) => filled<Design>({
     id: d.id, designNo: d.design_no, name: d.name, category: d.category, occasion: d.occasion ?? '', style: d.style, colourHex: d.colour_hex,
     accentHex: d.accent_hex, taxClass: d.tax_class, hsn: d.hsn, searchTerms: d.search_terms, photos: d.photo_key ? photos[d.id]?.photos : undefined,
@@ -196,10 +265,7 @@ export function buildState(s: Snapshot, photos: Photos, queue: readonly Queued[]
     })),
     designs: over(designs, queue.flatMap((q) => (q.kind === 'design' ? [q.design] : []))),
     variants: s.variants.map((v) => ({ id: v.id, designId: v.design_id, variantNo: v.variant_no, size: v.size, colour: v.colour, listPrice: v.list_price, mrp: v.mrp })),
-    batches: s.batches.map((b) => ({
-      id: b.id, variantId: b.variant_id, lotNo: b.lot_no, receivedAt: iso(b.received_at), landedCost: b.landed_cost, mrp: b.mrp, floorPrice: b.floor_price,
-      qtyReceived: b.qty_received, vendor: b.vendor,
-    })),
+    batches,
     movements,
     parties: over(
       s.parties.map((p) => filled<Party>({
@@ -210,10 +276,7 @@ export function buildState(s: Snapshot, photos: Photos, queue: readonly Queued[]
       queue.flatMap((q) => (q.kind === 'party' && !known.has(q.party.id) ? [q.party] : [])),
     ),
     locations: s.locations.map((l) => ({ id: l.id, name: l.name, kind: (l.kind === 'godown' || l.kind === 'stall' ? l.kind : 'store') as Location['kind'] })),
-    purchases: s.purchases.map((p) => filled<Purchase>({
-      id: p.id, lotNo: p.lot_no, kind: p.kind, vendorId: p.vendor_id, vendorBillNo: p.vendor_bill_no, receivedOn: p.bill_date, freight: p.freight, packing: p.packing,
-      otherCharges: p.other_charges, gst: p.gst || undefined, settled: p.settled || undefined, createdBy: p.created_by, createdAt: iso(p.created_at),
-    })),
+    purchases,
     bills: over(bills, newBills),
     shifts,
     cashMovements: over(
@@ -222,8 +285,10 @@ export function buildState(s: Snapshot, photos: Photos, queue: readonly Queued[]
     ),
     audit: auditOf(bills, shifts),
     billSeq,
-    // Not connected to the database yet.
-    salesReturns: [], creditNotes: [], vouchers: [], returnSeq: {}, stockCounts: [], lotCorrections: [],
+    salesReturns, creditNotes,
+    vouchers: balancing(s, { bills, salesReturns, purchases, batches, stockCounts: [], shifts: [], cashMovements: [] }),
+    // Return numbers come from the server. Counts and corrections are not connected to the database yet.
+    returnSeq: {}, stockCounts: [], lotCorrections: [],
   };
 }
 

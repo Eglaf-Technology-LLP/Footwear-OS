@@ -1,14 +1,18 @@
 import { useMemo, useState } from 'react';
 import { Printer, Undo2 } from 'lucide-react';
-import { Card, Page, Table, attempt, useMe, type ModuleProps } from '../../components/kit';
+import { Card, Page, Table, attempt, useChange, useMe, useSenior, type ModuleProps } from '../../components/kit';
 import { Button, Modal, PrintPortal } from '../../components/ui';
 import { findByTag } from '../../data/cart';
+import { LIVE } from '../../data/mode';
 import { useCounter, useData } from '../../data/store';
 import type { Bill, CreditNote, SalesReturn } from '../../data/types';
 import { formatINR } from '../../domain/money';
 import { RETURN_DAYS, refundTotal, returnAmount, withinReturnDays } from '../../domain/returns';
 import { go, useRouteParam } from '../../lib/router';
 import { formatDate, formatDateTime, printWithPage } from '../../lib/util';
+import { theEngine } from '../../live/account';
+import { CounterSelect, OldDatabaseNote, useOfficeCounters } from '../../live/OfficeCounter';
+import { isCounter, useLive } from '../../live/engine';
 import { Field, inputClass } from '../stockin/Field';
 
 const REASONS = ['Size does not fit', 'Did not like it', 'Defect', 'Wrong pair given'];
@@ -17,9 +21,13 @@ const SETTLE = { credit_note: 'Credit note (exchange)', cash: 'Cash back', upi: 
 /** Pairs come back against their bill. An exchange is a credit note used on the next bill. */
 export function ReturnsPage({ notify }: ModuleProps) {
   const me = useMe();
-  const senior = me.role === 'owner' || me.role === 'manager';
-  const bills = useData((s) => s.bills);
+  const senior = useSenior();
+  const here = useData((s) => s.bills);
   const returns = useData((s) => s.salesReturns);
+  /** Live: bills of other counters and old ones, asked from the server. */
+  const [found, setFound] = useState<{ query: string; bills: Bill[]; returns: SalesReturn[] } | null>(null);
+  const { busy, run } = useChange(notify);
+  const bills = useMemo(() => (found ? [...here, ...found.bills.filter((b) => !here.some((x) => x.id === b.id))] : here), [here, found]);
   const notes = useData((s) => s.creditNotes);
   const variants = useData((s) => s.variants);
   const batches = useData((s) => s.batches);
@@ -31,19 +39,29 @@ export function ReturnsPage({ notify }: ModuleProps) {
 
   const matches = useMemo(() => {
     const q = query.trim().toUpperCase();
+    if (found?.query === q) return found.bills;
     if (q.length < 3) return [];
     const tag = findByTag(q, variants, batches);
     return bills
       .filter((b) => b.status === 'paid' && (b.billNo.includes(q) || b.customerMobile === q || (tag && b.lines.some((l) => l.batchId === tag.batch.id))))
       .slice(0, 8);
-  }, [query, bills, variants, batches]);
+  }, [query, bills, variants, batches, found]);
+  const search = () =>
+    void run(async () => {
+      const q = query.trim().toUpperCase();
+      const answer = await theEngine().findBills(q, findByTag(q, variants, batches)?.batch.id);
+      setFound({ query: q, ...answer });
+      return answer.bills.length === 0 ? 'No bill found on the server' : `${answer.bills.length} bill(s) found`;
+    });
 
   return (
     <Page icon={Undo2} title="Exchange and return" hint={`Within ${RETURN_DAYS} days with the bill. After that the owner or a manager decides.`}>
+      <OldDatabaseNote />
       {bill ? (
         <ReturnForm
           key={bill.id}
           bill={bill}
+          earlier={[...returns, ...(found?.returns ?? []).filter((r) => !returns.some((x) => x.id === r.id))].filter((r) => r.billId === bill.id)}
           senior={senior}
           staffId={me.id}
           notify={notify}
@@ -51,6 +69,7 @@ export function ReturnsPage({ notify }: ModuleProps) {
           onDone={(r) => {
             setChosen(null);
             setQuery('');
+            setFound(null);
             setDone(r);
           }}
         />
@@ -73,7 +92,10 @@ export function ReturnsPage({ notify }: ModuleProps) {
                 <span className="font-semibold">{formatINR(b.total)}</span>
               </button>
             ))}
-            {query.trim().length >= 3 && matches.length === 0 ? <p className="text-sm text-slate-500">No bill found.</p> : null}
+            {query.trim().length >= 3 && matches.length === 0 ? <p className="text-sm text-slate-500">No bill found{LIVE && found?.query !== query.trim().toUpperCase() ? ' on this device' : ''}.</p> : null}
+            {LIVE && query.trim() && found?.query !== query.trim().toUpperCase() ? (
+              <Button disabled={busy} onClick={search}>{busy ? 'Searching…' : 'Search old bills and other counters'}</Button>
+            ) : null}
           </div>
         </Card>
       )}
@@ -119,16 +141,17 @@ function useItemName() {
 }
 
 function ReturnForm({
-  bill, senior, staffId, notify, onClose, onDone,
+  bill, earlier, senior, staffId, notify, onClose, onDone,
 }: {
   bill: Bill;
+  /** What already came back on this bill. */
+  earlier: readonly SalesReturn[];
   senior: boolean;
   staffId: string;
   notify: ModuleProps['notify'];
   onClose: () => void;
   onDone: (r: { ret: SalesReturn; note?: CreditNote }) => void;
 }) {
-  const returns = useData((s) => s.salesReturns);
   const saveReturn = useData((s) => s.saveReturn);
   const itemName = useItemName();
   const [qty, setQty] = useState<Record<number, number>>({});
@@ -137,11 +160,27 @@ function ReturnForm({
   const [settle, setSettle] = useState<SalesReturn['settle']>('credit_note');
 
   const already = (i: number) =>
-    returns.filter((r) => r.billId === bill.id).flatMap((r) => r.lines).filter((l) => l.billLine === i).reduce((a, l) => a + l.qty, 0);
-  const picked = Object.entries(qty).filter(([, n]) => n > 0).map(([i, n]) => ({ billLine: Number(i), qty: n, damaged: damaged[Number(i)] ?? false }));
+    earlier.flatMap((r) => r.lines).filter((l) => l.billLine === i).reduce((a, l) => a + l.qty, 0);
+  // Live, pairs can come back at another counter while this form is open, so never more than are left.
+  const chosenQty = (i: number) => Math.min(qty[i] ?? 0, bill.lines[i]!.qty - already(i));
+  const picked = bill.lines.map((_, i) => ({ billLine: i, qty: chosenQty(i), damaged: damaged[i] ?? false })).filter((p) => p.qty > 0);
   const total = refundTotal(picked.reduce((a, p) => a + returnAmount(bill.lines[p.billLine]!, already(p.billLine), p.qty).gross, 0));
   const onUdhaar = bill.payments.some((p) => p.mode === 'credit');
   const late = !withinReturnDays(bill.billedAt);
+  const { office, counters } = useOfficeCounters(settle === 'cash');
+  const [device, setDevice] = useState('');
+  const deviceId = counters.find((d) => d.id === device)?.id ?? counters[0]?.id ?? '';
+  const { busy, run } = useChange(notify);
+  const save = () => {
+    const input = { billId: bill.id, lines: picked, reason, settle, staffId };
+    if (!LIVE) return void attempt(notify, () => onDone(saveReturn(input)));
+    void run(async () => {
+      if (office && !deviceId) throw new Error(settle === 'cash' ? 'No counter has an open shift, so there is no drawer to pay from' : 'Set up a counter first');
+      const done = await theEngine().takeReturn({ ...input, ...(office ? { deviceId } : {}) });
+      onDone(done);
+      return `Return ${done.ret.returnNo} saved`;
+    });
+  };
   const options = (Object.keys(SETTLE) as SalesReturn['settle'][]).filter((s) => (s === 'credit' ? onUdhaar : s === 'credit_note' || senior));
 
   return (
@@ -150,7 +189,7 @@ function ReturnForm({
       <div className="space-y-2">
         {bill.lines.map((l, i) => {
           const left = l.qty - already(i);
-          const n = qty[i] ?? 0;
+          const n = chosenQty(i);
           return (
             <div key={i} className="flex flex-wrap items-center gap-3 rounded-xl p-2 ring-1 ring-slate-200">
               <div className="min-w-0 flex-1">
@@ -191,7 +230,7 @@ function ReturnForm({
             ))}
           </datalist>
         </Field>
-        <Field label="Give back as" {...(senior ? {} : { hint: 'Money back needs the owner or a manager' })}>
+        <Field label="Give back as" {...(senior ? {} : { hint: LIVE ? "Money back is given from the owner's or a manager's own login" : 'Money back needs the owner or a manager' })}>
           <select className={inputClass} value={settle} onChange={(e) => setSettle(e.target.value as SalesReturn['settle'])}>
             {options.map((s) => (
               <option key={s} value={s}>
@@ -200,6 +239,7 @@ function ReturnForm({
             ))}
           </select>
         </Field>
+        {office ? <CounterSelect label={settle === 'cash' ? 'Cash from the drawer of' : 'Pairs taken back at'} counters={counters} value={deviceId} onChange={setDevice} /> : null}
       </div>
       <div className="mt-3 flex items-center justify-between gap-3">
         <span className="num text-lg font-bold">{formatINR(total)}</span>
@@ -207,10 +247,10 @@ function ReturnForm({
           <Button onClick={onClose}>Back</Button>
           <Button
             tone="primary"
-            disabled={picked.length === 0}
-            onClick={() => attempt(notify, () => onDone(saveReturn({ billId: bill.id, lines: picked, reason, settle, staffId })))}
+            disabled={picked.length === 0 || busy}
+            onClick={save}
           >
-            Take back
+            {busy ? 'Saving…' : 'Take back'}
           </Button>
         </div>
       </div>
@@ -223,6 +263,7 @@ function DoneDialog({ ret, note, onClose }: { ret: SalesReturn; note?: CreditNot
   const itemName = useItemName();
   const setNoteNo = useCounter((s) => s.setCreditNoteNo);
   const setMobile = useCounter((s) => s.setCustomerMobile);
+  const counter = useLive(isCounter);
   const paper = (
     <div className="mx-auto w-[72mm] bg-white font-mono text-[11px] leading-snug text-black">
       <div className="text-center">
@@ -257,7 +298,7 @@ function DoneDialog({ ret, note, onClose }: { ret: SalesReturn; note?: CreditNot
           <Button onClick={() => printWithPage('margin: 0')}>
             <Printer size={16} /> Print
           </Button>
-          {note && note.amount > note.used ? (
+          {note && note.amount > note.used && (!LIVE || counter) ? (
             <Button
               tone="primary"
               onClick={() => {

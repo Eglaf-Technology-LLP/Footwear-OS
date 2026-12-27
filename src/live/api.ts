@@ -1,5 +1,6 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { SUPABASE } from '../data/mode';
+import { formatINR } from '../domain/money';
 
 /**
  * An answer from the database, or none. refused: the server understood and said no, so sending the
@@ -34,13 +35,17 @@ interface Answer {
   status: number;
 }
 
+/** The database writes money in paise: "owes only 50000" is ₹500. */
+const inRupees = (message: string) =>
+  message.replace(/(^Credit limit exceeded:|, limit|owes only|owes us only|drawer has only|credit note has only) (\d+)/g, (_, before: string, paise: string) => `${before} ${formatINR(Number(paise))}`);
+
 /** 401 is an old login (it is renewed by itself), 408, 429 and 5xx are passing troubles. */
 export function readAnswer({ data, error, status }: Answer): unknown {
   if (!error) return data;
   const code = error.code ?? '';
   const passing = status === 0 || status === 401 || status === 408 || status === 429 || status >= 500 || code.startsWith('PGRST3');
   if (passing) throw new ServerError(status === 0 ? 'No internet' : `The server did not answer (${status})`, code, false);
-  throw new ServerError(error.message, code, true);
+  throw new ServerError(inRupees(error.message), code, true);
 }
 
 export function supabaseApi(db: SupabaseClient): Api {

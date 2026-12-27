@@ -1,15 +1,19 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { HandCoins, MessageCircle, Plus } from 'lucide-react';
-import { Page, PartySelect, Table, Tabs, attempt, downloadFile, toCsv, useMe, waLink, type ModuleProps } from '../../components/kit';
+import { Page, PartySelect, Table, Tabs, attempt, downloadFile, toCsv, useChange, useMe, useSenior, waLink, type ModuleProps } from '../../components/kit';
 import { Button, Modal, Stat } from '../../components/ui';
 import { isErased, searchCustomers } from '../../data/customers';
 import { allVouchers } from '../../data/books';
+import { LIVE } from '../../data/mode';
 import { parseRupees } from '../../data/purchase';
 import { useData } from '../../data/store';
 import type { Party, PartyKind, PriceListId } from '../../data/types';
-import { ageing, statement } from '../../domain/ageing';
+import { ageing, statement, type StatementRow } from '../../domain/ageing';
 import { formatINR } from '../../domain/money';
 import { formatDate, isValidMobile } from '../../lib/util';
+import { theEngine } from '../../live/account';
+import { useLive } from '../../live/engine';
+import { CounterSelect, OldDatabaseNote, useOfficeCounters } from '../../live/OfficeCounter';
 import { Field, RupeeInput, inputClass } from '../stockin/Field';
 
 const KINDS: { id: PartyKind; label: string }[] = [
@@ -25,7 +29,8 @@ const GSTIN = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
 /** Everyone the shop deals with, what they owe, and money received from them. */
 export function PartiesPage({ notify }: ModuleProps) {
   const me = useMe();
-  const senior = me.role === 'owner' || me.role === 'manager';
+  const senior = useSenior();
+  const dues = useLive((s) => s.snapshot?.dues);
   const data = useData();
   const [kind, setKind] = useState<PartyKind>('customer');
   const [query, setQuery] = useState('');
@@ -37,14 +42,16 @@ export function PartiesPage({ notify }: ModuleProps) {
     return data.parties.map((party) => {
       const rows = statement(books, party.id);
       const balance = rows[rows.length - 1]?.balance ?? 0;
-      const age = ageing(rows);
+      // Live, this device holds only recent papers, so the server says how old the udhaar is.
+      const d = dues?.find((x) => x.party_id === party.id);
+      const age = LIVE ? { d30: d?.d30 ?? 0, d60: d?.d60 ?? 0, d90: d?.d90 ?? 0, older: d?.older ?? 0, oldestDays: d?.oldest_days ?? 0 } : ageing(rows);
       return { party, rows, balance, age, late: balance > 0 && age.oldestDays > (party.creditDays ?? 0) };
     });
-  }, [data]);
+  }, [data, dues]);
 
   const q = query.trim().toLowerCase();
   // A salesperson finds one customer at a time; the whole list with dues is for the owner and manager.
-  const search = senior ? null : searchCustomers(data.parties, query, me.role);
+  const search = senior ? null : searchCustomers(data.parties, query, LIVE ? 'salesperson' : me.role);
   const found = new Set(search && 'list' in search ? search.list.map((p) => p.id) : []);
   const shown = accounts
     .filter((a) => a.party.kind === kind && !isErased(a.party) && (senior ? !q || a.party.name.toLowerCase().includes(q) || a.party.mobile?.includes(q) : found.has(a.party.id)))
@@ -77,6 +84,7 @@ export function PartiesPage({ notify }: ModuleProps) {
         </>
       }
     >
+      <OldDatabaseNote />
       {senior ? (
         <div className="grid grid-cols-2 gap-2">
           <Stat label="Customers owe us" value={formatINR(owedToUs, true)} />
@@ -93,7 +101,7 @@ export function PartiesPage({ notify }: ModuleProps) {
           { head: 'Name', cell: (a) => <button type="button" className="font-medium text-indigo-700 hover:underline" onClick={() => setOpen(a.party.id)}>{a.party.name}</button> },
           { head: 'Mobile', cell: (a) => <span className="num">{a.party.mobile ?? ''}</span> },
           { head: 'Balance', right: true, cell: (a) => <Balance value={a.balance} /> },
-          { head: 'Oldest', right: true, cell: (a) => (a.balance > 0 ? <span className={a.late ? 'font-semibold text-rose-700' : ''}>{a.age.oldestDays} days</span> : '') },
+          { head: 'Oldest', right: true, cell: (a) => (a.balance > 0 && (senior || !LIVE) ? <span className={a.late ? 'font-semibold text-rose-700' : ''}>{a.age.oldestDays} days</span> : '') },
           { head: 'Limit', right: true, cell: (a) => (a.party.creditLimit ? formatINR(a.party.creditLimit, true) : '') },
         ]}
       />
@@ -114,17 +122,58 @@ function AccountDialog({ account, notify, onEdit, onClose }: { account: Account;
   const me = useMe();
   const settings = useData((s) => s.settings);
   const recordMoney = useData((s) => s.recordMoney);
-  const { party, rows, balance, age } = account;
+  const { party, balance, age } = account;
+  const senior = useSenior();
   const [amount, setAmount] = useState('');
-  const [mode, setMode] = useState<'cash' | 'upi' | 'card'>('cash');
+  const [mode, setMode] = useState<'cash' | 'home' | 'upi' | 'bank' | 'card'>('cash');
   const [note, setNote] = useState('');
   const buyer = party.kind === 'customer' || party.kind === 'retailer';
 
+  // Live, the full account is on the server; until it comes, or with no internet, the recent papers are shown.
+  const [full, setFull] = useState<StatementRow[] | null>(null);
+  const [missing, setMissing] = useState(false);
+  useEffect(() => {
+    if (!LIVE) return;
+    let gone = false;
+    theEngine().statement(party.id).then(
+      (r) => {
+        if (gone) return;
+        setFull(r);
+        setMissing(false);
+      },
+      () => {
+        if (!gone) setMissing(true);
+      },
+    );
+    return () => void (gone = true);
+  }, [party.id, balance]);
+  const rows = full ?? account.rows;
+
+  const { office, counters } = useOfficeCounters(mode === 'cash');
+  const [device, setDevice] = useState('');
+  const deviceId = counters.find((d) => d.id === device)?.id ?? counters[0]?.id ?? '';
+  const { busy, run } = useChange(notify);
+  const typed = () => {
+    const paise = parseRupees(amount);
+    if (!paise) throw new Error('Enter an amount');
+    if (paise > balance) throw new Error(`${party.name} owes only ${formatINR(balance)}`);
+    return paise;
+  };
+  const receiveLive = () =>
+    void run(async () => {
+      const paise = typed();
+      if (mode === 'bank' && !note.trim()) throw new Error('Enter the bank reference or cheque number');
+      if (office && mode === 'cash' && !deviceId) throw new Error('No counter has an open shift. Choose "Cash kept outside the counter" if it did not go into a drawer.');
+      await theEngine().takeMoney({ partyId: party.id, amount: paise, how: mode, reference: note, staffId: me.id, ...(office && mode === 'cash' ? { deviceId } : {}) });
+      setAmount('');
+      setNote('');
+      return `${formatINR(paise)} received from ${party.name}`;
+    });
+
   const receive = () =>
     attempt(notify, () => {
-      const paise = parseRupees(amount);
-      if (!paise) throw new Error('Enter an amount');
-      if (paise > balance) throw new Error(`${party.name} owes only ${formatINR(balance)}`);
+      const paise = typed();
+      if (mode === 'home' || mode === 'bank') return;
       recordMoney({ direction: 'in', mode, amount: paise, account: 'debtors', partyId: party.id, text: `Received from ${party.name}${note.trim() ? `: ${note.trim()}` : ''}`, staffId: me.id });
       setAmount('');
       setNote('');
@@ -132,7 +181,7 @@ function AccountDialog({ account, notify, onEdit, onClose }: { account: Account;
     });
 
   return (
-    <Modal title={party.name} size="lg" onClose={onClose} footer={<div className="flex justify-end gap-2"><Button onClick={onEdit}>Change details</Button></div>}>
+    <Modal title={party.name} size="lg" onClose={onClose} {...(LIVE && !senior ? {} : { footer: <div className="flex justify-end gap-2"><Button onClick={onEdit}>Change details</Button></div> })}>
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Balance value={balance} />
@@ -147,7 +196,7 @@ function AccountDialog({ account, notify, onEdit, onClose }: { account: Account;
             </a>
           ) : null}
         </div>
-        {balance > 0 ? (
+        {balance > 0 && (senior || !LIVE) ? (
           <p className="num text-xs text-slate-600">
             0-30 days {formatINR(age.d30, true)} · 31-60 {formatINR(age.d60, true)} · 61-90 {formatINR(age.d90, true)} · older {formatINR(age.older, true)}
           </p>
@@ -157,15 +206,19 @@ function AccountDialog({ account, notify, onEdit, onClose }: { account: Account;
             <Field label="Amount received"><RupeeInput value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
             <Field label="How">
               <select className={inputClass} value={mode} onChange={(e) => setMode(e.target.value as typeof mode)}>
-                <option value="cash">Cash</option>
-                <option value="upi">UPI or bank</option>
+                <option value="cash">{office ? 'Cash into a counter drawer' : 'Cash'}</option>
+                {office ? <option value="home">Cash kept outside the counter</option> : null}
+                <option value="upi">{LIVE ? 'UPI' : 'UPI or bank'}</option>
+                {LIVE ? <option value="bank">Bank transfer or cheque</option> : null}
                 <option value="card">Card</option>
               </select>
             </Field>
-            <Field label="Note"><input className={inputClass} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
-            <Button tone="primary" onClick={receive}>Receive</Button>
+            <Field label={LIVE ? 'Reference (UPI, cheque)' : 'Note'}><input className={inputClass} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+            <Button tone="primary" disabled={busy} onClick={LIVE ? receiveLive : receive}>{busy ? 'Saving…' : 'Receive'}</Button>
+            {office && mode === 'cash' ? <CounterSelect label="Into the drawer of" counters={counters} value={deviceId} onChange={setDevice} /> : null}
           </section>
         ) : null}
+        {LIVE && !full ? <p className="text-xs text-slate-500">{missing ? 'The full account could not be loaded. These are only the recent papers on this device; the balance above is right as of the last time the server was heard.' : 'Loading the full account…'}</p> : null}
         <Table
           rows={[...rows].reverse()}
           keyOf={(r) => r.id}
@@ -191,32 +244,45 @@ function PartyDialog({ party, kind, senior, notify, onClose }: { party: Party | 
   const [days, setDays] = useState(party?.creditDays ? String(party.creditDays) : '');
   const text = (key: 'name' | 'mobile' | 'gstin' | 'address') => ({ className: inputClass, value: p[key] ?? '', onChange: (e: { target: { value: string } }) => setP({ ...p, [key]: e.target.value }) });
 
-  const save = () =>
+  const { busy, run } = useChange(notify);
+  const checked = (): Omit<Party, 'id'> & { id?: string } => {
+    const { mobile: m, gstin: g, address: a, ...rest } = p;
+    const mobile = m?.trim();
+    const gstin = g?.trim().toUpperCase();
+    if (mobile && !isValidMobile(mobile)) throw new Error('Mobile must be 10 digits, starting 6 to 9');
+    if (gstin && !GSTIN.test(gstin)) throw new Error('This GSTIN is not in the right format');
+    const creditLimit = limit.trim() ? parseRupees(limit) : 0;
+    if (creditLimit === null || (days && !/^\d{1,3}$/.test(days))) throw new Error('Check the credit limit and days');
+    return {
+      ...rest,
+      // The select shows A for a new retailer, so that is what is saved.
+      ...(rest.kind === 'retailer' ? { priceList: rest.priceList ?? 'A' } : {}),
+      ...(mobile ? { mobile } : {}),
+      ...(gstin ? { gstin, stateCode: gstin.slice(0, 2) } : {}),
+      ...(a?.trim() ? { address: a.trim() } : {}),
+      ...(creditLimit || party?.creditLimit ? { creditLimit } : {}),
+      ...(days ? { creditDays: Number(days) } : {}),
+    };
+  };
+  const save = () => {
+    if (LIVE && party) {
+      return void run(async () => {
+        const next = checked();
+        if (!next.name.trim()) throw new Error('Enter the name');
+        await theEngine().changeParty({ ...next, id: party.id });
+        onClose();
+        return `${next.name} saved`;
+      });
+    }
     attempt(notify, () => {
-      const { mobile: m, gstin: g, address: a, ...rest } = p;
-      const mobile = m?.trim();
-      const gstin = g?.trim().toUpperCase();
-      if (mobile && !isValidMobile(mobile)) throw new Error('Mobile must be 10 digits, starting 6 to 9');
-      if (gstin && !GSTIN.test(gstin)) throw new Error('This GSTIN is not in the right format');
-      const creditLimit = limit.trim() ? parseRupees(limit) : 0;
-      if (creditLimit === null || (days && !/^\d{1,3}$/.test(days))) throw new Error('Check the credit limit and days');
-      saveParty(
-        {
-          ...rest,
-          ...(mobile ? { mobile } : {}),
-          ...(gstin ? { gstin, stateCode: gstin.slice(0, 2) } : {}),
-          ...(a?.trim() ? { address: a.trim() } : {}),
-          ...(creditLimit || party?.creditLimit ? { creditLimit } : {}),
-          ...(days ? { creditDays: Number(days) } : {}),
-        },
-        me.id,
-      );
+      saveParty(checked(), me.id);
       onClose();
       return `${p.name} saved`;
     });
+  };
 
   return (
-    <Modal title={party ? `Change ${party.name}` : 'Add a party'} onClose={onClose} footer={<div className="flex justify-end"><Button tone="primary" onClick={save}>Save</Button></div>}>
+    <Modal title={party ? `Change ${party.name}` : 'Add a party'} onClose={onClose} footer={<div className="flex justify-end"><Button tone="primary" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save'}</Button></div>}>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Type">
           <select className={inputClass} value={p.kind} disabled={Boolean(party)} onChange={(e) => setP({ ...p, kind: e.target.value as PartyKind })}>

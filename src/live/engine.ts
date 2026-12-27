@@ -3,12 +3,13 @@ import type { ReceiveInput } from '../data/purchase';
 import { useOffers } from '../data/offerStore';
 import { useApprovals, useCounter, useData, type DataState } from '../data/store';
 import { toPostBillPayload } from '../data/sync';
-import type { ApprovalRequest } from '../data/types';
+import type { ApprovalRequest, Bill, CreditNote, Party, SalesReturn } from '../data/types';
+import type { StatementRow } from '../domain/ageing';
 import { formatINR } from '../domain/money';
 import { uid } from '../lib/util';
 import { ServerError, type Api } from './api';
 import { blockedBy, enqueue, useOutbox, waiting, type Queued } from './outbox';
-import { buildState, offersOf, toApproval, type Photos, type SnapApproval, type Snapshot, type SnapshotAnswer } from './snapshot';
+import { buildState, offersOf, readFound, toApproval, type FoundBills, type Photos, type SnapApproval, type Snapshot, type SnapshotAnswer } from './snapshot';
 
 /*
  * Keeps the screens and the database in step.
@@ -63,14 +64,36 @@ export interface Cache {
   save: (saved: Saved) => Promise<unknown>;
 }
 
+export const OLD_DATABASE = 'The database is older than this app. Run the newest file of supabase/migrations in the SQL Editor.';
 const NOT_YET = 'This part is not connected to the database yet, so nothing was saved';
 const RETRY_REFUSED_MS = 5 * 60_000;
 const FULL_REFRESH_MS = 10 * 60_000;
+/** After this long, the same amount from the same person is taken as new money and not as a second try. */
+const SAME_PAPER_MS = 10 * 60_000;
 const text = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong');
 const duplicate = (e: unknown, constraint: string) => e instanceof ServerError && e.code === '23505' && e.message.includes(constraint);
 
 /** The papers in the outbox belong to one counter, or to one person's login. */
 const ownerKey = (s: Snapshot) => (s.device ? `device:${s.device.id}` : `office:${s.business.id}:${s.me ?? ''}`);
+
+export interface TakeReturn {
+  billId: string;
+  lines: { billLine: number; qty: number; damaged: boolean }[];
+  reason: string;
+  settle: SalesReturn['settle'];
+  staffId: string;
+  /** On an owner's or manager's login: the counter whose drawer and return numbers are used. */
+  deviceId?: string;
+}
+export interface TakeMoney {
+  partyId: string;
+  amount: number;
+  /** cash: a counter's drawer. home: cash kept elsewhere. */
+  how: 'cash' | 'home' | 'upi' | 'bank' | 'card';
+  reference: string;
+  staffId: string;
+  deviceId?: string;
+}
 
 export class Engine {
   private user = '';
@@ -80,7 +103,7 @@ export class Engine {
   private again: { force: boolean } | null = null;
   private retriedAt = 0;
   private fullAt = 0;
-  private lot: { input: string; id: string } | null = null;
+  private readonly tries = new Map<'lot' | 'return' | 'money', { input: string; id: string; at: number }>();
 
   private readonly api: Api;
   private readonly cache: Cache;
@@ -174,7 +197,7 @@ export class Engine {
       if (e instanceof ServerError && !e.refused) useLive.setState({ online: false });
       else {
         const old = e instanceof ServerError && e.code === 'PGRST202';
-        const note = old ? 'The database is older than this app. Run the newest file of supabase/migrations in the SQL Editor.' : text(e);
+        const note = old ? OLD_DATABASE : text(e);
         useLive.setState({ online: true, note });
         say(note, 'error');
       }
@@ -216,7 +239,8 @@ export class Engine {
       try {
         await this.api.insert('parties', {
           id: p.id, business_id, kind: p.kind, name: p.name, mobile: p.mobile ?? null, gstin: p.gstin ?? null, state_code: p.stateCode ?? p.gstin?.slice(0, 2) ?? null,
-          address: p.address ?? null, marketing_consent: p.marketingConsent ?? false, consent_at: p.consentAt ?? null,
+          address: p.address ?? null, marketing_consent: p.marketingConsent ?? false, consent_at: p.consentAt ?? null, credit_limit: p.creditLimit ?? 0,
+          credit_days: p.creditDays ?? 0, price_list: p.priceList ?? 'retail', broker_id: p.brokerId || null,
         });
       } catch (e) {
         if (duplicate(e, 'parties_pkey')) return;
@@ -378,27 +402,124 @@ export class Engine {
 
   // --- Work that needs the server --------------------------------------------------------------------
 
+  /**
+   * A paper that is saved on the server at once or not at all. When the answer is lost and the person
+   * saves the same thing again, it goes with the same id, so the server keeps it once.
+   */
+  private async direct<T>(what: 'lot' | 'return' | 'money', typed: object, send: (id: string) => Promise<T>): Promise<{ id: string; answer: T }> {
+    const input = JSON.stringify(typed);
+    const before = this.tries.get(what);
+    const again = before?.input === input && (what !== 'money' || Date.now() - before.at < SAME_PAPER_MS);
+    const { id } = again ? before : { id: uid() };
+    this.tries.set(what, { input, id, at: Date.now() });
+    let answer: T;
+    try {
+      answer = await send(id);
+    } catch (e) {
+      if (e instanceof ServerError && e.refused) this.tries.delete(what);
+      else if (e instanceof ServerError) throw new Error('The answer of the server did not arrive. Press again: it is saved only once.');
+      throw e;
+    }
+    this.tries.delete(what);
+    await this.sync({ force: true });
+    return { id, answer };
+  }
+
+  private async needInternet(message: string): Promise<void> {
+    await this.sync({ retry: true, force: this.snap.accounts === undefined });
+    if (!useLive.getState().online) throw new Error(message);
+  }
+
+  private needNewDatabase(): void {
+    if (this.snap.accounts === undefined) throw new Error(OLD_DATABASE);
+  }
+
+  /** The open shift the cash goes through: this counter's own, or that of the counter chosen in the office. */
+  private openShift(deviceId: string | undefined): string | undefined {
+    if (this.snap.device) return useData.getState().shifts.find((s) => !s.closedAt)?.id;
+    return this.snap.shifts.find((s) => s.device_id === deviceId && !s.closed_at)?.id;
+  }
+
+  /** Only the server knows the number of a return and what was already returned at another counter. */
+  async takeReturn(input: TakeReturn): Promise<{ ret: SalesReturn; note?: CreditNote }> {
+    await this.needInternet('No internet. A return is saved only on the server; try again when it is back.');
+    this.needNewDatabase();
+    if (waiting(useOutbox.getState().items).some((i) => i.kind === 'bill' && i.bill.id === input.billId)) {
+      throw new Error('This bill has not reached the server yet. Try again when it has.');
+    }
+    const shift = this.openShift(input.deviceId);
+    if (input.settle === 'cash' && !shift) throw new Error('Open the shift first: this cash goes through the counter drawer');
+    const { id, answer: no } = await this.direct('return', input, (id) =>
+      this.api.call<string>('post_return', {
+        p: {
+          id, business_id: this.snap.business.id, bill_id: input.billId, reason: input.reason, settle: input.settle, staff_id: input.staffId,
+          device_id: input.deviceId ?? null, shift_id: this.snap.device || input.settle === 'cash' ? (shift ?? null) : null,
+          lines: input.lines.map((l) => ({ line_no: l.billLine + 1, qty: l.qty, damaged: l.damaged })),
+        },
+      }));
+    const { salesReturns, creditNotes } = useData.getState();
+    const ret = salesReturns.find((r) => r.id === id);
+    if (!ret) throw new Error(`Return ${no} is saved. Open it from the list below when the internet is back.`);
+    const note = creditNotes.find((n) => n.returnId === id);
+    return note ? { ret, note } : { ret };
+  }
+
+  /** Udhaar paid back. Two counters could otherwise both take the same money, so only with internet. */
+  async takeMoney(input: TakeMoney): Promise<void> {
+    await this.needInternet('No internet. Money received is saved only on the server; try again when it is back.');
+    this.needNewDatabase();
+    const shift = this.openShift(input.deviceId);
+    if (input.how === 'cash' && !shift) throw new Error('Open the shift first: this cash goes through the counter drawer');
+    // Bills on udhaar that still wait here are not in the balance of the server yet.
+    if (waiting(useOutbox.getState().items).some((i) => i.kind === 'bill' && i.bill.customerId === input.partyId)) {
+      throw new Error('A bill of this customer has not reached the server yet. Tap the sign at the top to see why.');
+    }
+    await this.direct('money', input, (id) =>
+      this.api.call('save_money', {
+        p: {
+          id, business_id: this.snap.business.id, kind: 'customer_payment', party_id: input.partyId, amount: input.amount, staff_id: input.staffId,
+          pay: { how: input.how, reference: input.reference.trim() || null, shift_id: input.how === 'cash' ? shift : null },
+        },
+      }));
+  }
+
+  /** Bills of other counters and old ones, which this device does not hold. */
+  async findBills(query: string, batchId?: string): Promise<{ bills: Bill[]; returns: SalesReturn[] }> {
+    this.needNewDatabase();
+    return readFound(await this.api.call<FoundBills>('find_bills', { p_query: query, p_batch: batchId ?? null }), this.snap);
+  }
+
+  async statement(partyId: string): Promise<StatementRow[]> {
+    const rows = await this.api.call<{ id: string; at: string; net: number; balance: number; text: string }[]>('party_statement', { p_party: partyId });
+    return rows.map((r) => ({ id: r.id, at: r.at, text: r.text, debit: Math.max(0, r.net), credit: Math.max(0, -r.net), balance: r.balance }));
+  }
+
+  /** The details typed in "Parties and udhaar". The server lets only the owner or a manager change them. */
+  async changeParty(p: Party): Promise<void> {
+    await this.needInternet('No internet, so nothing was changed.');
+    await this.change((api) => api.update('parties', p.id, {
+      name: p.name.trim(), mobile: p.mobile ?? null, gstin: p.gstin ?? null, address: p.address ?? null, credit_limit: p.creditLimit ?? 0, credit_days: p.creditDays ?? 0,
+      price_list: p.priceList ?? 'retail', broker_id: p.brokerId || null, ...(p.gstin ? { state_code: p.gstin.slice(0, 2) } : {}),
+    }).catch((e: unknown) => {
+      throw duplicate(e, 'parties_mobile') ? new Error('This mobile number is already in the list') : e;
+    }));
+  }
+
   /** The lot number comes from the server, so stock is received only with internet. */
   async receivePurchase(input: ReceiveInput): Promise<{ lotNo: number }> {
-    await this.sync({ retry: true });
-    if (!useLive.getState().online) throw new Error('No internet. The delivery stays typed here; save it when the internet is back.');
+    await this.needInternet('No internet. The delivery stays typed here; save it when the internet is back.');
     const stuck = waiting(useOutbox.getState().items).find((i) => i.kind === 'party' || i.kind === 'design');
     if (stuck) throw new Error(`First correct this: ${stuck.error ?? 'a design or vendor is still being sent'}`);
-    // The same id when the same delivery is saved again after a lost answer, so it is not entered twice.
-    const typed = JSON.stringify(input);
-    if (this.lot?.input !== typed) this.lot = { input: typed, id: uid() };
-    const lotNo = await this.api.call<number>('receive_purchase', {
+    const { answer: lotNo } = await this.direct('lot', input, (id) => this.api.call<number>('receive_purchase', {
       p: {
-        id: this.lot.id, business_id: this.snap.business.id, location_id: useData.getState().settings.locationId, kind: input.kind, vendor_id: input.vendorId ?? null,
+        id, business_id: this.snap.business.id, location_id: useData.getState().settings.locationId, kind: input.kind, vendor_id: input.vendorId ?? null,
         vendor_bill_no: input.vendorBillNo ?? null, received_on: input.receivedOn, freight: input.freight, packing: input.packing, other_charges: input.otherCharges,
         gst: input.gst ?? 0,
         lines: input.lines.map((l) => ({
           design_id: l.designId, size: l.size, colour: l.colour, qty: l.qty, unit_cost: l.unitCost, list_price: l.listPrice, mrp: l.mrp, floor_price: l.floorPrice,
         })),
       },
-    });
-    this.lot = null;
-    await this.sync({ force: true });
+    }));
     return { lotNo };
   }
 
@@ -454,6 +575,10 @@ function installActions(engine: Engine, snapshot: Snapshot): void {
   useData.setState({
     saveBill: (input) => {
       onlyAt(counter, AT_COUNTER);
+      // Offline, the same note could be spent at two counters.
+      if (!useLive.getState().online && input.payments.some((p) => p.mode === 'credit_note')) {
+        throw new Error('No internet. A credit note is checked on the server, so take another payment or wait.');
+      }
       return both(() => local.saveBill(input), (bill) => enqueue({ kind: 'bill', bill }));
     },
     openShift: (staffId, float) => {

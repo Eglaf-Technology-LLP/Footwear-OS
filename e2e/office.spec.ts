@@ -158,7 +158,7 @@ test('backup: save, refuse a damaged file, restore, undo', async ({ page }) => {
   const { text } = await saved(page, 'Save backup file');
   await expect(page.getByRole('status')).toHaveCount(0);
   await sell(page, /Kolhapuri chappal/, /^9/);
-  await expect(page.getByRole('button', { name: 'Online', exact: true })).toBeVisible(); // synced, so storage is quiet
+  await expect(page.getByRole('button', { name: 'Demo', exact: true })).toBeVisible(); // synced, so storage is quiet
 
   await page.goto('/#/backup');
   const choose = (content: string) => page.getByLabel('Backup file').setInputFiles({ name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(content) });

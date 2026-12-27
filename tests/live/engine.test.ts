@@ -1,11 +1,13 @@
 /** The live app without its screens: the real store actions and sync engine on the real migrations. */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildLookups, computeCart, newLine } from '../../src/data/cart';
+import { allVouchers } from '../../src/data/books';
 import { stockByBatch } from '../../src/data/selectors';
+import { partyBalance } from '../../src/domain/ledger';
 import { useApprovals, useCounter, useData } from '../../src/data/store';
 import type { Batch, Bill, Payment } from '../../src/data/types';
 import { readAnswer, ServerError, type Api } from '../../src/live/api';
-import { Engine, onSay, useLive, type Saved } from '../../src/live/engine';
+import { Engine, onSay, OLD_DATABASE, useLive, type Saved } from '../../src/live/engine';
 import { useOutbox, waiting } from '../../src/live/outbox';
 import { findByPin } from '../../src/live/pin';
 import { makeRequest } from '../../src/features/counter/CounterPage';
@@ -56,7 +58,7 @@ const stockOf = (size: string) => {
 const batchOf = (lot: number, size: string) => state().batches.find((b) => b.lotNo === lot && state().variants.find((v) => v.id === b.variantId)?.size === size)!;
 const priya = () => state().staff.find((s) => s.name === 'Priya')!;
 
-function sell(options: { price?: number; approvalId?: string; mobile?: string; customerId?: string; mode?: Payment['mode']; batch?: Batch } = {}): Bill {
+function sell(options: { price?: number; approvalId?: string; mobile?: string; customerId?: string; mode?: Payment['mode']; note?: string; batch?: Batch } = {}): Bill {
   const s = state();
   const batch = options.batch ?? batchOf(1, '7');
   const line = newLine(batch, s.variants.find((v) => v.id === batch.variantId)!, priya().id, true);
@@ -71,7 +73,7 @@ function sell(options: { price?: number; approvalId?: string; mobile?: string; c
       ...(options.approvalId ? { approvalId: options.approvalId } : {}),
     })),
     listTotal: r.listTotal, lineDiscount: r.lineDiscount, billDiscount: r.billDiscount, taxable: r.taxable, tax: r.tax, cgst: r.cgst, sgst: r.sgst, igst: r.igst,
-    byRate: r.byRate, roundOff: r.roundOff, total: r.total, profit: r.profit, payments: [{ mode: options.mode ?? 'cash', amount: r.total }],
+    byRate: r.byRate, roundOff: r.roundOff, total: r.total, profit: r.profit, payments: [{ mode: options.mode ?? 'cash', amount: r.total, ...(options.note ? { reference: options.note } : {}) }],
   });
 }
 const receive = (engine: Engine, list: number, qty = 3) =>
@@ -308,12 +310,165 @@ describe('live shop', () => {
     expect(state().parties.filter((p) => p.mobile === '9876500002')).toHaveLength(1);
   });
 
+  it('gives udhaar within the limit and takes the money back once', async () => {
+    let engine = await open(owner);
+    expect((await receive(engine, 100_000, 10)).lotNo).toBe(3);
+    const riya = () => state().parties.find((p) => p.name === 'Riya')!;
+    const owes = () => partyBalance(allVouchers(state()), riya().id);
+    expect(owes()).toBe(0);
+    await engine.changeParty({ ...riya(), creditLimit: 250_000, creditDays: 15 });
+    expect(riya()).toMatchObject({ creditLimit: 250_000, creditDays: 15 });
+    const vendor = state().saveParty({ kind: 'retailer', name: 'Pune Shoes', creditLimit: 500_000, priceList: 'B' }, useCounter.getState().activeStaffId!);
+    await engine.sync();
+    expect(left()).toEqual([]);
+    expect(state().parties.find((p) => p.id === vendor.id)).toMatchObject({ creditLimit: 500_000, priceList: 'B' });
+
+    engine = await open(device);
+    await expect(engine.changeParty({ ...riya(), creditLimit: 9_000_000 })).rejects.toThrow(/nothing changed/);
+    network = 'off';
+    const credit = () => sell({ batch: batchOf(3, '7'), mobile: '9876500001', customerId: riya().id, mode: 'credit' });
+    credit();
+    const second = credit();
+    expect(owes()).toBe(200_000);
+    expect(credit).toThrow(/limit crossed/);
+    await expect(engine.takeMoney({ partyId: riya().id, amount: 50_000, how: 'cash', reference: '', staffId: priya().id })).rejects.toThrow(/No internet/);
+    network = 'on';
+    await engine.sync();
+    expect(left()).toEqual([]);
+    expect(owes()).toBe(200_000);
+
+    // The server saved it, but the answer was lost: pressing again does not take the money twice.
+    const api = (engine as unknown as { api: Api }).api;
+    const call = api.call.bind(api);
+    const spy = vi.spyOn(api, 'call').mockImplementation(async (fn, args) => {
+      const answer = await call(fn, args);
+      if (fn === 'save_money') throw new ServerError('No internet', '', false);
+      return answer as never;
+    });
+    const money = { partyId: riya().id, amount: 50_000, how: 'cash' as const, reference: '', staffId: priya().id };
+    await expect(engine.takeMoney(money)).rejects.toThrow(/saved only once/);
+    spy.mockRestore();
+    await engine.takeMoney(money);
+    expect(await sql('select count(*)::int as v from public.vouchers')).toBe(1);
+    expect(owes()).toBe(150_000);
+    expect(state().cashMovements[0]).toMatchObject({ kind: 'in', amount: 50_000 });
+    // The same amount again is new money.
+    await engine.takeMoney(money);
+    expect(owes()).toBe(100_000);
+    await expect(engine.takeMoney({ ...money, amount: 500_000 })).rejects.toThrow('Riya owes only ₹1,000');
+    expect((await engine.statement(riya().id)).map((r) => [r.debit, r.credit, r.balance])).toEqual([
+      [100_000, 0, 100_000], [100_000, 0, 200_000], [0, 50_000, 150_000], [0, 50_000, 100_000],
+    ]);
+
+    // A pair of an udhaar bill comes back and takes the udhaar down.
+    const back = await engine.takeReturn({ billId: second.id, lines: [{ billLine: 0, qty: 1, damaged: false }], reason: 'Size does not fit', settle: 'credit', staffId: priya().id });
+    expect(back.note).toBeUndefined();
+    expect(owes()).toBe(0);
+
+    // The owner sees the same, with the age of what is owed.
+    credit();
+    await engine.sync();
+    await shop.db.exec(`alter table public.bills disable trigger user; update public.bills set billed_at = billed_at - interval '70 days' where customer_id = '${riya().id}' and status = 'credit'; alter table public.bills enable trigger user;`);
+    await open(owner);
+    expect(owes()).toBe(100_000);
+    expect(useLive.getState().snapshot!.dues).toEqual([{ party_id: riya().id, d30: 0, d60: 0, d90: 100_000, older: 0, oldest_days: 70 }]);
+    await expect(engine.statement(state().parties.find((p) => p.name === 'Pune Shoes')!.id)).resolves.toEqual([]);
+  });
+
+  it('takes pairs back for a credit note that pays the next bill once', async () => {
+    let engine = await open(device);
+    const bill = sell({ batch: batchOf(3, '8') });
+    await engine.sync();
+    const take = (settle: 'credit_note' | 'cash' | 'credit', billId = bill.id) => ({ billId, lines: [{ billLine: 0, qty: 1, damaged: false }], reason: 'Size does not fit', settle, staffId: priya().id });
+    network = 'off';
+    await expect(engine.takeReturn(take('credit_note'))).rejects.toThrow(/No internet/);
+    network = 'on';
+    await expect(engine.takeReturn(take('cash'))).rejects.toThrow(/Money back needs the owner/);
+    await expect(engine.takeReturn(take('credit'))).rejects.toThrow(/more than the udhaar/);
+    const before = stockOf('8');
+    const { ret, note } = await engine.takeReturn(take('credit_note'));
+    expect(ret).toMatchObject({ billNo: bill.billNo, total: bill.total, lines: [{ billLine: 0, qty: 1 }] });
+    expect(ret.returnNo).toMatch(/^RS1C1\/\d{4}\/00002$/);
+    expect(note).toMatchObject({ no: ret.returnNo, amount: bill.total, used: 0 });
+    expect(stockOf('8')).toBe(before + 1);
+    await expect(engine.takeReturn({ ...take('credit_note'), reason: 'Once more' })).rejects.toThrow(/More pairs than the bill/);
+
+    network = 'off';
+    await engine.sync();
+    expect(() => sell({ batch: batchOf(3, '7'), mode: 'credit_note', note: ret.returnNo })).toThrow(/checked on the server/);
+    network = 'on';
+    await engine.sync();
+    sell({ batch: batchOf(3, '7'), mode: 'credit_note', note: ret.returnNo });
+    expect(state().creditNotes[0]!.used).toBe(bill.total);
+    expect(() => sell({ batch: batchOf(3, '7'), mode: 'credit_note', note: ret.returnNo })).toThrow(/has only ₹0 left/);
+    await engine.sync();
+    expect(left()).toEqual([]);
+    expect(state().creditNotes[0]!.used).toBe(bill.total);
+
+    // Another counter does not hold this bill, but finds it.
+    const other = await shop.addLogin(true);
+    const business = await sql<string>('select id as v from public.businesses');
+    readAnswer(await shop.insert(owner, 'business_members', { business_id: business, user_id: other.id, role: 'device' }, null));
+    readAnswer(await shop.insert(owner, 'devices', { business_id: business, location_id: await sql<string>('select id as v from public.locations'), name: 'Second', series_prefix: 'S1C2', approved: true, auth_user_id: other.id }, null));
+    const sold = sell({ batch: batchOf(3, '8'), mobile: '9876500009' });
+    await engine.sync();
+    engine = await open(other);
+    expect(state().bills).toEqual([]);
+    expect(await engine.findBills('98765')).toEqual({ bills: [], returns: [] });
+    expect((await engine.findBills('9876500009')).bills).toMatchObject([{ id: sold.id, total: sold.total }]);
+    expect((await engine.findBills(String(Number(sold.billNo.split('/')[2])))).bills).toHaveLength(1);
+    expect((await engine.findBills('XX', batchOf(3, '8').id)).bills.map((b) => b.id)).toContain(sold.id);
+    expect((await engine.findBills(bill.billNo)).returns).toMatchObject([{ id: ret.id }]);
+    expect((await engine.takeReturn(take('credit_note', sold.id))).ret.returnNo).toMatch(/^RS1C2/);
+    readAnswer(await shop.update(owner, 'devices', await sql<string>(`select id as v from public.devices where series_prefix = 'S1C2'`), { approved: false, auth_user_id: null }));
+  });
+
+  it('gives cash back from the office only out of an open drawer', async () => {
+    let engine = await open(device);
+    const bill = sell({ batch: batchOf(3, '8') });
+    await engine.sync();
+    const front = useLive.getState().snapshot!.device!.id;
+    engine = await open(owner);
+    const me = useCounter.getState().activeStaffId!;
+    const input = { billId: bill.id, lines: [{ billLine: 0, qty: 1, damaged: true }], reason: 'Sole came off', settle: 'cash' as const, staffId: me };
+    await expect(engine.takeReturn({ ...input, deviceId: crypto.randomUUID() })).rejects.toThrow(/Open the shift first/);
+    const before = stockOf('8');
+    await engine.takeReturn({ ...input, deviceId: front });
+    expect(stockOf('8')).toBe(before); // damaged: not on the shelf again
+    // The counter hears of the cash that left its drawer.
+    await open(device);
+    const shift = state().shifts.find((s) => !s.closedAt)!;
+    expect(state().salesReturns.filter((r) => r.shiftId === shift.id && r.settle === 'cash').map((r) => r.total)).toEqual([bill.total]);
+    expect(await sql('select coalesce(sum(amount), 0)::int as v from public.book_lines')).toBe(0);
+  });
+
+  it('works on a database without the newest migration, and says what is missing', async () => {
+    const engine = await open(device);
+    const api = (engine as unknown as { api: Api }).api;
+    const call = api.call.bind(api);
+    const spy = vi.spyOn(api, 'call').mockImplementation(async (fn, args) => {
+      const answer = await call(fn, args);
+      if (fn !== 'shop_snapshot') return answer as never;
+      const { returns: _r, credit_notes: _n, accounts: _a, dues: _d, ...old } = answer as Row;
+      return old as never;
+    });
+    await engine.sync({ force: true });
+    expect(state()).toMatchObject({ salesReturns: [], creditNotes: [], vouchers: [] });
+    sell({ batch: batchOf(3, '7') });
+    await engine.sync();
+    expect(left()).toEqual([]);
+    await expect(engine.findBills('123')).rejects.toThrow(OLD_DATABASE);
+    await expect(engine.takeReturn({ billId: 'x', lines: [], reason: 'abc', settle: 'credit_note', staffId: priya().id })).rejects.toThrow(OLD_DATABASE);
+    spy.mockRestore();
+    expect((await engine.sync({ force: true }), state().salesReturns.length)).toBeGreaterThan(0);
+  });
+
   it('stops a counter that is turned off, keeps its unsent bills, and goes on in a new browser login', async () => {
     let engine = await open(device);
     network = 'off';
     const bill = sell({ batch: batchOf(2, '7') });
     network = 'on';
-    const counter = await sql<string>('select id as v from public.devices');
+    const counter = await sql<string>(`select id as v from public.devices where series_prefix = 'S1C1'`);
     readAnswer(await shop.update(owner, 'devices', counter, { approved: false, auth_user_id: null }));
     await engine.sync();
     expect(left()).toHaveLength(1);
@@ -332,7 +487,7 @@ describe('live shop', () => {
   });
 
   it('asks the server for everything only when something changed', async () => {
-    const login = { id: await sql<string>('select auth_user_id as v from public.devices'), is_anonymous: true };
+    const login = { id: await sql<string>(`select auth_user_id as v from public.devices where series_prefix = 'S1C1'`), is_anonymous: true };
     const a = (await shop.rpc(login, 'shop_snapshot', {})).data as { stamp: string };
     expect((await shop.rpc(login, 'shop_snapshot', { p_stamp: a.stamp })).data).toMatchObject({ same: true });
     await shop.db.query(`update public.designs set name = 'Velvet mojdi, new'`);
@@ -342,6 +497,9 @@ describe('live shop', () => {
     const stranger = await shop.addLogin();
     expect((await shop.rpc(stranger, 'shop_snapshot', {})).data).toEqual({ role: null });
     expect((await shop.rpc(stranger, 'recent_approvals', {})).data).toEqual([]);
+    expect((await shop.rpc(stranger, 'find_bills', { p_query: '1' })).status).toBe(403);
+    expect((await shop.rpc(stranger, 'party_statement', { p_party: await sql<string>('select id as v from public.parties limit 1') })).status).toBe(403);
+    expect((await shop.rpc(null, 'find_bills', { p_query: '1' })).status).toBe(401);
     expect((await shop.rpc(stranger, 'design_photos', { p_designs: [await sql<string>('select id as v from public.designs')] })).data).toEqual([]);
   });
 });

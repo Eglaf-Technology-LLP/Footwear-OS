@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { CircleCheck, Circle, MonitorSmartphone, Plus, Settings as Cog } from 'lucide-react';
-import { Card, Page, Table, useMe, type ModuleProps, type Notify } from '../components/kit';
+import { Card, Page, Table, useChange, useMe, type ModuleProps, type Notify } from '../components/kit';
 import { Button, Modal } from '../components/ui';
 import { useData } from '../data/store';
 import { gstinCheckOk, isGstin } from '../domain/gstin';
@@ -12,25 +12,6 @@ import { isValidMobile } from '../lib/util';
 import { becomeCounter, theEngine } from './account';
 import { placeOf, type SnapDevice, type Snapshot, type SnapStaff } from './snapshot';
 import { useLive } from './engine';
-
-/** Runs a change on the server and says how it went. Nothing is shown as saved before the answer. */
-function useChange(notify: Notify) {
-  const [busy, setBusy] = useState(false);
-  const run = async (work: () => Promise<string>): Promise<boolean> => {
-    if (busy) return false;
-    setBusy(true);
-    try {
-      notify(await work());
-      return true;
-    } catch (e) {
-      notify(e instanceof Error ? e.message : 'Not saved', 'error');
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  };
-  return { busy, run };
-}
 
 /** Settings of the live shop: the owner's own login, saved in the database. */
 export function LiveSettingsPage({ notify }: ModuleProps) {

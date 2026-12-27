@@ -239,3 +239,22 @@ A running offer needs no approval at the counter. It is refused on a bill where 
 **Open.**
 - Tested on PGlite and a stand-in for the Supabase API. A real login, Realtime and two devices at the same moment on the real project are not tested yet.
 - A manager's own login has to be added in the dashboard. Udhaar limits, points and credit notes need their modules connected first.
+
+## 25. Returns and udhaar on the live shop (27 Dec 2026)
+
+**Decision.**
+- "Exchange and return" and "Parties and udhaar" are connected, on a counter and on the owner's or a manager's login.
+- Returns and money received are saved on the server at once or not at all; they need internet. The number of a return, the balance of a credit note and what was already returned are known only there. Billing still works offline.
+- When the answer is lost, pressing again sends the same id, so it is kept once. For money this holds for 10 minutes; after that the same amount is new money.
+- A device holds 45 days of papers, so it cannot add up what a customer owes. `shop_snapshot()` sends the balance of each party, and the app adds one balancing entry, so the udhaar limit is checked with the same code as in the demo.
+- A credit note is not accepted offline, because it could be spent at two counters. Udhaar is, within the limit the counter last heard.
+- An older bill, or one of another counter, is found on the server by its number, the full mobile number or the pair's tag.
+- Live, an owner's PIN at a counter gives no extra rights. Cash or UPI back, a return after 7 days, udhaar limits and the list of dues need the owner's or a manager's own login. Cash back there goes out of the drawer of a counter with an open shift.
+- The new app works on a database without migration `20261227000900`: billing goes on, and the two screens say what to run.
+
+**Cost.**
+- A bill on udhaar made offline can be refused if another counter used up the limit meanwhile. It stays on the device; raising the limit lets it through.
+- The balances of all buyers are on every counter, though the screen shows one customer at a time to staff.
+- Balances are added up from the whole book at each change. Fine for a small shop; many years of bills will need stored totals.
+
+**Open.** Points, a customer's sizes and editing a customer at the counter are not connected. Money back cannot be asked for from the counter as an approval.

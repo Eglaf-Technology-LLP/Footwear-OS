@@ -1,7 +1,9 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { useCounter, useData } from '../data/store';
+import { LIVE } from '../data/mode';
 import type { PartyKind, Staff } from '../data/types';
+import { isCounter, useLive } from '../live/engine';
 import { inputClass } from '../features/stockin/Field';
 
 /** Shared building blocks of the back-office modules. */
@@ -18,6 +20,35 @@ export function useMe(): Staff {
   const me = staff.find((s) => s.id === id);
   if (!me) throw new Error('No one is at the device');
   return me;
+}
+
+/**
+ * May this person do an owner's or manager's work here? Live, a PIN at a counter is not enough: the
+ * server wants their own login.
+ */
+export function useSenior(): boolean {
+  const { role } = useMe();
+  const counter = useLive(isCounter);
+  return (role === 'owner' || role === 'manager') && !(LIVE && counter);
+}
+
+/** Runs a change on the server and says how it went. Nothing is shown as saved before the answer. */
+export function useChange(notify: Notify) {
+  const [busy, setBusy] = useState(false);
+  const run = async (work: () => Promise<string>): Promise<boolean> => {
+    if (busy) return false;
+    setBusy(true);
+    try {
+      notify(await work());
+      return true;
+    } catch (e) {
+      notify(e instanceof Error ? e.message : 'Not saved', 'error');
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+  return { busy, run };
 }
 
 /** Runs an action and shows its error, so a rule that refuses never breaks the page. */

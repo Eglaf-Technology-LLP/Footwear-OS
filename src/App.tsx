@@ -192,7 +192,7 @@ export function App() {
           title="Demo: switch the internet off to see offline billing"
         >
           {online ? <Wifi size={15} /> : <WifiOff size={15} />}
-          {online ? (unsynced.length ? <RefreshCw size={13} className="animate-spin" /> : 'Online') : `Offline · ${unsynced.length} to sync`}
+          {online ? (unsynced.length ? <RefreshCw size={13} className="animate-spin" /> : 'Demo') : `Demo, offline · ${unsynced.length} to sync`}
         </button>}
         {live || route !== 'owner' ? (
           active ? (

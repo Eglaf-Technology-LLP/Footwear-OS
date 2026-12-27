@@ -145,9 +145,76 @@ test('live: first login to a closed shift', async ({ browser }) => {
   await expect(counter.getByText('Everything from this device is on the server.')).toBeVisible();
   await counter.getByRole('button', { name: 'Close', exact: true }).click();
 
-  // 8. Parts that are not connected are closed, and the owner can turn the counter off
-  await counter.goto('/#/returns');
-  await expect(counter.getByRole('heading', { name: 'Exchange and return is not connected yet' })).toBeVisible();
+  // 8. The owner allows udhaar; the counter sells on it, takes money back and takes a pair back
+  await phone.goto('/#/parties');
+  await phone.getByRole('button', { name: 'Add' }).click();
+  await dialog.getByLabel('Name').fill('Riya');
+  await dialog.getByLabel('Mobile').fill('9876500001');
+  await dialog.getByLabel('Udhaar limit').fill('5000');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(phone.getByRole('button', { name: 'Riya', exact: true })).toBeVisible();
+  await refresh(counter);
+  await counter.reload(); // the page of the closed shift goes
+  await counter.getByLabel('Number of ₹500 notes').fill('2');
+  await counter.getByRole('button', { name: 'Open shift' }).click();
+  await nav(counter, 'Counter');
+  await sell();
+  await counter.getByPlaceholder('Customer mobile (for WhatsApp bill)').fill('9876500001');
+  await expect(counter.getByText('Riya', { exact: true })).toBeVisible({ timeout: 30_000 });
+  await counter.getByRole('button', { name: 'Udhaar', exact: true }).click();
+  await counter.getByRole('button', { name: /Save bill/ }).click();
+  await counter.getByRole('button', { name: 'New bill' }).click();
+  await expect(badge).toHaveText('Online');
+  await counter.goto('/#/parties');
+  await counter.getByLabel('Find a party').fill('9876500001');
+  await counter.getByRole('button', { name: 'Riya', exact: true }).click();
+  const paper = counter.getByRole('dialog');
+  await expect(paper.getByText('Owes ₹1,000.00')).toBeVisible();
+  await paper.getByLabel('Amount received').fill('400');
+  await paper.getByRole('button', { name: 'Receive', exact: true }).click();
+  await expect(paper.getByText('Owes ₹600.00')).toBeVisible();
+  await expect(paper.getByText('Received from Riya')).toBeVisible();
+  await counter.screenshot({ path: `${shots}/43-live-udhaar.png` });
+  await counter.keyboard.press('Escape');
+
+  await counter.goto('/#/bills');
+  await counter.getByRole('row', { name: /000001/ }).getByRole('button', { name: 'Return' }).click();
+  await counter.getByLabel(/Pairs of Velvet mojdi/).selectOption('1');
+  await expect(counter.getByText("Money back is given from the owner's or a manager's own login")).toBeVisible();
+  await counter.getByRole('button', { name: 'Take back' }).click();
+  await expect(counter.getByRole('dialog', { name: /Return RS1C1/ })).toBeVisible();
+  await counter.screenshot({ path: `${shots}/44-live-return.png` });
+  await counter.getByRole('button', { name: 'Bill the new pair' }).click();
+  await sell();
+  await expect(counter.getByText('₹1,000.00 left')).toBeVisible();
+  await counter.getByRole('button', { name: /Save bill/ }).click();
+  await counter.getByRole('button', { name: 'New bill' }).click();
+  await expect(badge).toHaveText('Online');
+
+  // Cash back from the owner's phone goes out of the counter's drawer
+  await refresh(phone);
+  await phone.goto('/#/returns');
+  await phone.getByLabel(/Find the bill/).fill('2');
+  await phone.getByRole('button', { name: 'Search old bills and other counters' }).click();
+  await phone.getByRole('button', { name: /000002/ }).click();
+  await phone.getByLabel(/Pairs of Velvet mojdi/).selectOption('1');
+  await phone.getByLabel('Give back as').selectOption('cash');
+  await expect(phone.getByLabel('Cash from the drawer of')).toBeVisible();
+  await phone.getByRole('button', { name: 'Take back' }).click();
+  await expect(phone.getByRole('dialog', { name: /Return RS1C1/ })).toBeVisible();
+  await phone.keyboard.press('Escape');
+  await refresh(counter);
+
+  // ₹1,000 float + ₹400 received - ₹900 given back
+  await nav(counter, 'Shift & cash');
+  await counter.getByLabel('Number of ₹500 notes').fill('1');
+  await counter.getByRole('button', { name: 'Close shift' }).click();
+  await expect(counter.getByText('Cash matches')).toBeVisible();
+  await expect(badge).toHaveText('Online');
+
+  // 9. Parts that are not connected are closed, and the owner can turn the counter off
+  await counter.goto('/#/orders');
+  await expect(counter.getByRole('heading', { name: 'Wedding orders is not connected yet' })).toBeVisible();
   phone.on('dialog', (d) => void d.accept());
   await phone.goto('/#/settings');
   await phone.getByRole('button', { name: 'Turn off' }).click();
