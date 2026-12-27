@@ -73,6 +73,8 @@ const lineColumns = (c: Ctx): ReportColumn<SaleFact>[] => {
 const factKey = (f: SaleFact) => `${f.returnId ?? f.billId}:${f.line}`;
 const billOf = (r: { billId: string }) => r.billId;
 
+const brandIn = (c: Ctx) => { const m = new Map(c.base.designs.map((d) => [d.id, d.brand ?? ''])); return (r: { id: string }) => m.get(r.id) ?? ''; };
+
 const SPEED_FILTER = { id: 'speed', label: 'Speed', options: [{ id: '', label: 'All' }, ...SPEEDS.map((s) => ({ id: s, label: s }))] };
 const items = (c: Ctx): ItemRow[] => itemRows(c.base, c.get('stock'), c.facts, c.asked.period, c.asked.store, c.asked.today);
 
@@ -145,6 +147,7 @@ export const CATALOG: readonly Report[] = [
   }),
   salesBy('stores', 'Store-wise sales', 'Store', (f, c) => [f.locationId, c.names.location(f.locationId)]),
   salesBy('categories', 'Category-wise sales', 'Category', (f) => [f.category, f.category]),
+  salesBy('brands', 'Brand-wise sales', 'Brand', (f) => [f.brand, f.brand]),
   salesBy('sizes', 'Size-wise sales', 'Size', (f) => [f.size, f.size], { sort: (a, b) => compareSizes(a.key, b.key) }),
   salesBy('colours', 'Colour-wise sales', 'Colour', (f) => [f.colour, f.colour]),
   salesBy('prices', 'Price-band sales', 'Price of a pair', (f) => priceBand(f), { about: 'Sales by what the customer paid for one pair, after discount and with GST.', sort: (a, b) => a.key.localeCompare(b.key) }),
@@ -178,7 +181,7 @@ export const CATALOG: readonly Report[] = [
     about: 'Each design: sold in the period, left now, and how much of all that is sold since the start. "Stock lasts" is the pairs left at the speed of the period.',
     rows: items, keyOf: (r) => r.id,
     columns: (c) => [
-      item((r) => r.item), text('Category', (r) => r.category), num('Sold, less returns', (r) => r.sold), money('Sales with GST', (r) => r.sales), num('Left now', (r) => r.left),
+      item((r) => r.item), text('Brand', brandIn(c)), text('Category', (r) => r.category), num('Sold, less returns', (r) => r.sold), money('Sales with GST', (r) => r.sales), num('Left now', (r) => r.left),
       ...(c.asked.isOwner ? [money<ItemRow>('Left, at cost', (r) => r.leftCost)] : []), money('Left, at selling price', (r) => r.leftValue), num('Sold since start', (r) => r.soldEver),
       share('Sell-through', (r) => r.through), num('Stock lasts, days', (r) => r.lasts, false), date('Last sold', (r) => r.lastSold), date('First came', (r) => r.firstIn), text('Speed', (r) => r.speed),
     ],
@@ -198,7 +201,7 @@ export const CATALOG: readonly Report[] = [
     about: 'Fast: the stock lasts up to 30 days at the speed of the period. Normal: up to 90. Slow: longer. Not selling: no sale in the period. New: came in the last 30 days and not sold yet.',
     rows: (c) => items(c).filter((r) => r.speed && (!c.pick('speed') || r.speed === c.pick('speed'))), keyOf: (r) => r.id,
     columns: (c) => [
-      item((r) => r.item), text('Speed', (r) => r.speed), text('Category', (r) => r.category), num('Sold, less returns', (r) => r.sold), num('Left now', (r) => r.left),
+      item((r) => r.item), text('Speed', (r) => r.speed), text('Brand', brandIn(c)), text('Category', (r) => r.category), num('Sold, less returns', (r) => r.sold), num('Left now', (r) => r.left),
       num('Stock lasts, days', (r) => r.lasts, false), date('Last sold', (r) => r.lastSold), date('First came', (r) => r.firstIn),
       ...(c.asked.isOwner ? [money<ItemRow>('Left, at cost', (r) => r.leftCost)] : []), money('Left, at selling price', (r) => r.leftValue),
     ],
@@ -340,6 +343,7 @@ export const CATALOG: readonly Report[] = [
   }),
   profitBy('profit-items', 'Profit by item', 'Item', (f) => [f.designId, f.design]),
   profitBy('profit-categories', 'Profit by category', 'Category', (f) => [f.category, f.category]),
+  profitBy('profit-brands', 'Profit by brand', 'Brand', (f) => [f.brand, f.brand]),
   profitBy('profit-vendors', 'Profit by vendor', 'Vendor', (f) => [f.vendor, f.vendor]),
   profitBy('profit-people', 'Profit by salesperson', 'Salesperson', (f, c) => [f.staffId, c.names.staff(f.staffId)]),
   report<GroupRow>({

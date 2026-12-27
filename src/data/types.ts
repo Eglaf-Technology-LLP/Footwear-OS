@@ -56,6 +56,8 @@ export interface Design {
   taxClass: string;
   hsn: string;
   searchTerms: string;
+  /** Bata, Paragon … Missing for handmade pairs. */
+  brand?: string;
   /** Phone photos, shrunk before saving. The first one is shown in the photo grid. */
   photos?: string[];
 }

@@ -18,7 +18,7 @@ export function DesignSearch({ onPick, notify, label = 'Add a design' }: { onPic
   const groups = useMemo(() => designColours(designs, variants), [designs, variants]);
   const found = useMemo(() => {
     const q = parseQuery(query);
-    return groups.filter((g) => matchesWords(q, searchText([g.design.name, g.design.designNo, g.design.category, g.design.searchTerms, g.colour]))).slice(0, 8);
+    return groups.filter((g) => matchesWords(q, searchText([g.design.name, g.design.designNo, g.design.category, g.design.searchTerms, g.design.brand ?? '', g.colour]))).slice(0, 8);
   }, [groups, query]);
   const pick = (g: DesignColour, v?: Variant) => {
     setQuery('');

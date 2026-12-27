@@ -25,7 +25,7 @@ import { ReportCentre } from './ReportCentre';
 type TabId = 'all' | 'sales' | 'profit' | 'people' | 'stock' | 'alerts' | 'ask' | 'closing';
 
 const GROUPS: { id: GroupBy; label: string }[] = [
-  { id: 'day', label: 'Day' }, { id: 'store', label: 'Store' }, { id: 'staff', label: 'Salesperson' }, { id: 'category', label: 'Category' },
+  { id: 'day', label: 'Day' }, { id: 'store', label: 'Store' }, { id: 'staff', label: 'Salesperson' }, { id: 'category', label: 'Category' }, { id: 'brand', label: 'Brand' },
   { id: 'design', label: 'Design' }, { id: 'size', label: 'Size' }, { id: 'colour', label: 'Colour' }, { id: 'vendor', label: 'Vendor' }, { id: 'hour', label: 'Hour' },
 ];
 const PROFIT_GROUPS: { id: GroupBy; label: string }[] = [{ id: 'bill', label: 'Bill' }, { id: 'design', label: 'Item' }, { id: 'lot', label: 'Lot' }];

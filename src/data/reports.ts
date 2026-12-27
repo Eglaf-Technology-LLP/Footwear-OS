@@ -1,3 +1,4 @@
+import { NO_BRAND } from './brands';
 import type { Paise } from '../domain/money';
 import { compareSizes } from '../domain/sizes';
 import { formatINR } from '../domain/money';
@@ -34,6 +35,7 @@ export interface SaleFact {
   designId: string;
   design: string;
   category: string;
+  brand: string;
   size: string;
   colour: string;
   vendor: string;
@@ -61,7 +63,7 @@ export function saleFacts(d: ReportData, p: Period, locationId = ''): SaleFact[]
   const what = (variantId: string, batchId: string) => {
     const [design, variant, batch] = [designOf(variantId), variants.get(variantId), batches.get(batchId)];
     return {
-      batchId, designId: design?.id ?? '', design: design ? `${design.designNo} ${design.name}` : 'Unknown', category: design?.category ?? 'unknown',
+      batchId, designId: design?.id ?? '', design: design ? `${design.designNo} ${design.name}` : 'Unknown', category: design?.category ?? 'unknown', brand: design?.brand?.trim() || NO_BRAND,
       size: variant?.size ?? '', colour: variant?.colour || 'No colour', vendor: batch?.vendor || 'Not known', lotNo: batch?.lotNo ?? 0,
     };
   };
@@ -114,7 +116,7 @@ export interface GroupRow {
   profit: Paise;
 }
 
-export type GroupBy = 'day' | 'store' | 'staff' | 'category' | 'design' | 'size' | 'colour' | 'vendor' | 'hour' | 'bill' | 'lot';
+export type GroupBy = 'day' | 'store' | 'staff' | 'category' | 'brand' | 'design' | 'size' | 'colour' | 'vendor' | 'hour' | 'bill' | 'lot';
 
 export interface Names {
   staff: (id: string) => string;
@@ -139,6 +141,7 @@ export function groupFacts(facts: readonly SaleFact[], by: GroupBy, names: Names
     store: (f) => [f.locationId, names.location(f.locationId)],
     staff: (f) => [f.staffId, names.staff(f.staffId)],
     category: (f) => [f.category, f.category],
+    brand: (f) => [f.brand, f.brand],
     design: (f) => [f.designId, f.design],
     size: (f) => [f.size, f.size],
     colour: (f) => [f.colour, f.colour],

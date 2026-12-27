@@ -121,7 +121,7 @@ export function CounterPage({ notify }: { notify: Notify }) {
         if (category !== 'all' && d.category !== category) return false;
         const dvs = variantsByDesign.get(d.id) ?? [];
         if (dvs.length === 0) return false; // added, but nothing received yet
-        const text = searchText([d.name, d.designNo, d.category, d.occasion, d.searchTerms, ...new Set(dvs.map((v) => v.colour))]);
+        const text = searchText([d.name, d.designNo, d.category, d.occasion, d.searchTerms, d.brand ?? '', ...new Set(dvs.map((v) => v.colour))]);
         if (!matchesWords(parsed, text)) return false;
         if (parsed.size && !dvs.some((v) => v.size.toUpperCase() === parsed.size)) return false;
         return true;

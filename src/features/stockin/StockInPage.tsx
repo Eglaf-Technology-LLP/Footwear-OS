@@ -83,7 +83,7 @@ function StockIn({
         const colours = new Set(variants.filter((v) => v.designId === d.id).map((v) => v.colour));
         return (
           d.designNo.toLowerCase().includes(query.trim().toLowerCase()) ||
-          matchesWords(q, searchText([d.name, d.designNo, d.category, d.occasion, d.searchTerms, ...colours]))
+          matchesWords(q, searchText([d.name, d.designNo, d.category, d.occasion, d.searchTerms, d.brand ?? '', ...colours]))
         );
       })
       .slice(0, 6);
