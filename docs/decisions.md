@@ -175,3 +175,25 @@ A running offer needs no approval at the counter. It is refused on a bill where 
 ## 21. A real shop is not a demo (27 Dec 2026)
 
 "Start my own shop" hides the reset button, the offline switch and the PIN list, asks for a PIN on the owner's page, and needs the owner to change the demo PIN first. Five wrong PINs stop the pad for 30 seconds. PINs are still only identification: anyone with the device can read browser storage, so real security comes with the Supabase login.
+
+## 22. Tables of the newer modules (27 Dec 2026)
+
+**Decision.**
+- `20261227000300_module_tables.sql` adds the tables for returns, accounts, offers, stock count, transfers, reorder, wholesale, wedding orders, karigar, vendor returns, customers, online orders and staff.
+- A row that moves stock (a returned pair, a counted lot, a transferred lot, a pair sent back to a vendor) writes its own stock movement by trigger.
+- Open balances are worked out, never stored: a credit note's balance, pairs on the way, material with a karigar. The database refuses to go past them.
+- Papers that move stock or money are read-only for every login, the owner included. Only server functions will write them, so that a paper is saved completely or not at all. Plain lists and settings can be written directly.
+- Pay and targets are visible only to the owner and to the person, from their own login.
+- Costs, wholesale, karigar, vendor and accounts tables are hidden from a counter device.
+
+**Cost.**
+- A salesperson cannot see their own pay or target on a shared counter, only from their own login.
+- A manager or accountant who reads the accounts sees the amounts of staff payments, though not whose they are. Staff advances do carry the person.
+- Managers cannot approve a wedding order's price; only the owner can, until `decide_approval` knows that reason.
+
+**Open.** Server functions still to write:
+- returns, credit notes, udhaar, advances, points and offers in `post_bill`; cash refunds in `close_shift`;
+- vouchers and drawer cash together; receiving a lot; stock count; lot correction; transfers; vendor returns;
+- wholesale rates, orders and invoices; wedding orders; karigar jobs, receipts and material; salary;
+- online catalog, placing and tracking an order for a visitor with no login; deleting a customer.
+- The audit log keeps the old name and mobile of a customer who asked to be deleted. That needs a rule before real customers are deleted.

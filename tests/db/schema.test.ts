@@ -4,32 +4,12 @@
  * found in the security review is a test here, so it cannot come back.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { PGlite } from '@electric-sql/pglite';
-import { pg_trgm } from '@electric-sql/pglite/contrib/pg_trgm';
+import type { PGlite } from '@electric-sql/pglite';
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { join } from 'node:path';
 import { computeBill } from '../../src/domain/bill';
 import { financialYear } from '../../src/domain/billNumber';
 import { FOOTWEAR_SLAB_2025 } from '../../src/domain/gst';
-
-const MIGRATIONS = fileURLToPath(new URL('../../supabase/migrations/', import.meta.url));
-
-const SUPABASE_STUB = `
-  create schema auth;
-  create table auth.users (id uuid primary key);
-  create function auth.uid() returns uuid language sql stable as $$
-    select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
-  $$;
-  create role anon nologin;
-  create role authenticated nologin;
-  create role service_role nologin bypassrls;
-  grant usage on schema public, auth to anon, authenticated, service_role;
-  alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
-  alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
-  alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
-`;
+import { openDatabase } from './database';
 
 const OWNER_A = '00000000-0000-4000-8000-00000000000a';
 const MANAGER_A = '00000000-0000-4000-8000-0000000000aa';
@@ -177,11 +157,7 @@ async function decide(user: string, request: string, decision: string, price: nu
 }
 
 beforeAll(async () => {
-  db = new PGlite({ extensions: { pg_trgm } });
-  await db.exec(SUPABASE_STUB);
-  for (const file of readdirSync(MIGRATIONS).filter((f) => f.endsWith('.sql')).sort()) {
-    await db.exec(readFileSync(join(MIGRATIONS, file), 'utf8'));
-  }
+  db = await openDatabase();
   await db.query('insert into auth.users (id) values ($1), ($2), ($3), ($4), ($5), ($6)', [
     OWNER_A,
     MANAGER_A,
