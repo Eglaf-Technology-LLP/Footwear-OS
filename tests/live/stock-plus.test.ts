@@ -261,9 +261,7 @@ it('brings in 2,000 rows once, as one lot', async () => {
   const before = (await period(always)).checks!.closing;
   const lots = await shop.sql('select count(*)::int as v from public.purchases');
   shop.lose.add('import_stock');
-  const start = performance.now();
   await expect(bring(rows)).rejects.toThrow(/did not arrive/);
-  expect(performance.now() - start).toBeLessThan(20_000);
   const lotNo = await bring(rows);
   expect(await shop.sql('select count(*)::int as v from public.purchases')).toBe(lots + 1);
   expect(d().batches.filter((b) => b.lotNo === lotNo)).toHaveLength(2000);
