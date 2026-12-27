@@ -150,7 +150,7 @@ export function previewPrices(items: readonly PriceItem[], r: PriceRule): Previe
   });
 }
 
-function lineProblem(l: PriceLine): string | null {
+export function lineProblem(l: PriceLine): string | null {
   if (l.list <= 0) return 'The price would be 0';
   if (l.list > l.mrp) return 'Above the MRP';
   return (l.floor ?? l.oldFloor) > l.list ? 'Below the floor price' : null;

@@ -1,4 +1,5 @@
 import { DesignImage } from '../../components/DesignImage';
+import { Button } from '../../components/ui';
 import { formatINR } from '../../domain/money';
 import type { Design, Variant } from '../../data/types';
 
@@ -17,16 +18,20 @@ export function ProductGrid({
   variantsByDesign,
   pairsByDesign,
   onPick,
+  onNone,
 }: {
   designs: readonly Design[];
   variantsByDesign: Map<string, Variant[]>;
   pairsByDesign: Map<string, number>;
   onPick: (design: Design) => void;
+  /** A pair was asked for that is not in the list at all. */
+  onNone: () => void;
 }) {
   if (designs.length === 0) {
     return (
       <div className="rounded-2xl border border-dashed border-slate-300 p-10 text-center text-slate-500">
-        Nothing matches. Try another word, a colour (kaali, laal) or a size.
+        <p>Nothing matches. Try another word, a colour (kaali, laal) or a size.</p>
+        <Button className="mt-3" onClick={onNone}>We do not have it: note it</Button>
       </div>
     );
   }
@@ -44,8 +49,7 @@ export function ProductGrid({
             key={d.id}
             type="button"
             onClick={() => onPick(d)}
-            disabled={pairs <= 0}
-            className="group flex flex-col rounded-2xl bg-white p-2.5 text-left ring-1 ring-slate-200 transition hover:-translate-y-0.5 hover:shadow-md hover:ring-brand-300 disabled:opacity-50 disabled:hover:translate-y-0 disabled:hover:shadow-none"
+            className={`group flex flex-col rounded-2xl bg-white p-2.5 text-left ring-1 ring-slate-200 transition hover:-translate-y-0.5 hover:shadow-md hover:ring-brand-300 ${pairs <= 0 ? 'opacity-60' : ''}`}
           >
             <div className="shoe-tint flex h-28 items-center justify-center rounded-xl" style={{ '--shoe': d.colourHex } as React.CSSProperties}>
               <DesignImage design={d} className="h-20 w-36" />

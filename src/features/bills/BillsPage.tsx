@@ -158,9 +158,14 @@ export function BillsPage({ notify }: { notify: Notify }) {
                         A4
                       </Button>
                       {b.status === 'paid' ? (
-                        <Button tone="ghost" className="text-xs" onClick={() => go(`returns?bill=${b.id}`)}>
-                          Return
-                        </Button>
+                        <>
+                          <Button tone="ghost" className="text-xs" onClick={() => go(`repairs?bill=${b.id}`)}>
+                            Repair
+                          </Button>
+                          <Button tone="ghost" className="text-xs" onClick={() => go(`returns?bill=${b.id}`)}>
+                            Return
+                          </Button>
+                        </>
                       ) : null}
                       {b.status === 'paid' && req?.status !== 'pending' && !returned.has(b.id) ? (
                         <Button tone="ghost" className="text-xs text-rose-700" onClick={() => setCancelling(b)}>

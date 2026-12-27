@@ -312,3 +312,27 @@ A running offer needs no approval at the counter. It is refused on a bill where 
 **Decision.** The app has one deep colour (`brand`), a quiet tint of it for everything around (`slate`), and one bright colour (`accent`) only for the button the work ends with and for where you are. Red, amber and green keep their meaning in every look. The four looks in `src/lib/look.ts` differ only in three values in `src/index.css`, and each device keeps its own. A shoe stands on a pale tint of its own colour, and each group of modules has a colour of its own. The font (Figtree) is part of the app, so it works with no internet.
 
 **Cost.** The menu takes 96 pixels at the side. `slate` in the code is not Tailwind's slate. A test measures that text can be read in every look.
+
+## 33. A missed size is a note, not a paper (27 Dec 2026)
+
+**Decision.** Tapping a size with no pairs notes that it was asked for (`size_requests`). The note is kept on the device first and sent later, so it works without internet, and a note the server refuses is dropped. With a mobile number the shop tells the person through WhatsApp, which a person sends by hand. The number is removed as soon as the request is closed, and the audit trail never has it. Reorder counts these requests like sales, less those who bought later.
+
+**Cost.** What was lost is an estimate: one pair at today's price for each time.
+
+## 34. Repairs move no stock and no money (27 Dec 2026)
+
+**Decision.** A slip (`REP/…`) is linked to the lot, so complaints can be counted by vendor and design against the pairs that left the shop. A new pair or money back goes through Exchange and return. A cash charge is put in the drawer as cash in; a slip needs internet, because the server numbers it. Closed slips stay on a device for 60 days.
+
+**Open.** A charge taken by UPI is entered by hand. GST on repair charges is for the CA to decide.
+
+## 35. Old stock is lowered from the first price (27 Dec 2026)
+
+**Decision.** The page Clear old stock suggests a price by age (10% after 90 days, 20% after 120, 30% after 180; the owner can change these on their device). It counts from the highest price of the last year, so one cut is never cut again, and stops at the highest floor among the lots. The owner says yes and `change_prices()` saves it. A size sold in the last 30 days is shown but not ticked.
+
+**Cost.** A selling price belongs to the size, so pairs of a newer lot get it too. The page says how many.
+
+## 36. Our own barcode reader (27 Dec 2026)
+
+**Decision.** `src/domain/code128.ts` reads our tags from the camera picture, because the iPhone browser has no barcode reader. Where the browser has one, both are used. A code counts only if its own check digit is right, and the same tag counts again only after it was out of sight for 1.5 seconds.
+
+**Cost.** Only our own tags are read, not the barcodes of other makers. The camera needs https or this computer itself.

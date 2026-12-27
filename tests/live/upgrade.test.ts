@@ -6,8 +6,8 @@ import { LIVE_MODULES } from '../../src/live/modules';
 import { migrationsAfter } from '../db/database';
 import { LiveShop, person, sellOne, unsent } from './helpers';
 
-/** The first shop of the live counter, and the shop with every module but without reports, GST books, stock papers and quotations. */
-describe.each(['20261227000900', '20261227001400'])('a shop at %s', (BEFORE) => {
+/** The first shop of the live counter, the shop without reports, GST books, stock papers and quotations, and the one without missed sizes and repairs. */
+describe.each(['20261227000900', '20261227001400', '20261227001900'])('a shop at %s', (BEFORE) => {
   let shop: LiveShop;
   beforeAll(async () => {
     shop = await LiveShop.start(BEFORE);

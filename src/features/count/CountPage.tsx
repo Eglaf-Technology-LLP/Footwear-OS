@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
-import { ClipboardCheck, ScanBarcode, Search } from 'lucide-react';
+import { ClipboardCheck, Search } from 'lucide-react';
 import { DesignImage } from '../../components/DesignImage';
+import { CameraButton } from '../../components/CameraScan';
 import { Button } from '../../components/ui';
 import { findByTag } from '../../data/cart';
 import { stockByVariant } from '../../data/count';
@@ -144,7 +145,7 @@ export function CountPage({ notify }: { notify: Notify }) {
                 }
               }}
             />
-            <ScanBarcode size={18} className="text-slate-400" />
+            <CameraButton onCode={scan} />
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {CATEGORIES.map((c) => (

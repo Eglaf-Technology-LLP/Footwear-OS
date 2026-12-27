@@ -4,8 +4,10 @@ import { attempt, Card, downloadFile, Page, PartySelect, Table, Tabs, toCsv, use
 import { GroupTitle } from '../../components/SizeGrid';
 import { Button, Stat } from '../../components/ui';
 import { designColours, sumByVariant, variantLabel } from '../../data/lots';
+import { useCareYear } from '../../live/actions/care';
 import { LIVE } from '../../data/mode';
 import { localDay } from '../../data/purchase';
+import { askedOf } from '../../data/care';
 import { brokenSizes, buyLines, buyText, oldStock, onOrder, orderStates, serverSpeed, suggestAll, type BuyLine, type OldStockRow, type PlacedOrder, type ReorderRules, type Suggestion } from '../../data/reorder';
 import { useReorder } from '../../data/reorderStore';
 import { stockByBatch } from '../../data/selectors';
@@ -13,6 +15,7 @@ import { useData } from '../../data/store';
 import { inTransitByBatch, useTransfers } from '../../data/transfersStore';
 import { openOrderPairs } from '../../data/wholesale';
 import { useWholesale } from '../../data/wholesaleStore';
+import { go } from '../../lib/router';
 import { formatINR } from '../../domain/money';
 import { formatDate, isValidMobile } from '../../lib/util';
 import { closeVendorOrder, orderFromVendor, saveMinimums, saveRules } from '../../live/actions/stock';
@@ -34,17 +37,20 @@ export function ReorderPage({ notify }: ModuleProps) {
   const placed = vendorOrders.data ?? open;
   const [start, setStart] = useState<readonly BuyLine[]>([]);
   const minimums = useMinimums(notify);
+  // Only adds to the sales: without it the suggestion is made as before.
+  const { data: year } = useCareYear();
+  const asked = useMemo(() => askedOf(year?.missed ?? []), [year]);
   const all = useMemo(
     () =>
       suggestAll(
         server ? { ...data, speed: serverSpeed(server, rules.countWholesale) } : data,
         {
           stock: stockByBatch(data.movements), onWay: inTransitByBatch(transfers), ordered: onOrder(placed, data.batches, data.purchases),
-          promised: server ? new Map(Object.entries(server.promised)) : openOrderPairs(orders, dispatches, data.bills), min,
+          promised: server ? new Map(Object.entries(server.promised)) : openOrderPairs(orders, dispatches, data.bills), min, asked,
         },
         rules,
       ),
-    [data, transfers, orders, dispatches, rules, min, placed, server],
+    [data, transfers, orders, dispatches, rules, min, placed, server, asked],
   );
   const lines = useMemo(() => buyLines(all, typed, data.batches), [all, typed, data.batches]);
   return (
@@ -159,7 +165,7 @@ function WhatToBuy({ all, minimums, notify }: { all: ReadonlyMap<string, Suggest
     <>
       <Card title="How the suggestion is made">
         <p className="text-sm text-slate-600">
-          Keep the larger of your minimum and what sells in the days below, at the faster of the 30-day and 90-day speed. Add pairs promised to retailers. Take off stock, pairs on the way and pairs already ordered.
+          Keep the larger of your minimum and what sells in the days below, at the faster of the 30-day and 90-day speed. Pairs asked for and not here count like sales. Add pairs promised to retailers. Take off stock, pairs on the way and pairs already ordered.
         </p>
         <div className="mt-3 flex flex-wrap items-end gap-4">
           <Field label="Keep stock for how many days">
@@ -200,7 +206,7 @@ function WhatToBuy({ all, minimums, notify }: { all: ReadonlyMap<string, Suggest
             <div className="overflow-x-auto">
               <table className="num w-full text-sm">
                 <thead className="text-xs text-slate-500">
-                  <tr>{['Size', 'Buy', 'Stock', 'Minimum', 'Coming', 'Sold 30 days', 'Sold 90 days'].map((h) => <th key={h} className="px-2 py-1 text-center font-medium">{h}</th>)}<th className="px-2 py-1 text-left font-medium">How</th></tr>
+                  <tr>{['Size', 'Buy', 'Stock', 'Minimum', 'Coming', 'Sold 30 days', 'Sold 90 days', 'Not here, 30 days'].map((h) => <th key={h} className="px-2 py-1 text-center font-medium">{h}</th>)}<th className="px-2 py-1 text-left font-medium">How</th></tr>
                 </thead>
                 <tbody>
                   {g.variants.map((v) => {
@@ -217,7 +223,7 @@ function WhatToBuy({ all, minimums, notify }: { all: ReadonlyMap<string, Suggest
                         </td>
                         <td className={s.inStock <= 0 ? 'font-semibold text-rose-700' : ''}>{s.inStock}</td>
                         <td className="px-1"><input aria-label={`Minimum size ${v.size}`} className={small} inputMode="numeric" value={min[v.id] ?? ''} onChange={(e) => setMin([v.id], Number(digits(e.target.value)))} /></td>
-                        <td>{s.onWay + s.ordered}</td><td>{s.sold30}</td><td>{s.sold90}</td>
+                        <td>{s.onWay + s.ordered}</td><td>{s.sold30}</td><td>{s.sold90}</td><td className={s.asked30 ? 'font-semibold text-rose-700' : ''}>{s.asked30 || ''}</td>
                         <td className="min-w-64 px-2 py-1 text-left text-xs text-slate-600">
                           {s.how}
                           {typed[v.id] !== undefined && typed[v.id] !== s.suggested ? (
@@ -389,7 +395,7 @@ function OldStock() {
   );
   return (
     <>
-      <p className="text-sm text-slate-600">Pairs still here from lots received long ago. Old pairs can still be selling: check when the design last sold.</p>
+      <p className="text-sm text-slate-600">Pairs still here from lots received long ago. Old pairs can still be selling: check when the design last sold.{isOwner ? <> <button type="button" className="font-medium text-brand-700 underline" onClick={() => go('clearance')}>Lower their prices</button></> : null}</p>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Stat label="Pairs, 90 to 179 days" value={String(sum(over90, (r) => r.pairs))} />
         <Stat label="Pairs, 180 days and over" value={String(sum(over180, (r) => r.pairs))} />

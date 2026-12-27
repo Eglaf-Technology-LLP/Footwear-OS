@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { MessageCircle, Printer, ScanBarcode, Search, TriangleAlert } from 'lucide-react';
+import { BellRing, MessageCircle, Printer, Search, TriangleAlert } from 'lucide-react';
+import { CameraButton } from '../../components/CameraScan';
 import { Button, Modal, PrintPortal } from '../../components/ui';
 import { formatINR, rupees, type Paise } from '../../domain/money';
 import {
@@ -35,6 +36,10 @@ import { fillCart, type Wanted } from '../../data/fillCart';
 import { localDay } from '../../data/purchase';
 import { goodUntil, itemText, quoteFor, quoteLines, quoteStatus } from '../../data/quotes';
 import { noteBill, useSendExtras } from '../../live/actions/selling';
+import { useSendRequests } from '../../live/actions/care';
+import type { Wish } from '../../data/care';
+import { MissedDialog } from '../missed/MissedDialog';
+import { useWaiting } from '../missed/useFree';
 import { InvoiceDialog } from '../bills/InvoiceDialog';
 import { QuotePaper } from '../quotes/QuotePaper';
 import { QuoteForm, useQuotes } from '../quotes/QuotesPage';
@@ -109,6 +114,9 @@ export function CounterPage({ notify }: { notify: Notify }) {
   const quoteToBill = useCounter((s) => s.quoteToBill);
   const quotes = useQuotes();
   useSendExtras();
+  useSendRequests();
+  const toTell = useWaiting().filter((w) => w.here && !w.request.toldAt && w.request.locationId === settings.locationId).length;
+  const [missing, setMissing] = useState<Wish | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 
   const variantsByDesign = useMemo(() => {
@@ -266,6 +274,13 @@ export function CounterPage({ notify }: { notify: Notify }) {
     }
     addLine(newLine(batch, variant, staff.id, false));
     setSizeFor(null);
+    setMissing(null);
+  };
+
+  const onMissing = (wish: Wish) => {
+    if (!requireStaff()) return;
+    setSizeFor(null);
+    setMissing(wish);
   };
 
   const onScan = (code: string) => {
@@ -517,11 +532,12 @@ export function CounterPage({ notify }: { notify: Notify }) {
               }
             }}
           />
-          <ScanBarcode size={18} className="text-slate-400" />
+          <CameraButton onCode={onScan} />
         </div>
         <div className="mt-2 flex flex-wrap items-center gap-2 [&>div]:mt-0">
         <HeldBills canHold={lines.length > 0} staffId={active?.id} />
         {active ? <CounterTools empty={lines.length === 0} note={billNote} quote={quote} onRepeat={onRepeat} onNote={() => setDialog('note')} onQuote={onQuote} onKeys={() => setDialog('keys')} /> : null}
+        {toTell > 0 ? <Button tone="warning" className="py-1.5 text-xs" onClick={() => go('missed')}><BellRing size={14} /> {toTell} to tell: their size has come</Button> : null}
         </div>
         <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
           {CATEGORIES.map((c) => (
@@ -538,7 +554,7 @@ export function CounterPage({ notify }: { notify: Notify }) {
           ))}
         </div>
         <div className="mt-4">
-          <ProductGrid designs={shown} variantsByDesign={variantsByDesign} pairsByDesign={pairsByDesign} onPick={setSizeFor} />
+          <ProductGrid designs={shown} variantsByDesign={variantsByDesign} pairsByDesign={pairsByDesign} onPick={setSizeFor} onNone={() => onMissing({ what: query.trim() })} />
         </div>
       </section>
 
@@ -593,8 +609,12 @@ export function CounterPage({ notify }: { notify: Notify }) {
           pairsByVariant={pairsByVariant}
           highlightSize={parsed.size}
           onPick={addVariant}
+          onMissing={(v) => onMissing(v ? { variantId: v.id, designId: v.designId, size: v.size } : { designId: sizeFor.id, ...(parsed.size && !(variantsByDesign.get(sizeFor.id) ?? []).some((x) => x.size.toUpperCase() === parsed.size) ? { size: parsed.size } : {}) })}
           onClose={() => setSizeFor(null)}
         />
+      ) : null}
+      {missing && active ? (
+        <MissedDialog wish={missing} staffId={active.id} mobile={customerMobile} pairsByVariant={pairsByVariant} onPick={addVariant} onClose={() => setMissing(null)} notify={notify} />
       ) : null}
 
       {editing && editingSalesperson && active ? (

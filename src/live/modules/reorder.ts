@@ -15,7 +15,7 @@ keepDraft('to-buy', useReorder, 'typed');
 
 /** Rules, minimums, orders with vendors, and the sales of every counter for the whole time. */
 export const reorder: LiveModule<Answer> = {
-  name: 'reorder', counter: [], office: ['reorder'], fn: 'reorder_data',
+  name: 'reorder', counter: [], office: ['reorder', 'clearance'], fn: 'reorder_data',
   fill: (data) => {
     useReorder.setState({
       rules: data.rules ? { coverDays: data.rules.cover_days, countWholesale: data.rules.count_wholesale } : DEFAULT_RULES,

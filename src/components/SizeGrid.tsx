@@ -5,6 +5,7 @@ import { designColours, type DesignColour } from '../data/lots';
 import { useData } from '../data/store';
 import type { Batch, Variant } from '../data/types';
 import { matchesWords, parseQuery, searchText } from '../lib/search';
+import { CameraButton } from './CameraScan';
 import type { Notify } from './kit';
 import { DesignImage } from './DesignImage';
 
@@ -25,6 +26,12 @@ export function DesignSearch({ onPick, notify, label = 'Add a design' }: { onPic
     setOpen(false);
     onPick(g, v);
   };
+  const scan = (code: string) => {
+    const tag = findByTag(code, variants, batches);
+    const g = tag && groups.find((x) => x.variants.some((v) => v.id === tag.variant.id));
+    if (g) pick(g, tag.variant);
+    else notify('Tag not recognised', 'error');
+  };
   return (
     <div>
       <div className="flex items-center gap-2 rounded-xl bg-white px-3 ring-1 ring-slate-300 focus-within:ring-2 focus-within:ring-brand-500">
@@ -41,14 +48,11 @@ export function DesignSearch({ onPick, notify, label = 'Add a design' }: { onPic
           }}
           onKeyDown={(e) => {
             if (e.key !== 'Enter') return;
-            if (/^\d{12}$/.test(query.trim())) {
-              const tag = findByTag(query, variants, batches);
-              const g = tag && groups.find((x) => x.variants.some((v) => v.id === tag.variant.id));
-              if (g) pick(g, tag.variant);
-              else notify('Tag not recognised', 'error');
-            } else if (found[0]) pick(found[0]);
+            if (/^\d{12}$/.test(query.trim())) scan(query);
+            else if (found[0]) pick(found[0]);
           }}
         />
+        <CameraButton once onCode={scan} />
       </div>
       {open ? (
         <div className="mt-1 grid gap-1 rounded-xl bg-white p-1 ring-1 ring-slate-200 sm:grid-cols-2">
@@ -107,6 +111,11 @@ export function ScanBox({ onScan, notify }: { onScan: (batch: Batch, variant: Va
   const variants = useData((s) => s.variants);
   const batches = useData((s) => s.batches);
   const [code, setCode] = useState('');
+  const scan = (text: string) => {
+    const tag = findByTag(text, variants, batches);
+    if (tag) onScan(tag.batch, tag.variant);
+    else notify('Tag not recognised. Type the pairs instead.', 'error');
+  };
   return (
     <div className="flex items-center gap-2 rounded-xl bg-white px-3 ring-1 ring-slate-300 focus-within:ring-2 focus-within:ring-brand-500">
       <ScanBarcode size={18} className="shrink-0 text-slate-400" />
@@ -118,12 +127,11 @@ export function ScanBox({ onScan, notify }: { onScan: (batch: Batch, variant: Va
         onChange={(e) => setCode(e.target.value)}
         onKeyDown={(e) => {
           if (e.key !== 'Enter' || !code.trim()) return;
-          const tag = findByTag(code, variants, batches);
           setCode('');
-          if (tag) onScan(tag.batch, tag.variant);
-          else notify('Tag not recognised. Type the pairs instead.', 'error');
+          scan(code);
         }}
       />
+      <CameraButton onCode={scan} />
     </div>
   );
 }

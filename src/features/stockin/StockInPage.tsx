@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react';
 import { FileUp, Lock, PackagePlus, Pencil, Plus, Search, Tags } from 'lucide-react';
 import { DesignImage } from '../../components/DesignImage';
+import { CameraButton } from '../../components/CameraScan';
 import { Button } from '../../components/ui';
+import { findByTag } from '../../data/cart';
 import { checkDraft, localDay, type DraftLine } from '../../data/purchase';
 import { LIVE } from '../../data/mode';
 import { useCounter, useData, usePurchaseDraft } from '../../data/store';
@@ -123,6 +125,20 @@ function StockIn({
     setDraft({ lines: [...draft.lines, line] });
     setQuery('');
     setSaved(null);
+  };
+
+  /** A design that came before still has its old tag: every scan is one more pair of that size. */
+  const scan = (code: string) => {
+    const tag = findByTag(code, variants, batches);
+    if (!tag) return notify('Tag not recognised. Find the design by name.', 'error');
+    const { designId, colour, size } = tag.variant;
+    const { lines } = usePurchaseDraft.getState().draft;
+    const old = lines.find((l) => l.designId === designId && l.colour.trim().toLowerCase() === colour.toLowerCase());
+    const line: DraftLine = old ?? { key: uid(), designId, colour, sizes: variants.filter((v) => v.designId === designId && v.colour === colour).map((v) => v.size).sort(compareSizes), qty: {}, cost: '', ...(lastPrices(designId, colour) ?? { list: '', mrp: '', floor: '' }) };
+    const next = { ...line, sizes: line.sizes.includes(size) ? line.sizes : [...line.sizes, size].sort(compareSizes), qty: { ...line.qty, [size]: String(Number(line.qty[size] || 0) + 1) } };
+    setDraft({ lines: old ? lines.map((l) => (l === old ? next : l)) : [...lines, next] });
+    setSaved(null);
+    notify(`${designs.find((d) => d.id === designId)?.name}, size ${size}: ${next.qty[size]}`);
   };
 
   const patchLine = (key: string, patch: Partial<DraftLine>) =>
@@ -302,10 +318,16 @@ function StockIn({
               <Search size={17} className="text-slate-400" />
               <input
                 className="w-full bg-transparent py-2.5 text-sm outline-none"
-                placeholder="Add a design: name, colour or number"
+                placeholder="Add a design: name, colour, number or old tag"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key !== 'Enter' || !/^\d{12}$/.test(query.trim())) return;
+                  scan(query);
+                  setQuery('');
+                }}
               />
+              <CameraButton onCode={scan} />
             </div>
             <Button onClick={() => setDialog('design')}>
               <Plus size={16} /> New design

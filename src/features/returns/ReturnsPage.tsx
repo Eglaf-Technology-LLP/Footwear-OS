@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Printer, Undo2 } from 'lucide-react';
+import { CameraButton } from '../../components/CameraScan';
 import { Card, Page, Table, attempt, useChange, useMe, useSenior, type ModuleProps } from '../../components/kit';
 import { Button, Modal, PrintPortal } from '../../components/ui';
 import { findByTag } from '../../data/cart';
@@ -75,9 +76,12 @@ export function ReturnsPage({ notify }: ModuleProps) {
         />
       ) : (
         <Card>
-          <Field label="Find the bill: bill number, customer mobile, or scan the pair's tag">
-            <input className={inputClass} autoFocus value={query} onChange={(e) => setQuery(e.target.value)} />
-          </Field>
+          <div className="flex items-end gap-1">
+            <Field className="flex-1" label="Find the bill: bill number, customer mobile, or scan the pair's tag">
+              <input className={inputClass} autoFocus value={query} onChange={(e) => setQuery(e.target.value)} />
+            </Field>
+            <CameraButton once onCode={setQuery} />
+          </div>
           <div className="mt-2 space-y-1.5">
             {matches.map((b) => (
               <button

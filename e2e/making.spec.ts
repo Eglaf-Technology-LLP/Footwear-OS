@@ -167,7 +167,7 @@ test('vendor payments: a bill paid in part, pairs sent back, freight paid', asyn
   await page.getByRole('combobox', { name: 'Vendor or karigar' }).selectOption({ label: 'City Distributors' });
   await page.getByLabel(/Vendor's bill number/).fill('CD-77');
   await page.getByLabel('Freight').fill('100');
-  await page.getByPlaceholder('Add a design: name, colour or number').fill('SD-501');
+  await page.getByPlaceholder('Add a design: name, colour, number or old tag').fill('SD-501');
   await page.getByRole('button', { name: /Daily wear sandal/ }).click();
   await page.getByLabel(/size 8/i).first().fill('10');
   await page.getByLabel(/^Cost/).first().fill('300');

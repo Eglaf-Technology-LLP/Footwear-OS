@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { CircleAlert, Footprints, Gauge } from 'lucide-react';
 import { useMe } from '../../components/kit';
 import { allVouchers } from '../../data/books';
+import { isLate, useCare } from '../../data/care';
 import { partyBooks, useKarigar } from '../../data/karigarStore';
 import { deskFrom, OLD_DAYS, type Desk, type DeskSales, type DueOrders } from '../../data/desk';
 import { LIVE } from '../../data/mode';
@@ -22,6 +23,7 @@ import { liveRoutes } from '../../live/routes';
 import { ModuleGate } from '../../live/ModuleGate';
 import { useOutbox, waiting } from '../../live/outbox';
 import { GROUP_LOOK, MODULES } from '../../modules';
+import { useWaiting } from '../missed/useFree';
 import { MenuLists } from '../menu/MenuPage';
 
 /** The first thing an owner or a manager sees on their own login: how the shop stands, and what waits for them. */
@@ -132,6 +134,8 @@ const orders = (o: DueOrders) => (o.open === 0 ? 'None open' : [o.late ? `${o.la
 export function DeskView({ d, owner }: { d: Desk; owner: boolean }) {
   const papers = waiting(useOutbox((s) => s.items));
   const refused = papers.filter((p) => p.error).length;
+  const people = useWaiting().filter((w) => w.here && !w.request.toldAt).length;
+  const lateRepairs = useCare((s) => s.repairs).filter((r) => isLate(r)).length;
   const net = (mode: 'cash' | 'upi' | 'card') => (d.ways.received[mode] ?? 0) - (d.ways.returned[mode] ?? 0);
   const todo: { text: string; route: string }[] = [
     ...(d.approvals ? [{ text: `${count(d.approvals, 'approval')} waiting for you`, route: 'owner' }] : []),
@@ -142,6 +146,8 @@ export function DeskView({ d, owner }: { d: Desk; owner: boolean }) {
     ...(d.wedding.late ? [{ text: `${count(d.wedding.late, 'wedding order')} past the ready day`, route: 'orders' }] : []),
     ...(d.wholesale.late ? [{ text: `${count(d.wholesale.late, 'wholesale order')} past the promised day`, route: 'wholesale' }] : []),
     ...(d.online.fresh ? [{ text: `${count(d.online.fresh, 'new online order')} to answer`, route: 'online' }] : []),
+    ...(people ? [{ text: `${count(people, 'customer')} to tell: the size they asked for has come`, route: 'missed' }] : []),
+    ...(lateRepairs ? [{ text: `${count(lateRepairs, 'repair')} past the promised day`, route: 'repairs' }] : []),
   ];
   return (
     <div className="space-y-5">

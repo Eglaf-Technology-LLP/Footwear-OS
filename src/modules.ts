@@ -1,18 +1,20 @@
 import type { ComponentType } from 'react';
 import {
   ArrowLeftRight, BadgePercent, BookOpen, Boxes, CalendarHeart, ChartColumn, ClipboardCheck, DatabaseBackup, FileText, FileUp, Gauge, Globe, Hammer, HandCoins, Heart, IndianRupee, Landmark,
-  LayoutGrid, MoonStar, PackagePlus, PhoneCall, ReceiptText, Settings, ShoppingCart, Smartphone, Tags, Truck, Undo2, Users, Wallet, type LucideIcon,
+  LayoutGrid, MoonStar, PackagePlus, PhoneCall, ReceiptText, SearchX, Settings, ShoppingCart, Smartphone, Tags, TrendingDown, Truck, Undo2, Users, Wallet, Wrench, type LucideIcon,
 } from 'lucide-react';
 import type { ModuleProps } from './components/kit';
 import { LIVE } from './data/mode';
 import type { StaffRole } from './domain/pricing';
 import { AccountsPage } from './features/accounts/AccountsPage';
 import { BackupPage } from './features/backup/BackupPage';
+import { ClearancePage } from './features/clearance/ClearancePage';
 import { CollectionsPage } from './features/collections/CollectionsPage';
 import { CustomersPage } from './features/customers/CustomersPage';
 import { DayEndPage } from './features/dayend/DayEndPage';
 import { GstPage } from './features/gst/GstPage';
 import { KarigarPage } from './features/karigar/KarigarPage';
+import { MissedPage } from './features/missed/MissedPage';
 import { OffersPage } from './features/offers/OffersPage';
 import { OnlineOrdersPage } from './features/online/OnlineOrdersPage';
 import { OrdersPage } from './features/orders/OrdersPage';
@@ -21,6 +23,7 @@ import { PayablesPage } from './features/payables/PayablesPage';
 import { QuotesPage } from './features/quotes/QuotesPage';
 import { PriceChangePage } from './features/stock/PriceChangePage';
 import { StockImportPage } from './features/stock/StockImportPage';
+import { RepairsPage } from './features/repairs/RepairsPage';
 import { ReorderPage } from './features/reorder/ReorderPage';
 import { ReportsPage } from './features/reports/ReportsPage';
 import { ReturnsPage } from './features/returns/ReturnsPage';
@@ -60,6 +63,8 @@ export const MODULES: readonly AppModule[] = [
   { route: 'bills', label: 'Bills', hint: 'Old bills, print again, cancel', icon: ReceiptText, group: 'Selling', roles: ALL },
   { route: 'returns', label: 'Exchange and return', hint: 'Take pairs back, credit notes', icon: Undo2, group: 'Selling', roles: ALL, Component: ReturnsPage },
   { route: 'quotes', label: 'Quotations', hint: 'Offer a price, bill it later', icon: FileText, group: 'Selling', roles: ALL, Component: QuotesPage },
+  { route: 'missed', label: 'Missed sizes', hint: 'Asked for and not here, whom to tell', icon: SearchX, group: 'Selling', roles: ALL, Component: MissedPage },
+  { route: 'repairs', label: 'Repairs and complaints', hint: 'Slip, photo, promised day', icon: Wrench, group: 'Selling', roles: ALL, Component: RepairsPage },
   { route: 'offers', label: 'Offers', hint: 'Festival and buy-one offers', icon: BadgePercent, group: 'Selling', roles: OWNER, Component: OffersPage },
   { route: 'shift', label: 'Shift & cash', hint: 'Open, close, cash in and out', icon: Wallet, group: 'Selling', roles: ALL },
   { route: 'day-end', label: 'Day end', hint: 'One page for one day', icon: MoonStar, group: 'Selling', roles: SENIOR, Component: DayEndPage },
@@ -69,6 +74,7 @@ export const MODULES: readonly AppModule[] = [
   { route: 'count', label: 'Count stock', hint: 'Match the shelf to the system', icon: ClipboardCheck, group: 'Stock', roles: ALL },
   { route: 'transfers', label: 'Transfers', hint: 'Between stores and godown', icon: ArrowLeftRight, group: 'Stock', roles: ALL, Component: TransfersPage },
   { route: 'reorder', label: 'Reorder', hint: 'What to buy, what is not selling', icon: ShoppingCart, group: 'Stock', roles: SENIOR, Component: ReorderPage },
+  { route: 'clearance', label: 'Clear old stock', hint: 'Lower prices by age', icon: TrendingDown, group: 'Stock', roles: OWNER, Component: ClearancePage },
   { route: 'price-change', label: 'Change prices', hint: 'Many items at once', icon: IndianRupee, group: 'Stock', roles: OWNER, Component: PriceChangePage },
   { route: 'stock-import', label: 'Bring in from Excel', hint: 'Stock, vendors and customers', icon: FileUp, group: 'Stock', roles: SENIOR, Component: StockImportPage },
   { route: 'wholesale', label: 'Wholesale', hint: 'Orders, dispatch, invoice', icon: Truck, group: 'Orders and wholesale', roles: SENIOR, Component: WholesalePage },

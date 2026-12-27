@@ -12,8 +12,8 @@ Every module below works in the demo, with all data in one browser, and live on 
 
 | Group | Modules |
 | --- | --- |
-| Selling | Dashboard for the owner, counter (scan or photo, approvals from a phone, cash, UPI, card, udhaar, credit notes, points, held bills), bills, quotations, A4 and A5 GST invoices, exchange and return, offers, shift and cash, day end |
-| Stock | Stock in, tags, stock by size, item history, stock and its value on any day, adjustments, bulk price change, import from Excel, stock count, lot corrections, transfers between stores and godown, reorder suggestions, numbered vendor orders |
+| Selling | Dashboard for the owner, counter (scan with a scanner or the camera, or photo, approvals from a phone, cash, UPI, card, udhaar, credit notes, points, held bills), bills, missed sizes (whom to tell, what was lost), repairs and complaints, quotations, A4 and A5 GST invoices, exchange and return, offers, shift and cash, day end |
+| Stock | Stock in, tags, stock by size, item history, stock and its value on any day, adjustments, bulk price change, clearing old stock by age, import from Excel, stock count, lot corrections, transfers between stores and godown, reorder suggestions, numbered vendor orders |
 | Orders and wholesale | Wholesale (price lists, orders in sets, cartons, part dispatch, GST invoice), wedding and custom orders, karigar job work and material, online catalog and orders |
 | People | Parties and udhaar, collections, customers (sizes, points, consent, WhatsApp messages), staff (attendance, incentive, salary, advances) |
 | Money | Vendor payments and debit notes, accounts, expense bills, GST for each number (GSTR-1, GSTR-3B, GSTR-2B matching, CA pack), closed months |
@@ -30,7 +30,7 @@ The app opens and makes bills with no internet once it has been opened online (p
 
 Not done:
 
-- **Supabase**: the live app is tested on a stand-in for Supabase with the real migrations. On the real project, billing and stock have been used; all migrations up to 001900 are installed there. The parts of 001500 to 001900 have not been used there yet.
+- **Supabase**: the live app is tested on a stand-in for Supabase with the real migrations. On the real project, billing and stock have been used; all migrations up to 001900 are installed there; 002000 (missed sizes, repairs) is not yet. The parts of 001500 and later have not been used there yet. The camera was tested with a film in place of a camera, not yet with a real phone and a printed tag.
 - **Outside accounts**: WhatsApp messages open in WhatsApp for a person to send; e-way bill numbers are typed in; there is no payment gateway.
 - **Government and Tally files**: the GSTR-1 JSON, e-invoice JSON and Tally XML are built from the published field lists but have not been tried in the GST offline tool, the e-invoice portal or Tally. GSTR-2B matching has not been tried with a real file from the portal. The CA must check every file.
 - **Smaller gaps**: a saved wholesale order cannot be edited (close it and make a new one); a wedding order is delivered in one go; an import from Excel brings no opening balances; vendor orders carry no rate; there are no gift vouchers and no wholesale challan; TDS is not handled; the backup file is not encrypted.
@@ -100,7 +100,7 @@ Every screen is connected:
 | Manager's own login | Approvals, stock in, count, transfers, reorder, wholesale, wedding orders, karigar, online orders, customers, staff, returns, udhaar, vendor payments, dashboard, collections, day end, stock adjustments, reports without cost or profit |
 | Owner's own login | All of the manager's, and lot correction, offers, price change, settings, salary terms, accounts, GST, backup |
 
-- New modules need migrations `20261227001000` to `20261227001900`. Until they are run, billing goes on and the new screens say what is missing.
+- New modules need migrations `20261227001000` to `20261227002000`. Until they are run, billing goes on and the new screens say what is missing.
 - Manager's login: Settings, Staff, "Give a login", then send the code. The manager opens the app, presses "I have a code from the owner", and chooses an e-mail and password. In Supabase, allow e-mail sign-ups and set the Site URL to the app's address.
 - Catalog link for customers: Online orders, "Catalog and link".
 - Before the first wholesale invoice or office delivery, the owner makes an office number series on that form. A retailer without a GSTIN needs a state in Parties.

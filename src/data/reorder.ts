@@ -124,10 +124,18 @@ export function orderStatus(s: OrderState, today: string): OrderStatus {
   return s.lines.some((l) => l.got > 0) ? 'part' : 'waiting';
 }
 
+/** Pairs of one size asked for when there was none, in the last 30 and 90 days. */
+export interface Asked {
+  days30: number;
+  days90: number;
+}
+
 export interface Suggestion {
   variantId: string;
   sold30: number;
   sold90: number;
+  /** Asked for in the last 30 days when there was no pair. */
+  asked30: number;
   min: number;
   inStock: number;
   onWay: number;
@@ -142,36 +150,38 @@ export interface Suggestion {
  * Pairs to buy = the larger of the minimum and what sells in the cover days, plus pairs promised to
  * retailers, less pairs in stock, between our places, and already ordered. The faster of the 30-day
  * and 90-day speeds is used. A new size is divided by the days it has been here, but at least 7.
+ * A pair that was asked for and not here would have been sold, so it counts like a sale.
  */
 export function suggest(
-  x: { variantId: string; speed?: Speed; min: number; inStock: number; onWay: number; ordered: number; promised: number; daysHere: number },
+  x: { variantId: string; speed?: Speed; min: number; inStock: number; onWay: number; ordered: number; promised: number; daysHere: number; asked?: Asked },
   rules: ReorderRules,
 ): Suggestion {
   const sold30 = Math.max(0, x.speed?.sold30 ?? 0);
   const sold90 = Math.max(0, x.speed?.sold90 ?? 0);
+  const [asked30, asked90] = [x.asked?.days30 ?? 0, x.asked?.days90 ?? 0];
   const here = Math.max(7, x.daysHere);
   const d30 = Math.min(30, here);
   const d90 = Math.min(90, here);
   // Whole-number comparison and rounding up, so 3 a month for 30 days is exactly 3.
-  const fast30 = sold30 * d90 >= sold90 * d30;
-  const [sold, days] = fast30 ? [sold30, d30] : [sold90, d90];
-  const need = Math.ceil((sold * rules.coverDays) / days);
+  const fast30 = (sold30 + asked30) * d90 >= (sold90 + asked90) * d30;
+  const [sold, asked, days] = fast30 ? [sold30, asked30, d30] : [sold90, asked90, d90];
+  const need = Math.ceil(((sold + asked) * rules.coverDays) / days);
   const keep = Math.max(x.min, need);
   const have = Math.max(0, x.inStock) + x.onWay + x.ordered;
   const suggested = Math.max(0, keep + x.promised - have);
   const how = [
-    sold > 0 ? `Sold ${sold} in ${days} days, so ${rules.coverDays} days need ${need}.` : 'No sale in 90 days.',
+    sold + asked > 0 ? `Sold ${sold}${asked ? ` and ${asked} more asked for when there was none,` : ''} in ${days} days, so ${rules.coverDays} days need ${need}.` : 'No sale in 90 days.',
     `Minimum ${x.min}. Keep ${keep}.`,
     x.promised ? `Promised to retailers ${x.promised}.` : '',
     `In stock ${x.inStock}${x.onWay ? `, between our places ${x.onWay}` : ''}${x.ordered ? `, already ordered ${x.ordered}` : ''}.`,
     suggested > 0 ? `Buy ${keep}${x.promised ? ` + ${x.promised}` : ''} − ${have} = ${suggested}.` : 'Enough, buy nothing.',
   ].filter(Boolean).join(' ');
-  return { variantId: x.variantId, sold30, sold90, min: x.min, inStock: x.inStock, onWay: x.onWay, ordered: x.ordered, promised: x.promised, suggested, how };
+  return { variantId: x.variantId, sold30, sold90, asked30, min: x.min, inStock: x.inStock, onWay: x.onWay, ordered: x.ordered, promised: x.promised, suggested, how };
 }
 
 export function suggestAll(
   data: { variants: readonly Variant[]; batches: readonly Batch[]; bills: readonly Bill[]; salesReturns: readonly SalesReturn[]; speed?: ReadonlyMap<string, Speed> },
-  maps: { stock: ReadonlyMap<string, number>; onWay: ReadonlyMap<string, number>; ordered: ReadonlyMap<string, number>; promised: ReadonlyMap<string, number>; min: Record<string, number> },
+  maps: { stock: ReadonlyMap<string, number>; onWay: ReadonlyMap<string, number>; ordered: ReadonlyMap<string, number>; promised: ReadonlyMap<string, number>; min: Record<string, number>; asked?: ReadonlyMap<string, Asked> },
   rules: ReorderRules,
   now = new Date(),
 ): Map<string, Suggestion> {
@@ -190,7 +200,7 @@ export function suggestAll(
           {
             variantId: v.id, min: maps.min[v.id] ?? 0, inStock: stock.get(v.id) ?? 0, onWay: onWay.get(v.id) ?? 0,
             ordered: maps.ordered.get(v.id) ?? 0, promised: maps.promised.get(v.id) ?? 0, daysHere: since ? daysSince(since, now) : 90,
-            ...(s ? { speed: s } : {}),
+            ...(s ? { speed: s } : {}), ...(maps.asked?.has(v.id) ? { asked: maps.asked.get(v.id)! } : {}),
           },
           rules,
         ),
