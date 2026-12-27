@@ -327,11 +327,12 @@ export interface SalesReturn {
   locationId?: string;
 }
 
-/** Money owed to a customer who returned something. The number is the return's number. */
+/** Money owed to a customer who returned something (the number is the return's number), or who bought a gift voucher. */
 export interface CreditNote {
   id: string;
   no: string;
-  returnId: string;
+  /** Missing for a gift voucher. */
+  returnId?: string;
   amount: Paise;
   used: Paise;
   issuedAt: string;

@@ -1,24 +1,26 @@
 import { useState } from 'react';
-import { FileText, Keyboard, Repeat, StickyNote, X } from 'lucide-react';
+import { FileText, Repeat, SlidersHorizontal, StickyNote, Truck, X } from 'lucide-react';
 import { Button, Modal } from '../../components/ui';
 import { useCounter, type QuoteLink } from '../../data/store';
 import { inputClass } from '../stockin/Field';
 import { SHORTCUTS } from './shortcuts';
 
 /** Less used things of the counter, in one small row. */
-export function CounterTools({ empty, note, quote, onRepeat, onNote, onQuote, onKeys }: {
-  empty: boolean; note: string; quote: QuoteLink | null; onRepeat: () => void; onNote: () => void; onQuote: () => void; onKeys: () => void;
+export function CounterTools({ empty, note, quote, onRepeat, onNote, onQuote, onDelivery, onCounter }: {
+  empty: boolean; note: string; quote: QuoteLink | null; onRepeat: () => void; onNote: () => void; onQuote: () => void; onDelivery: () => void; onCounter: () => void;
 }) {
   const small = 'py-1.5 text-xs';
+  const delivery = useCounter((s) => s.delivery);
   return (
     <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
       {empty ? <Button className={small} onClick={onRepeat}><Repeat size={14} /> Repeat last bill</Button> : (
         <>
           <Button className={`${small} max-w-60`} onClick={onNote}><StickyNote size={14} className="shrink-0" /> <span className="truncate">{note ? `Note: ${note}` : 'Bill note'}</span></Button>
           <Button className={small} onClick={onQuote}><FileText size={14} /> Save as quotation</Button>
+          <Button className={`${small} max-w-60`} onClick={onDelivery}><Truck size={14} className="shrink-0" /> <span className="truncate">{delivery ? `Delivery: ${delivery.name ?? delivery.address}` : 'Home delivery'}</span></Button>
         </>
       )}
-      <Button tone="ghost" className={`${small} max-lg:hidden`} onClick={onKeys}><Keyboard size={14} /> Keys</Button>
+      <Button tone="ghost" className={small} onClick={onCounter}><SlidersHorizontal size={14} /> This counter</Button>
       {quote ? (
         <span className="num inline-flex items-center gap-1 rounded-xl bg-sky-50 py-1 pr-1 pl-2.5 text-xs font-medium text-sky-900 ring-1 ring-sky-200">
           Quotation {quote.no}

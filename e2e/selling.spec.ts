@@ -89,7 +89,7 @@ test('offer and held bill: any change to the bill removes the discount', async (
   await pick(page, /Kolhapuri chappal/, /^9/);
   await expect(page.getByText(/Shaadi offer applied/)).toHaveCount(0);
   await expect(page.getByRole('button', { name: /Shaadi offer: ₹219\.00 off/ })).toBeVisible();
-  await page.getByRole('button', { name: 'Hold this bill' }).click();
+  await page.getByRole('button', { name: 'Next customer' }).click();
   await expect(page.getByText('Scan the tag, or tap the photo and the size.')).toBeVisible();
   await page.getByRole('button', { name: /2 pair\(s\)/ }).click();
   await expect(page.getByText('2 item(s)')).toBeVisible();

@@ -17,7 +17,7 @@ async function openShift(page: Page) {
 }
 async function sell(page: Page, name: RegExp, size: RegExp, pay?: string, mobile?: string) {
   await page.goto('/#/counter');
-  await page.getByRole('button', { name }).first().click();
+  await page.getByRole('button', { name }).last().click();
   await page.getByRole('dialog').getByRole('button', { name: size }).click();
   if (mobile) await page.getByPlaceholder('Customer mobile (for WhatsApp bill)').fill(mobile);
   if (pay) await page.getByRole('button', { name: pay, exact: true }).click();

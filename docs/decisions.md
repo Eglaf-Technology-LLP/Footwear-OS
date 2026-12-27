@@ -342,3 +342,35 @@ A running offer needs no approval at the counter. It is refused on a bill where 
 **Decision.** The screens are written in English. `src/lang/jsx-runtime.ts` stands between them and React, and replaces each text from `src/lang/hi.json` or `gu.json`. In English it does nothing. `{0}` stands for what is filled in, so a number or a name can move in the sentence. The choice belongs to the device, so the owner's phone and the counter can differ. What is saved stays English, also when it is picked from a list. Papers and messages for customers, vendors and the tax office stay English: their files start with `@jsxImportSource react`, and ready messages stand in `<pre>`.
 
 **Cost.** A new text shows in English until it has a translation; a test asks for one for the counter screens. A name that is exactly the same as a word of the app (a design called "Cash") is shown translated. The translations are ours, not checked by a native Gujarati speaker.
+
+## 38. A gift voucher is a credit note that was paid for (28 Dec 2026)
+
+**Decision.** A voucher (`GV/…`) is a row in `credit_notes` without a return, so the counter, the offline check, the books and the expiry of one year work as for a credit note. The buyer, the way of payment and "taken back" are in `gift_vouchers`, because a credit note is never changed. Selling one is not a sale: it is money owed. It needs internet, because the server numbers it. Only the owner or a manager takes one back, and only if nothing was bought with it.
+
+**Open.** GST is charged on the bill that uses the voucher. The CA must confirm this.
+
+## 39. Combo and coupon are kinds of offers (28 Dec 2026)
+
+**Decision.** "Some pairs for one price" and "one of each kind for one price" are worked out by the same rules on the device and in `app.offer_discount_of`, and the server refuses a bill whose offer does not come out the same. An offer with a code is hidden until the code is typed. A combo that takes a pair below its floor price is refused unless the owner allowed that.
+
+**Cost.** One bill has one offer. A code can be used any number of times while the offer runs.
+
+## 40. A delivery hangs on a bill and moves no stock (28 Dec 2026)
+
+**Decision.** The address is typed before the bill is saved, also without internet, and is sent after the bill. Stock leaves with the bill. If the pairs come back, the person takes them under Exchange and return, or cancels the bill. The delivery charge is taken at the door and put in the drawer as cash in; it is not on the bill. Payment at the door is udhaar until it is paid.
+
+**Open.** GST on delivery charges is for the CA to decide.
+
+## 41. The language of the bill belongs to the customer (28 Dec 2026)
+
+**Decision.** The counter bill and its WhatsApp message can be English, Hindi or Gujarati (`receiptWords.ts`). The choice is kept with a saved customer. Names of goods, numbers and the words TAX INVOICE or BILL OF SUPPLY stay, so that the paper is still a tax invoice.
+
+**Cost.** The A4 invoice stays English. A receipt printer must print pictures, not only letters, for Hindi and Gujarati; this was not tried on a real one.
+
+## 42. What was taken off a bill is noted, as a hint (28 Dec 2026)
+
+**Decision.** The counter notes a pair taken off, a bill cleared and a held bill removed, also without internet, and sends it later. `watch()` puts it beside cancelled bills, discounts, returns and short cash for each person. Only the owner and managers see it. The page says that it is a hint and not a proof, and offers are not counted as discounts.
+
+**Cost.** A device whose browser data is wiped before it was online loses its notes. The limits (5 pairs taken off, for example) are ours and may need another number for a busy shop.
+
+The second screen for the customer is another window of the same browser. It gets only names, prices and the UPI code from the counter, never cost, floor price or people. Bills put aside, pairs out to show and the look of the counter stay on the device.

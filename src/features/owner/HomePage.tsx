@@ -3,6 +3,7 @@ import { CircleAlert, Footprints, Gauge } from 'lucide-react';
 import { useMe } from '../../components/kit';
 import { allVouchers } from '../../data/books';
 import { isLate, useCare } from '../../data/care';
+import { isLateDelivery, reasons, useCounterWork } from '../../data/counterWork';
 import { partyBooks, useKarigar } from '../../data/karigarStore';
 import { deskFrom, OLD_DAYS, type Desk, type DeskSales, type DueOrders } from '../../data/desk';
 import { LIVE } from '../../data/mode';
@@ -18,6 +19,7 @@ import { useWholesale } from '../../data/wholesaleStore';
 import { formatINR } from '../../domain/money';
 import { go } from '../../lib/router';
 import { formatDate, formatDateTime } from '../../lib/util';
+import { useWatch } from '../../live/actions/counterWork';
 import { useLive } from '../../live/engine';
 import { liveRoutes } from '../../live/routes';
 import { ModuleGate } from '../../live/ModuleGate';
@@ -136,6 +138,9 @@ export function DeskView({ d, owner }: { d: Desk; owner: boolean }) {
   const refused = papers.filter((p) => p.error).length;
   const people = useWaiting().filter((w) => w.here && !w.request.toldAt).length;
   const lateRepairs = useCare((s) => s.repairs).filter((r) => isLate(r)).length;
+  const lateDeliveries = useCounterWork((s) => s.deliveries).filter((x) => isLateDelivery(x)).length;
+  // An older database does not answer this; then the line is just not there.
+  const odd = useWatch({ from: localDay(), to: localDay() }).data?.people.filter((p) => reasons(p).length > 0).length ?? 0;
   const net = (mode: 'cash' | 'upi' | 'card') => (d.ways.received[mode] ?? 0) - (d.ways.returned[mode] ?? 0);
   const todo: { text: string; route: string }[] = [
     ...(d.approvals ? [{ text: `${count(d.approvals, 'approval')} waiting for you`, route: 'owner' }] : []),
@@ -148,6 +153,8 @@ export function DeskView({ d, owner }: { d: Desk; owner: boolean }) {
     ...(d.online.fresh ? [{ text: `${count(d.online.fresh, 'new online order')} to answer`, route: 'online' }] : []),
     ...(people ? [{ text: `${count(people, 'customer')} to tell: the size they asked for has come`, route: 'missed' }] : []),
     ...(lateRepairs ? [{ text: `${count(lateRepairs, 'repair')} past the promised day`, route: 'repairs' }] : []),
+    ...(lateDeliveries ? [{ text: `${count(lateDeliveries, 'home delivery').replace(/ys$/, 'ies')} past the day`, route: 'deliveries' }] : []),
+    ...(odd ? [{ text: `Unusual activity today: ${odd === 1 ? '1 person' : `${odd} people`}`, route: 'watch' }] : []),
   ];
   return (
     <div className="space-y-5">

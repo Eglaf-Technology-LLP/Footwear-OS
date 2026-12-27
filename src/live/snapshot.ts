@@ -89,7 +89,7 @@ export interface Snapshot {
   // Missing while the database, or the answer kept on the device, is older than migration 20261227000900.
   returns?: SnapReturn[];
   credit_notes?: {
-    id: string; no: string; return_id: string; amount: number; balance: number; issued_at: string; expires_at: string; customer_mobile: string | null;
+    id: string; no: string; return_id: string | null; amount: number; balance: number; issued_at: string; expires_at: string; customer_mobile: string | null;
   }[];
   /** Positive: they owe us. A counter gets buyers only. */
   accounts?: { party_id: string; account: AccountId; amount: number }[];

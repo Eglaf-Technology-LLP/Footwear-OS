@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BellRing, MessageCircle, Printer, Search, TriangleAlert } from 'lucide-react';
 import { CameraButton } from '../../components/CameraScan';
+import { PadInput } from '../../components/PadInput';
 import { Button, Modal, PrintPortal } from '../../components/ui';
 import { formatINR, rupees, type Paise } from '../../domain/money';
 import {
@@ -26,10 +27,16 @@ import { go } from '../../lib/router';
 import { CATEGORIES, ProductGrid } from './ProductGrid';
 import { SizePicker } from './SizePicker';
 import { PriceEditor } from './PriceEditor';
-import { CartPanel } from './CartPanel';
+import { BillTabs } from './BillTabs';
+import { CartPanel, savingOf } from './CartPanel';
 import { findCustomer } from './CustomerBox';
-import { HeldBills } from './HeldBills';
-import { Receipt, whatsAppLink } from './Receipt';
+import { BillLanguage } from './CustomerCard';
+import { DeliveryForm } from './DeliveryForm';
+import { BestSellers, FilterBar } from './Finder';
+import { Receipt, useBillLanguage, whatsAppLink } from './Receipt';
+import { TargetBar } from './TargetBar';
+import { ThisCounterDialog } from './ThisCounter';
+import { TrialButton, TrialDialog } from './TrialList';
 import { BillNoteDialog, CounterTools, KeysDialog } from './CounterTools';
 import { altKey, dialogOpen } from './shortcuts';
 import { fillCart, type Wanted } from '../../data/fillCart';
@@ -37,9 +44,14 @@ import { localDay } from '../../data/purchase';
 import { goodUntil, itemText, quoteFor, quoteLines, quoteStatus } from '../../data/quotes';
 import { noteBill, useSendExtras } from '../../live/actions/selling';
 import { useSendRequests } from '../../live/actions/care';
-import type { Wish } from '../../data/care';
+import { placesOf, similarHere, type Wish } from '../../data/care';
+import { billedTrial, takeOut, useCounterLook } from '../../data/counterWork';
+import { sayThanks } from '../../data/display';
+import { bestSellers, choicesOf, fitting, isFiltered, NO_FILTERS, type Filters } from '../../data/find';
+import { play } from '../../lib/sound';
+import { bookDelivery, keepLanguage, noteEvent, useSendWork } from '../../live/actions/counterWork';
 import { MissedDialog } from '../missed/MissedDialog';
-import { useWaiting } from '../missed/useFree';
+import { useFree, useWaiting } from '../missed/useFree';
 import { InvoiceDialog } from '../bills/InvoiceDialog';
 import { QuotePaper } from '../quotes/QuotePaper';
 import { QuoteForm, useQuotes } from '../quotes/QuotesPage';
@@ -107,7 +119,7 @@ export function CounterPage({ notify }: { notify: Notify }) {
   const [editingKey, setEditingKey] = useState<string | null>(null);
   const [discountOpen, setDiscountOpen] = useState(false);
   const [receipt, setReceipt] = useState<Bill | null>(null);
-  const [dialog, setDialog] = useState<'keys' | 'note' | 'quote' | null>(null);
+  const [dialog, setDialog] = useState<'keys' | 'note' | 'quote' | 'delivery' | 'counter' | 'trials' | null>(null);
   const [quotePaper, setQuotePaper] = useState<string | null>(null);
   const billNote = useCounter((s) => s.billNote);
   const quote = useCounter((s) => s.quote);
@@ -115,6 +127,12 @@ export function CounterPage({ notify }: { notify: Notify }) {
   const quotes = useQuotes();
   useSendExtras();
   useSendRequests();
+  useSendWork();
+  const bills = useData((s) => s.bills);
+  const delivery = useCounter((s) => s.delivery);
+  const big = useCounterLook((s) => s.touch);
+  const everywhere = useFree();
+  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const toTell = useWaiting().filter((w) => w.here && !w.request.toldAt && w.request.locationId === settings.locationId).length;
   const [missing, setMissing] = useState<Wish | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -138,19 +156,32 @@ export function CounterPage({ notify }: { notify: Notify }) {
     return map;
   }, [variants, pairsByVariant]);
 
+  const choices = useMemo(() => choicesOf(designs, variants, pairsByVariant, category), [designs, variants, pairsByVariant, category]);
+  const best = useMemo(
+    () => bestSellers(bills, settings.locationId, variants, pairsByVariant, new Date(Date.now() - 14 * 86_400_000).toISOString()),
+    [bills, settings.locationId, variants, pairsByVariant],
+  );
+  const filtered = isFiltered(filters);
+  /** With a filter on, a design shows only the sizes and pairs that fit it. */
+  const fits = useMemo(() => {
+    if (!filtered) return { variants: variantsByDesign, pairs: pairsByDesign };
+    const own = new Map(designs.map((d) => [d.id, fitting(d, variantsByDesign.get(d.id) ?? [], filters, pairsByVariant)]));
+    return { variants: own, pairs: new Map([...own].map(([id, vs]) => [id, vs.reduce((a, v) => a + (pairsByVariant.get(v.id) ?? 0), 0)])) };
+  }, [filtered, filters, designs, variantsByDesign, pairsByDesign, pairsByVariant]);
+
   const parsed = useMemo(() => parseQuery(query), [query]);
   const shown = useMemo(
     () =>
       designs.filter((d) => {
         if (category !== 'all' && d.category !== category) return false;
-        const dvs = variantsByDesign.get(d.id) ?? [];
+        const dvs = fits.variants.get(d.id) ?? [];
         if (dvs.length === 0) return false; // added, but nothing received yet
         const text = searchText([d.name, d.designNo, d.category, d.occasion, d.searchTerms, d.brand ?? '', ...new Set(dvs.map((v) => v.colour))]);
         if (!matchesWords(parsed, text)) return false;
         if (parsed.size && !dvs.some((v) => v.size.toUpperCase() === parsed.size)) return false;
         return true;
       }),
-    [designs, variantsByDesign, category, parsed],
+    [designs, fits, category, parsed],
   );
 
   const result = useMemo(() => {
@@ -262,6 +293,7 @@ export function CounterPage({ notify }: { notify: Notify }) {
     const salesperson = lookups.staff.get(line.salespersonId);
     // An approval counts for its number of pairs, so the price is checked again.
     if (salesperson) applyPrice(line, line.unitPrice, salesperson, { qty: line.qty - 1 });
+    noteEvent('line_removed', [{ qty: 1, unitPrice: line.unitPrice }], itemText(line.variantId, { designs, variants }), active?.id);
   };
 
   const addVariant = (variant: Variant) => {
@@ -273,8 +305,24 @@ export function CounterPage({ notify }: { notify: Notify }) {
       return;
     }
     addLine(newLine(batch, variant, staff.id, false));
+    billedTrial(variant.id);
     setSizeFor(null);
     setMissing(null);
+  };
+
+  /** A size is already chosen above the pictures: then one tap is enough. */
+  const onPickDesign = (design: Design) => {
+    const only = filters.size ? fits.variants.get(design.id) ?? [] : [];
+    if (only.length !== 1) return setSizeFor(design);
+    addVariant(only[0]!);
+    if (active) notify(`${itemText(only[0]!.id, { designs, variants })} is on the bill`);
+  };
+
+  const onShow = (variant: Variant) => {
+    const staff = requireStaff();
+    if (!staff) return;
+    takeOut(variant.id, staff.id);
+    notify(`${itemText(variant.id, { designs, variants })} is out to show`);
   };
 
   const onMissing = (wish: Wish) => {
@@ -288,17 +336,20 @@ export function CounterPage({ notify }: { notify: Notify }) {
     if (!staff) return;
     const found = findByTag(code, variants, batches);
     if (!found) {
+      play('wrong');
       notify('Tag not recognised. Check the code or pick from photos.', 'error');
       return;
     }
     if ((available.get(found.batch.id) ?? 0) <= 0) {
+      play('wrong');
       if (keptByBatch(settings.locationId).has(found.batch.id)) {
         notify('This pair is kept for a wedding order. Bill it from Wedding orders.', 'error');
         return;
       }
       notify('System shows no pair left in this lot; added anyway — check the stock count', 'warn');
-    }
+    } else play('right');
     addLine(newLine(found.batch, found.variant, staff.id, true));
+    billedTrial(found.variant.id);
   };
 
   const applyPrice = (line: CartLine, price: Paise, salesperson: Staff, extraPatch: Partial<CartLine> = {}): string | null => {
@@ -356,6 +407,7 @@ export function CounterPage({ notify }: { notify: Notify }) {
     removeLine(line.key);
     const design = lookups.designs.get(lookups.variants.get(line.variantId)?.designId ?? '');
     log('line_removed', `${design?.name ?? 'Item'} removed from the bill before saving`, active?.id, line.unitPrice);
+    noteEvent('line_removed', [line], itemText(line.variantId, { designs, variants }), active?.id);
   };
 
   const onAskBillApproval = () => {
@@ -404,6 +456,14 @@ export function CounterPage({ notify }: { notify: Notify }) {
     KeyB: () => lines.length > 0 && setDiscountOpen(true),
     KeyN: () => lines.length > 0 && setDialog('note'),
     KeyQ: onQuote,
+    KeyD: () => lines.length > 0 && setDialog('delivery'),
+    KeyS: () => setDialog('trials'),
+    KeyT: () => {
+      const { held, tab, resumeBill } = useCounter.getState();
+      const sorted = [...held].sort((a, b) => a.at.localeCompare(b.at));
+      const next = sorted.find((h) => tab && h.at > tab.at) ?? sorted[0];
+      if (active && next) resumeBill(next.id, active.id);
+    },
   };
   // "/" jumps to search (a scanner types into it and presses Enter). Nothing happens behind an open window.
   useEffect(() => {
@@ -430,6 +490,7 @@ export function CounterPage({ notify }: { notify: Notify }) {
   if (customerMobile && !isValidMobile(customerMobile)) blockers.push('Check the mobile number');
   if (!result && lines.length > 0) blockers.push('Bill discount is larger than the bill');
 
+  // The pairs are saved first; the address goes to the server after the bill.
   const onSave = (payments: Payment[]) => {
     if (!result || !active || !openShift || blockers.length > 0) return;
     const saved: SavedLine[] = lines.map((l) => {
@@ -486,11 +547,14 @@ export function CounterPage({ notify }: { notify: Notify }) {
       return;
     }
     if (billNote.trim() || quote) noteBill(bill.id, { ...(billNote.trim() ? { note: billNote.trim() } : {}), ...(quote ? { quoteId: quote.id } : {}) }, active.id);
+    if (delivery) bookDelivery(delivery, bill, active.id);
+    sayThanks(bill.total, savingOf(lines, bill));
     clearCart();
     setReceipt(bill);
     notify(`Bill ${bill.billNo} saved at ${formatTime(bill.billedAt)}`);
   };
 
+  const wantedSize = parsed.size || filters.size || undefined;
   const editing = editingKey ? lines.find((l) => l.key === editingKey) : undefined;
   const billRef = useRef<HTMLElement>(null);
   const [billSeen, setBillSeen] = useState(false);
@@ -505,7 +569,7 @@ export function CounterPage({ notify }: { notify: Notify }) {
   const editingSalesperson = editing ? lookups.staff.get(editing.salespersonId) : undefined;
 
   return (
-    <div className="h-full min-h-0 overflow-y-auto lg:grid lg:grid-cols-[minmax(0,1fr)_400px] lg:overflow-hidden">
+    <div className={`h-full min-h-0 overflow-y-auto lg:grid lg:overflow-hidden ${big ? 'big-buttons lg:grid-cols-[minmax(0,1fr)_440px]' : 'lg:grid-cols-[minmax(0,1fr)_400px]'}`}>
       <section className="p-4 lg:min-h-0 lg:overflow-y-auto">
         {!openShift ? (
           <div className="mb-3 flex items-center justify-between gap-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-200">
@@ -535,10 +599,13 @@ export function CounterPage({ notify }: { notify: Notify }) {
           <CameraButton onCode={onScan} />
         </div>
         <div className="mt-2 flex flex-wrap items-center gap-2 [&>div]:mt-0">
-        <HeldBills canHold={lines.length > 0} staffId={active?.id} />
-        {active ? <CounterTools empty={lines.length === 0} note={billNote} quote={quote} onRepeat={onRepeat} onNote={() => setDialog('note')} onQuote={onQuote} onKeys={() => setDialog('keys')} /> : null}
+        <BillTabs staffId={active?.id} total={result?.total ?? 0} />
+        <TrialButton onOpen={() => setDialog('trials')} />
+        {active ? <CounterTools empty={lines.length === 0} note={billNote} quote={quote} onRepeat={onRepeat} onNote={() => setDialog('note')} onQuote={onQuote} onDelivery={() => setDialog('delivery')} onCounter={() => setDialog('counter')} /> : null}
         {toTell > 0 ? <Button tone="warning" className="py-1.5 text-xs" onClick={() => go('missed')}><BellRing size={14} /> {toTell} to tell: their size has come</Button> : null}
         </div>
+        {active ? <TargetBar me={active} /> : null}
+        {query === '' && category === 'all' && !filtered ? <BestSellers best={best} designs={lookups.designs} pairs={pairsByVariant} onPick={addVariant} /> : null}
         <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
           {CATEGORIES.map((c) => (
             <button
@@ -553,8 +620,9 @@ export function CounterPage({ notify }: { notify: Notify }) {
             </button>
           ))}
         </div>
+        <FilterBar value={filters} choices={choices} onChange={setFilters} />
         <div className="mt-4">
-          <ProductGrid designs={shown} variantsByDesign={variantsByDesign} pairsByDesign={pairsByDesign} onPick={setSizeFor} onNone={() => onMissing({ what: query.trim() })} />
+          <ProductGrid big={big} designs={shown} variantsByDesign={fits.variants} pairsByDesign={fits.pairs} onPick={onPickDesign} onNone={() => onMissing({ what: query.trim() })} />
         </div>
       </section>
 
@@ -586,10 +654,12 @@ export function CounterPage({ notify }: { notify: Notify }) {
           onAskBillApproval={onAskBillApproval}
           onClear={() => {
             if (lines.length > 0) log('line_removed', `Bill cleared before saving (${lines.length} item(s))`, active?.id);
+            noteEvent('bill_cleared', lines, itemText(lines[0]?.variantId ?? '', { designs, variants }), active?.id);
             clearCart();
           }}
           onSave={onSave}
           showMargin={active?.role === 'owner'}
+          pairsByVariant={pairsByVariant}
         />
       </aside>
       {/* On a phone the bill is below the shoes: this bar shows it is filling, and goes to it. */}
@@ -607,7 +677,10 @@ export function CounterPage({ notify }: { notify: Notify }) {
           design={sizeFor}
           variants={variantsByDesign.get(sizeFor.id) ?? []}
           pairsByVariant={pairsByVariant}
-          highlightSize={parsed.size}
+          highlightSize={wantedSize}
+          onShow={onShow}
+          elsewhere={(id) => placesOf(id, batches, everywhere).filter((p) => p.locationId !== settings.locationId)}
+          similar={wantedSize && !(variantsByDesign.get(sizeFor.id) ?? []).some((v) => v.size.toUpperCase() === wantedSize && (pairsByVariant.get(v.id) ?? 0) > 0) ? similarHere(sizeFor, wantedSize, { designs, variants }, pairsByVariant) : []}
           onPick={addVariant}
           onMissing={(v) => onMissing(v ? { variantId: v.id, designId: v.designId, size: v.size } : { designId: sizeFor.id, ...(parsed.size && !(variantsByDesign.get(sizeFor.id) ?? []).some((x) => x.size.toUpperCase() === parsed.size) ? { size: parsed.size } : {}) })}
           onClose={() => setSizeFor(null)}
@@ -645,6 +718,11 @@ export function CounterPage({ notify }: { notify: Notify }) {
       ) : null}
 
       {dialog === 'keys' ? <KeysDialog onClose={() => setDialog(null)} /> : null}
+      {dialog === 'counter' ? <ThisCounterDialog onKeys={() => setDialog('keys')} onClose={() => setDialog(null)} /> : null}
+      {dialog === 'trials' ? <TrialDialog onBill={(id) => { const v = lookups.variants.get(id); if (v) addVariant(v); }} onClose={() => setDialog(null)} /> : null}
+      {dialog === 'delivery' ? (
+        <DeliveryForm start={delivery ?? deliveryStart(findCustomer(parties, customerMobile), customerMobile)} notify={notify} onKeep={useCounter.getState().setDelivery} onRemove={delivery ? () => useCounter.getState().setDelivery(null) : undefined} onClose={() => setDialog(null)} />
+      ) : null}
       {dialog === 'note' ? <BillNoteDialog onClose={() => setDialog(null)} /> : null}
       {dialog === 'quote' ? (
         <QuoteForm
@@ -664,6 +742,10 @@ export function CounterPage({ notify }: { notify: Notify }) {
     </div>
   );
 }
+
+const deliveryStart = (party: Party | undefined, mobile: string) => ({
+  ...(party ? { name: party.name } : {}), ...(isValidMobile(mobile) ? { mobile } : {}), ...(party?.address ? { address: party.address } : {}),
+});
 
 function quoteBuyer(parties: readonly Party[], mobile: string): { partyId?: string; mobile?: string } {
   const party = findCustomer(parties, mobile);
@@ -706,14 +788,15 @@ function BillDiscountDialog({
       <label className="text-sm font-medium text-slate-700" htmlFor="bill-discount">
         Amount off (₹)
       </label>
-      <input
+      <PadInput
         id="bill-discount"
         autoFocus
-        inputMode="decimal"
+        inside
+        dot
         className="num mt-1 w-full rounded-xl px-3 py-3 text-2xl font-bold ring-2 ring-brand-500 outline-none"
         value={value}
-        onChange={(e) => {
-          setValue(e.target.value.replace(/[^\d.]/g, ''));
+        onValue={(v) => {
+          setValue(v);
           setError(null);
         }}
         onKeyDown={(e) => {
@@ -731,7 +814,11 @@ function BillDiscountDialog({
 
 export function ReceiptDialog({ bill, onClose }: { bill: Bill; onClose: () => void }) {
   const settings = useData((s) => s.settings);
-  const wa = whatsAppLink(bill, settings);
+  const usual = useBillLanguage(bill);
+  const [chosen, setLang] = useState<typeof usual | null>(null);
+  const lang = chosen ?? usual;
+  const staffId = useCounter((s) => s.activeStaffId);
+  const wa = whatsAppLink(bill, settings, lang);
   const [a4, setA4] = useState(false);
   if (a4) return <InvoiceDialog bill={bill} onClose={() => setA4(false)} />;
   return (
@@ -760,11 +847,15 @@ export function ReceiptDialog({ bill, onClose }: { bill: Bill; onClose: () => vo
         </div>
       }
     >
+      <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
+        <span className="text-slate-500">Bill in</span>
+        <BillLanguage value={lang} onChange={(id) => { setLang(id); if (bill.customerId && staffId) void keepLanguage(bill.customerId, id, staffId); }} />
+      </div>
       <div className="rounded-xl bg-slate-50 p-3">
-        <Receipt bill={bill} />
+        <Receipt bill={bill} lang={lang} />
       </div>
       <PrintPortal>
-        <Receipt bill={bill} />
+        <Receipt bill={bill} lang={lang} />
       </PrintPortal>
     </Modal>
   );

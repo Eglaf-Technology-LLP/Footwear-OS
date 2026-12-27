@@ -135,3 +135,11 @@ a:focus-visible {
   break-after: page;
   box-sizing: border-box;
 }
+
+/* Big buttons of a counter used with fingers. The keys of the number pad have their own size. */
+.big-buttons button:not([tabindex="-1"]) {
+  min-height: 44px;
+}
+.big-buttons [role="group"] > button:not([tabindex="-1"]) {
+  min-width: 48px;
+}

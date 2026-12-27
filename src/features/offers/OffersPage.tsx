@@ -3,6 +3,7 @@ import { BadgePercent, Plus } from 'lucide-react';
 import { Page, Table, attempt, useChange, useMe, type ModuleProps } from '../../components/kit';
 import { Button, Modal } from '../../components/ui';
 import { LIVE } from '../../data/mode';
+import { codeOf, useCounterWork } from '../../data/counterWork';
 import { useOffers } from '../../data/offerStore';
 import { localDay, parseRupees } from '../../data/purchase';
 import type { Offer } from '../../domain/offers';
@@ -11,7 +12,7 @@ import { saveOffer as saveOfferLive, switchOffer } from '../../live/actions/stoc
 import { CATEGORIES } from '../counter/ProductGrid';
 import { Field, RupeeInput, inputClass } from '../stockin/Field';
 
-const TYPES: Record<Offer['type'], string> = { percent: 'Percent off', flat: 'Rupees off a big bill', buy_get: 'Buy some, get some free', second_pair: 'Second pair at a discount' };
+const TYPES: Record<Offer['type'], string> = { percent: 'Percent off', flat: 'Rupees off a big bill', buy_get: 'Buy some, get some free', second_pair: 'Second pair at a discount', bundle: 'Some pairs for one price', set: 'Combo: one of each kind for one price' };
 
 const describe = (o: Offer) =>
   ({
@@ -19,6 +20,8 @@ const describe = (o: Offer) =>
     flat: `${formatINR(o.amount, true)} off from ${formatINR(o.minBill, true)}`,
     buy_get: `Buy ${o.buy}, get ${o.get} free`,
     second_pair: `Second pair ${o.percent}% off`,
+    bundle: `${o.buy} pairs for ${formatINR(o.amount, true)}`,
+    set: `One of each for ${formatINR(o.amount, true)}`,
   })[o.type];
 
 export function OffersPage({ notify }: ModuleProps) {
@@ -28,6 +31,7 @@ export function OffersPage({ notify }: ModuleProps) {
   const offers = LIVE ? [...saved].sort((a, b) => b.from.localeCompare(a.from) || a.name.localeCompare(b.name)) : saved;
   const { busy, run } = useChange(notify);
   const saveOffer = useOffers((s) => s.saveOffer);
+  const codes = useCounterWork((s) => s.codes);
   const [editing, setEditing] = useState<Offer | 'new' | null>(null);
   const today = localDay();
   const state = (o: Offer) => (!o.active ? 'Stopped' : today < o.from ? 'Not started' : today > o.to ? 'Over' : 'Running');
@@ -45,6 +49,7 @@ export function OffersPage({ notify }: ModuleProps) {
         columns={[
           { head: 'Offer', cell: (o) => <button type="button" className="font-medium text-brand-700 hover:underline" onClick={() => setEditing(o)}>{o.name}</button> },
           { head: 'What', cell: describe },
+          { head: 'Coupon', cell: (o) => codeOf(o, codes) ?? '' },
           { head: 'On', cell: (o) => (o.categories.length ? o.categories.join(', ') : 'Everything') },
           { head: 'Dates', cell: (o) => `${o.from} to ${o.to}` },
           { head: 'Now', cell: state },
@@ -69,6 +74,9 @@ function OfferDialog({ offer, notify, onClose }: { offer: Offer | undefined; not
   const [categories, setCategories] = useState<string[]>(offer?.categories ?? []);
   const [from, setFrom] = useState(offer?.from ?? localDay());
   const [to, setTo] = useState(offer?.to ?? localDay());
+  const codes = useCounterWork((s) => s.codes);
+  const [code, setCode] = useState((offer && codeOf(offer, codes)) ?? '');
+  const coupon = code ? { code } : {};
   const [belowFloor, setBelowFloor] = useState(offer?.belowFloor ?? false);
   const { busy, run } = useChange(notify);
   const saveLive = () =>
@@ -77,7 +85,7 @@ function OfferDialog({ offer, notify, onClose }: { offer: Offer | undefined; not
       const off = amount.trim() ? parseRupees(amount) : 0;
       if (min === null || off === null) throw new Error('Check the amounts');
       await saveOfferLive(
-        { ...(offer ? { id: offer.id } : {}), name, type, percent: Number(percent), amount: off, minBill: min, buy: Number(buy), get: Number(get), categories, from, to, belowFloor, active: true },
+        { ...(offer ? { id: offer.id } : {}), name, type, percent: Number(percent), amount: off, minBill: min, buy: Number(buy), get: Number(get), categories, from, to, belowFloor, active: true, ...coupon },
         me.id,
       );
       return 'Offer saved';
@@ -88,7 +96,7 @@ function OfferDialog({ offer, notify, onClose }: { offer: Offer | undefined; not
       const off = amount.trim() ? parseRupees(amount) : 0;
       if (min === null || off === null) throw new Error('Check the amounts');
       saveOffer(
-        { ...(offer ? { id: offer.id } : {}), name: name.trim(), type, percent: Number(percent), amount: off, minBill: min, buy: Number(buy), get: Number(get), categories, from, to, belowFloor, active: offer?.active ?? true },
+        { ...(offer ? { id: offer.id } : {}), name: name.trim(), type, percent: Number(percent), amount: off, minBill: min, buy: Number(buy), get: Number(get), categories, from, to, belowFloor, active: offer?.active ?? true, ...coupon },
         me.id,
       );
       onClose();
@@ -105,6 +113,8 @@ function OfferDialog({ offer, notify, onClose }: { offer: Offer | undefined; not
         </Field>
         {type === 'percent' || type === 'second_pair' ? <Field label="Percent off"><input className={inputClass} inputMode="decimal" value={percent} onChange={(e) => setPercent(e.target.value)} /></Field> : null}
         {type === 'flat' ? <Field label="Rupees off"><RupeeInput value={amount} onChange={(e) => setAmount(e.target.value)} /></Field> : null}
+        {type === 'bundle' ? <Field label="Pairs"><input className={inputClass} inputMode="numeric" value={buy} onChange={(e) => setBuy(e.target.value)} /></Field> : null}
+        {type === 'bundle' || type === 'set' ? <Field label="Price together" hint={type === 'set' ? 'One pair of every kind ticked below' : ''}><RupeeInput value={amount} onChange={(e) => setAmount(e.target.value)} /></Field> : null}
         {type === 'buy_get' ? (
           <>
             <Field label="Buy"><input className={inputClass} inputMode="numeric" value={buy} onChange={(e) => setBuy(e.target.value)} /></Field>
@@ -114,8 +124,9 @@ function OfferDialog({ offer, notify, onClose }: { offer: Offer | undefined; not
         <Field label="Smallest bill"><RupeeInput value={minBill} onChange={(e) => setMinBill(e.target.value)} /></Field>
         <Field label="From"><input type="date" className={inputClass} value={from} onChange={(e) => setFrom(e.target.value)} /></Field>
         <Field label="To"><input type="date" className={inputClass} value={to} onChange={(e) => setTo(e.target.value)} /></Field>
+        <Field label="Coupon code (only if wanted)" className="col-span-2" hint="With a code, the offer is given only to a customer who says it."><input className={`${inputClass} uppercase`} maxLength={12} value={code} onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))} placeholder="DIWALI10" /></Field>
         <fieldset className="col-span-2">
-          <legend className="mb-1 text-xs font-medium text-slate-600">Only on (nothing ticked means everything)</legend>
+          <legend className="mb-1 text-xs font-medium text-slate-600">{type === 'set' ? 'The kinds in the combo' : 'Only on (nothing ticked means everything)'}</legend>
           <div className="flex flex-wrap gap-3 text-sm">
             {CATEGORIES.filter((c) => c.id !== 'all').map((c) => (
               <label key={c.id} className="flex items-center gap-1.5">

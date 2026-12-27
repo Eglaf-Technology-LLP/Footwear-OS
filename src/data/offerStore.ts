@@ -17,6 +17,7 @@ export const useOffers = createModuleStore<OfferState>('offers', (set, get) => (
     const error = checkOffer(saved);
     if (error) throw new Error(error);
     const { offers } = get();
+    if (saved.code && saved.active && offers.some((o) => o.id !== saved.id && o.active && o.code === saved.code)) throw new Error('Another running offer has this code');
     set({ offers: offers.some((o) => o.id === saved.id) ? offers.map((o) => (o.id === saved.id ? saved : o)) : [saved, ...offers] });
     useData.getState().log('settings_changed', `Offer ${saved.name} ${saved.active ? 'saved' : 'stopped'}`, staffId);
   },

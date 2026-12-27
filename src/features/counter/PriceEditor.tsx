@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { PadInput } from '../../components/PadInput';
 import { Button, Modal } from '../../components/ui';
 import { formatINR, rupees } from '../../domain/money';
 import { pickRate, type PriceMode, type TaxRule } from '../../domain/gst';
@@ -130,16 +131,18 @@ export function PriceEditor({
       <label className="text-sm font-medium text-slate-700" htmlFor="final-price">
         Final price per pair
       </label>
-      <div className="mt-1 flex items-center rounded-xl px-3 ring-2 ring-brand-500">
-        <span className="text-2xl text-slate-400">₹</span>
-        <input
+      <div className="mt-1 flex items-start rounded-xl px-3 ring-2 ring-brand-500">
+        <span className="pt-4 text-2xl text-slate-400">₹</span>
+        <PadInput
           id="final-price"
           autoFocus
-          inputMode="decimal"
+          dot
+          inside
+          wrap="w-full"
           className="num w-full bg-transparent px-2 py-3 text-3xl font-bold outline-none"
           value={value}
-          onChange={(e) => {
-            setValue(e.target.value.replace(/[^\d.]/g, ''));
+          onValue={(v) => {
+            setValue(v);
             setError(null);
           }}
           onKeyDown={(e) => {

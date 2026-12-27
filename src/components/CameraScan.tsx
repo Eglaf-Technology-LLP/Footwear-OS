@@ -5,6 +5,7 @@ import { variantLabel } from '../data/lots';
 import { useData } from '../data/store';
 import { readPicture } from '../domain/code128';
 import { parseTagCode } from '../domain/tagCode';
+import { play } from '../lib/sound';
 import { Button, Modal } from './ui';
 
 /** What some browsers can do by themselves. Where it is missing, our own reader does it alone. */
@@ -22,23 +23,6 @@ function why(e: unknown): string {
   return 'The camera did not start.';
 }
 
-let sound: AudioContext | null = null;
-function beep(): void {
-  navigator.vibrate?.(60);
-  try {
-    sound ??= new AudioContext();
-    const tone = sound.createOscillator();
-    const level = sound.createGain();
-    level.gain.value = 0.08;
-    tone.frequency.value = 1400;
-    tone.connect(level).connect(sound.destination);
-    tone.start();
-    tone.stop(sound.currentTime + 0.09);
-  } catch {
-    // no sound on this device
-  }
-}
-
 /** Reads tags with the camera until it is closed; once: only the first tag. */
 export function CameraScan({ onCode, onClose, once = false }: { onCode: (code: string) => void; onClose: () => void; once?: boolean }) {
   const { designs, variants, batches } = useData();
@@ -52,7 +36,7 @@ export function CameraScan({ onCode, onClose, once = false }: { onCode: (code: s
   now.current = { onCode, onClose };
 
   const take = (code: string) => {
-    beep();
+    play('right');
     setRead((r) => ({ code, count: (r?.count ?? 0) + 1 }));
     now.current.onCode(code);
     if (once) now.current.onClose();
