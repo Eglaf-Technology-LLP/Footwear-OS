@@ -2,10 +2,10 @@ import { ageing, statement } from '../domain/ageing';
 import type { StaffRole } from '../domain/pricing';
 import { formatINR } from '../domain/money';
 import { allVouchers } from './books';
+import type { Papers } from './papers';
 import { inPeriod, type Period } from './period';
 import { belowCost, count, namesOf, percent } from './reports';
 import { MAIN_LOCATION, salesByStaff, stockByBatch } from './selectors';
-import type { DataState } from './store';
 
 export interface Alert {
   id: string;
@@ -48,7 +48,7 @@ export function farAbove(people: readonly PersonCount[], minCount: number): (Per
 
 const per100 = (rate: number) => Math.round(rate * 100);
 
-export function findAlerts(d: DataState, p: Period, viewer: StaffRole, now = new Date()): Alert[] {
+export function findAlerts(d: Papers, p: Period, viewer: StaffRole, now = new Date()): Alert[] {
   const names = namesOf(d);
   const alerts: Alert[] = [];
   /** A manager is not shown alerts about the owner or managers; the owner sees everyone. */
@@ -131,12 +131,12 @@ export function findAlerts(d: DataState, p: Period, viewer: StaffRole, now = new
     }
   }
 
-  const debts = allVouchers(d).map((v) => ({ ...v, lines: v.lines.filter((l) => l.account === 'debtors' && l.partyId) })).filter((v) => v.lines.length > 0);
+  const debts = d.debts ? [] : allVouchers(d).map((v) => ({ ...v, lines: v.lines.filter((l) => l.account === 'debtors' && l.partyId) })).filter((v) => v.lines.length > 0);
   for (const party of d.parties) {
-    if (!debts.some((v) => v.lines.some((l) => l.partyId === party.id))) continue;
+    if (d.debts ? !d.debts.has(party.id) : !debts.some((v) => v.lines.some((l) => l.partyId === party.id))) continue;
     const rows = statement(debts, party.id);
-    const owed = rows.at(-1)?.balance ?? 0;
-    const age = ageing(rows, now).oldestDays;
+    const owed = d.debts?.get(party.id)?.owed ?? rows.at(-1)?.balance ?? 0;
+    const age = d.debts?.get(party.id)?.days ?? ageing(rows, now).oldestDays;
     const allowed = party.creditDays ?? ALERT_RULES.creditDays;
     if (owed <= 0 || age <= allowed) continue;
     alerts.push({

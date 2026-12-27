@@ -1,12 +1,16 @@
 import { useState } from 'react';
 import { Button } from '../../components/ui';
-import { Card, attempt, useMe, type Notify } from '../../components/kit';
+import { Card, attempt, useChange, useMe, type Notify } from '../../components/kit';
 import { ENTRY_KINDS, drawerCash, saveEntry, sortCash, unsortedCash, type EntryKind, type EntryMode } from '../../data/accounts';
+import { useAccounts } from '../../data/accountsStore';
+import { LIVE } from '../../data/mode';
 import { parseRupees } from '../../data/purchase';
 import { useData } from '../../data/store';
 import { ACCOUNTS, type AccountId } from '../../domain/ledger';
 import { formatINR } from '../../domain/money';
 import { formatDateTime } from '../../lib/util';
+import * as live from '../../live/actions/money';
+import { useDrawer } from '../../live/useDrawer';
 import { Field, RupeeInput, inputClass } from '../stockin/Field';
 
 const HEADINGS: Record<'in' | 'out', AccountId[]> = {
@@ -27,11 +31,26 @@ export function EntryTab({ notify }: { notify: Notify }) {
   const [note, setNote] = useState('');
   const [headings, setHeadings] = useState<Record<string, AccountId>>({});
   const info = ENTRY_KINDS[kind];
-  const drawer = drawerCash(data);
-  const unsorted = unsortedCash(data);
   const comesIn = info.direction === 'in';
   const modeShown = info.cashOnly && mode === 'bank' ? 'drawer' : mode;
+  const { busy, run } = useChange(notify);
+  const counter = useDrawer(modeShown === 'drawer', comesIn ? 'Into the drawer of' : 'From the drawer of');
+  const desk = useAccounts((s) => s.desk);
+  const drawer = LIVE ? (desk?.drawers.find((d) => d.deviceId === counter.deviceId)?.cash ?? null) : drawerCash(data);
+  const unsorted = LIVE ? (desk?.unsorted ?? []) : unsortedCash(data);
 
+  const saveLive = () =>
+    void run(async () => {
+      const how = modeShown === 'drawer' ? 'cash' : modeShown === 'outside' ? 'home' : 'upi';
+      await live.saveEntry({ kind, amount: parseRupees(amount), note, pay: { how, deviceId: counter.deviceId } });
+      setAmount('');
+      setNote('');
+      return `${info.label} saved`;
+    });
+  const sort = (id: string, account: AccountId) => {
+    if (!LIVE) attempt(notify, () => { sortCash(id, account, me.id); return 'Sorted'; });
+    else void run(async () => { await live.sortCash(id, account); return 'Sorted'; });
+  };
   const save = () =>
     attempt(notify, () => {
       saveEntry({ kind, mode: modeShown, amount: parseRupees(amount), note }, me.id);
@@ -47,7 +66,8 @@ export function EntryTab({ notify }: { notify: Notify }) {
           className="grid gap-3 sm:grid-cols-2"
           onSubmit={(e) => {
             e.preventDefault();
-            save();
+            if (LIVE) saveLive();
+            else save();
           }}
         >
           <Field label="What is it?">
@@ -67,6 +87,7 @@ export function EntryTab({ notify }: { notify: Notify }) {
               {info.cashOnly ? null : <option value="bank">UPI or bank</option>}
             </select>
           </Field>
+          {counter.field}
           <Field label="Amount">
             <RupeeInput value={amount} onChange={(e) => setAmount(e.target.value)} />
           </Field>
@@ -74,7 +95,7 @@ export function EntryTab({ notify }: { notify: Notify }) {
             <input className={inputClass} value={note} maxLength={120} onChange={(e) => setNote(e.target.value)} placeholder="December rent, bill 4521…" />
           </Field>
           <div className="sm:col-span-2">
-            <Button type="submit" tone="primary">Save entry</Button>
+            <Button type="submit" tone="primary" disabled={busy}>Save entry</Button>
             <p className="mt-2 text-xs text-slate-500">The entry gets today's date. A wrong entry is reversed in the Day book, never deleted. Salary, karigar and vendor payments have their own pages.</p>
           </div>
         </form>
@@ -96,7 +117,7 @@ export function EntryTab({ notify }: { notify: Notify }) {
                 <select aria-label={`Heading for ${m.reason}`} className={`${inputClass} !w-auto`} value={chosen} onChange={(e) => setHeadings({ ...headings, [m.id]: e.target.value as AccountId })}>
                   {options.map((a) => <option key={a} value={a}>{HEADING_TEXT[a]?.[m.kind] ?? ACCOUNTS[a].name}</option>)}
                 </select>
-                <Button onClick={() => attempt(notify, () => { sortCash(m.id, chosen, me.id); return 'Sorted'; })}>Sort</Button>
+                <Button disabled={busy} onClick={() => sort(m.id, chosen)}>Sort</Button>
               </li>
             );
           })}

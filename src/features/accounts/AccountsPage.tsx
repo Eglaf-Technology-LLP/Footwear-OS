@@ -1,10 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { BookOpen } from 'lucide-react';
-import { Page, Tabs, type ModuleProps } from '../../components/kit';
+import { Page, Tabs, type ModuleProps, type Notify } from '../../components/kit';
 import { PeriodPicker } from '../../components/PeriodPicker';
-import { allVouchers } from '../../data/books';
-import { periodError, quickPeriod } from '../../data/period';
-import { useData } from '../../data/store';
+import { periodError, quickPeriod, type Period } from '../../data/period';
+import type { Voucher } from '../../domain/ledger';
+import { Loaded, useBooks } from '../../live/period';
 import { BankTab } from './BankTab';
 import { DayBook, LedgerTab } from './BooksTabs';
 import { EntryTab } from './EntryTab';
@@ -28,25 +28,35 @@ type TabId = (typeof TABS)[number]['id'];
 export function AccountsPage({ notify }: ModuleProps) {
   const [tab, setTab] = useState<TabId>('entry');
   const [period, setPeriod] = useState(() => quickPeriod('month'));
-  const data = useData();
-  const vouchers = useMemo(() => allVouchers(data), [data]);
   const ok = periodError(period) === null;
-  const books = { vouchers, period };
+  const dated = tab !== 'entry' && tab !== 'match';
+  const view = useBooks(ok && dated ? period : null);
 
   return (
     <Page icon={BookOpen} title="Accounts" hint="Bills, lots, returns and staff money come here on their own. Add only what has no other page.">
       <Tabs value={tab} options={TABS} onChange={setTab} />
-      {tab !== 'entry' && tab !== 'match' ? <PeriodPicker value={period} onChange={setPeriod} /> : null}
+      {dated ? <PeriodPicker value={period} onChange={setPeriod} /> : null}
       {tab === 'entry' ? <EntryTab notify={notify} /> : null}
-      {tab === 'match' ? <BankTab notify={notify} vouchers={vouchers} /> : null}
-      {ok && tab === 'day' ? <DayBook {...books} notify={notify} /> : null}
-      {ok && tab === 'cash' ? <LedgerTab key="cash" {...books} fixed="cash" /> : null}
-      {ok && tab === 'bank' ? <LedgerTab key="bank" {...books} fixed="bank" /> : null}
-      {ok && tab === 'ledger' ? <LedgerTab key="any" {...books} /> : null}
-      {ok && tab === 'trial' ? <TrialTab {...books} /> : null}
-      {ok && tab === 'profit' ? <ProfitTab {...books} /> : null}
-      {ok && tab === 'balance' ? <BalanceTab {...books} /> : null}
-      {ok && tab === 'tally' ? <TallyTab {...books} /> : null}
+      {tab === 'match' ? <BankTab notify={notify} /> : null}
+      {ok && dated ? (
+        <Loaded view={view}>
+          {(vouchers) => <DatedTab tab={tab} books={{ vouchers, period }} notify={notify} />}
+        </Loaded>
+      ) : null}
     </Page>
   );
+}
+
+function DatedTab({ tab, books, notify }: { tab: TabId; books: { vouchers: readonly Voucher[]; period: Period }; notify: Notify }) {
+  switch (tab) {
+    case 'day': return <DayBook {...books} notify={notify} />;
+    case 'cash': return <LedgerTab key="cash" {...books} fixed="cash" />;
+    case 'bank': return <LedgerTab key="bank" {...books} fixed="bank" />;
+    case 'ledger': return <LedgerTab key="any" {...books} />;
+    case 'trial': return <TrialTab {...books} />;
+    case 'profit': return <ProfitTab {...books} />;
+    case 'balance': return <BalanceTab {...books} />;
+    case 'tally': return <TallyTab {...books} />;
+    default: return null;
+  }
 }

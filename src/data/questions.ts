@@ -5,6 +5,7 @@ import { normaliseWord } from '../lib/search';
 import { formatDate } from '../lib/util';
 import { allVouchers } from './books';
 import { drawerCash } from './accounts';
+import type { Papers } from './papers';
 import { inPeriod, quickPeriod, type Period, type QuickPeriod } from './period';
 import { findOpenShift, stockByBatch } from './selectors';
 import { EXPENSE_ACCOUNTS, count, groupFacts, namesOf, paymentModes, percent, saleFacts, stockAge, totalFacts, type SaleFact } from './reports';
@@ -135,7 +136,7 @@ export interface Answer {
   lines: string[];
 }
 
-export function answer(u: Extract<Understanding, { ok: true }>, d: DataState, viewer: StaffRole, today?: string): Answer {
+export function answer(u: Extract<Understanding, { ok: true }>, d: Papers, viewer: StaffRole, today?: string): Answer {
   const p: Period = quickPeriod(u.period, today);
   const names = namesOf(d);
   const inItem = (designId: string, size: string) => (!u.designIds || u.designIds.includes(designId)) && (!u.size || size === u.size);
@@ -176,8 +177,12 @@ export function answer(u: Extract<Understanding, { ok: true }>, d: DataState, vi
     }
     case 'cash': {
       const cash = paymentModes(d, p).find((m) => m.mode === 'cash');
-      const drawer = u.period === 'today' && findOpenShift(d.shifts) ? drawerCash(d) : null;
-      return reply(`${money(cash?.net ?? 0)} in cash from bills, less cash given back`, ...(drawer !== null ? [`The drawer should have ${money(drawer)} now`] : []));
+      const drawer = !d.drawers && u.period === 'today' && findOpenShift(d.shifts) ? drawerCash(d) : null;
+      return reply(
+        `${money(cash?.net ?? 0)} in cash from bills, less cash given back`,
+        ...(drawer !== null ? [`The drawer should have ${money(drawer)} now`] : []),
+        ...(u.period === 'today' ? (d.drawers ?? []) : []).map((x) => `The drawer of ${x.name} should have ${money(x.cash)} now`),
+      );
     }
     case 'upi':
       return reply(`${money(paymentModes(d, p).find((m) => m.mode === 'upi')?.net ?? 0)} by UPI from bills`);

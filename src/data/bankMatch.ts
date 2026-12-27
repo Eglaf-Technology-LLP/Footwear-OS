@@ -105,7 +105,7 @@ export interface BookLine {
   references: string[];
 }
 
-export function bankBookLines(vouchers: readonly Voucher[], bills: readonly Bill[]): BookLine[] {
+export function bankBookLines(vouchers: readonly Voucher[], bills: readonly { id: string; payments: readonly Pick<Bill['payments'][number], 'reference'>[] }[]): BookLine[] {
   const byId = new Map(bills.map((b) => [b.id, b]));
   return vouchers.flatMap((v) => {
     const amount = v.lines.filter((l) => l.account === 'bank').reduce((a, l) => a + l.amount, 0);

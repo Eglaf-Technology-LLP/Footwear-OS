@@ -2,8 +2,10 @@ import { useState } from 'react';
 import { Button } from '../../components/ui';
 import { Card } from '../../components/kit';
 import { EXAMPLE_QUESTIONS, answer, understand } from '../../data/questions';
+import { quickPeriod } from '../../data/period';
 import { useData } from '../../data/store';
 import type { StaffRole } from '../../domain/pricing';
+import { Loaded, usePapers } from '../../live/period';
 import { Field, inputClass } from '../stockin/Field';
 
 export function AskBox({ role }: { role: StaffRole }) {
@@ -11,7 +13,7 @@ export function AskBox({ role }: { role: StaffRole }) {
   const [text, setText] = useState('');
   const [asked, setAsked] = useState('');
   const u = asked ? understand(asked, data) : null;
-  const a = u?.ok ? answer(u, data, role) : null;
+  const view = usePapers(u?.ok ? quickPeriod(u.period) : null);
   return (
     <Card title="Ask a question" className="max-w-2xl">
       <form
@@ -33,11 +35,18 @@ export function AskBox({ role }: { role: StaffRole }) {
       </div>
       <div aria-live="polite">
         {u && !u.ok ? <p className="mt-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Not understood. {u.reason}</p> : null}
-        {a ? (
-          <div className="mt-4 rounded-xl bg-slate-50 p-3">
-            <p className="text-xs text-slate-500">Understood as: {a.understood}</p>
-            <ul className="mt-1 space-y-0.5 text-sm">{a.lines.map((l, i) => <li key={i} className={i === 0 ? 'text-base font-semibold' : ''}>{l}</li>)}</ul>
-          </div>
+        {u?.ok ? (
+          <Loaded view={view}>
+            {(papers) => {
+              const a = answer(u, papers, role);
+              return (
+                <div className="mt-4 rounded-xl bg-slate-50 p-3">
+                  <p className="text-xs text-slate-500">Understood as: {a.understood}</p>
+                  <ul className="mt-1 space-y-0.5 text-sm">{a.lines.map((l, i) => <li key={i} className={i === 0 ? 'text-base font-semibold' : ''}>{l}</li>)}</ul>
+                </div>
+              );
+            }}
+          </Loaded>
         ) : null}
       </div>
       <p className="mt-3 text-xs text-slate-500">This matches words by fixed rules, so it knows only questions about sale, bills, discount, returns, cancelled bills, best sellers, stock, finished sizes, udhaar, cash, UPI, expenses and profit.</p>

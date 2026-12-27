@@ -10,6 +10,8 @@ export interface BooksData {
   shifts: readonly Shift[];
   cashMovements: readonly CashMovement[];
   vouchers: readonly Voucher[];
+  /** Live, for a period: the entries as the server's own books have them. Then nothing is worked out here. */
+  books?: readonly Voucher[];
 }
 
 const clean = (lines: VoucherLine[]) => lines.filter((l) => l.amount !== 0);
@@ -34,6 +36,7 @@ function paymentLine(p: Payment, customerId: string | undefined): VoucherLine {
 
 /** Every business event as a balanced voucher, oldest first. A cancelled bill leaves no entry. */
 export function allVouchers(d: BooksData): Voucher[] {
+  if (d.books) return [...d.books];
   const out: Voucher[] = [...d.vouchers];
 
   for (const b of d.bills) {

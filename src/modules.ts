@@ -4,6 +4,7 @@ import {
   LayoutGrid, PackagePlus, ReceiptText, Settings, ShoppingCart, Smartphone, Tags, Truck, Undo2, Users, Wallet, type LucideIcon,
 } from 'lucide-react';
 import type { ModuleProps } from './components/kit';
+import { LIVE } from './data/mode';
 import type { StaffRole } from './domain/pricing';
 import { AccountsPage } from './features/accounts/AccountsPage';
 import { BackupPage } from './features/backup/BackupPage';
@@ -64,7 +65,7 @@ export const MODULES: readonly AppModule[] = [
   { route: 'reports', label: 'Reports', hint: 'Sales, profit, staff, alerts', icon: ChartColumn, group: 'Business', roles: SENIOR, Component: ReportsPage },
   { route: 'owner', label: "Owner's phone", hint: 'Approvals and today', icon: Smartphone, group: 'Business', roles: ALL },
   { route: 'settings', label: 'Settings', hint: 'Shop, staff, PINs, stores', icon: Settings, group: 'Business', roles: OWNER, Component: SettingsPage },
-  { route: 'backup', label: 'Backup', hint: 'Save or restore all data', icon: DatabaseBackup, group: 'Business', roles: OWNER, Component: BackupPage },
+  { route: 'backup', label: 'Backup', hint: LIVE ? 'Download all data' : 'Save or restore all data', icon: DatabaseBackup, group: 'Business', roles: OWNER, Component: BackupPage },
 ];
 
 /** Shown in the top bar; everything else is one tap away under All. */

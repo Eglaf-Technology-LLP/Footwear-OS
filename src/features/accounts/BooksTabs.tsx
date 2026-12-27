@@ -1,12 +1,16 @@
 import { useState } from 'react';
 import { Button, Modal, Stat } from '../../components/ui';
-import { Table, attempt, downloadFile, toCsv, useMe, type Notify } from '../../components/kit';
+import { Table, attempt, downloadFile, toCsv, useChange, useMe, type Notify } from '../../components/kit';
 import { ledgerView, movedDrawerCash, reversalState, reverseEntry } from '../../data/accounts';
+import { LIVE } from '../../data/mode';
 import { inPeriod, type Period } from '../../data/period';
 import { useData } from '../../data/store';
 import { ACCOUNTS, type AccountId, type Voucher } from '../../domain/ledger';
 import { formatINR } from '../../domain/money';
 import { formatDateTime } from '../../lib/util';
+import { reverseEntry as reverseLive } from '../../live/actions/money';
+import type { BookEntry } from '../../live/papers';
+import { useDrawer } from '../../live/useDrawer';
 import { Field, inputClass } from '../stockin/Field';
 
 interface Books {
@@ -26,6 +30,17 @@ export function DayBook({ vouchers, period, notify }: Books & { notify: Notify }
   const staff = useData((s) => s.staff);
   const [wrong, setWrong] = useState<Voucher | null>(null);
   const [reason, setReason] = useState('');
+  const { busy, run } = useChange(notify);
+  const stateOf = (v: Voucher) => (LIVE ? (v as BookEntry).state : reversalState(v, stored));
+  const inDrawer = wrong !== null && (LIVE ? (wrong as BookEntry).drawer : movedDrawerCash(wrong, moves));
+  const drawer = useDrawer(inDrawer, 'Drawer the cash goes through');
+  const saveLive = async (entry: Voucher) => {
+    const ok = await run(async () => {
+      await reverseLive(entry.id, reason, inDrawer ? drawer.deviceId : undefined);
+      return 'Reversed. Both entries stay in the books.';
+    });
+    if (ok) setWrong(null);
+  };
   const rows = vouchers.filter((v) => inPeriod(v.at, period)).reverse();
   const name = (id: string | undefined) => (parties.find((p) => p.id === id) ?? staff.find((p) => p.id === id))?.name;
 
@@ -54,7 +69,7 @@ export function DayBook({ vouchers, period, notify }: Books & { notify: Notify }
           {
             head: '',
             cell: (v) => {
-              const state = reversalState(v, stored);
+              const state = stateOf(v);
               if (state === 'open') return <Button onClick={() => { setWrong(v); setReason(''); }} aria-label={`Reverse ${v.text}`}>Reverse</Button>;
               return <span className="text-xs text-slate-500">{state === 'reversed' ? 'Reversed' : state === 'is_reversal' ? 'Reversal' : ''}</span>;
             },
@@ -67,19 +82,21 @@ export function DayBook({ vouchers, period, notify }: Books & { notify: Notify }
             className="space-y-3 text-sm"
             onSubmit={(e) => {
               e.preventDefault();
+              if (LIVE) return void saveLive(wrong);
               if (attempt(notify, () => { reverseEntry(wrong.id, reason, me.id); return 'Reversed. Both entries stay in the books.'; })) setWrong(null);
             }}
           >
             <p>{wrong.text}</p>
             <p className="text-slate-600">
               An opposite entry is added with today's date.
-              {movedDrawerCash(wrong, moves) ? ' It moved cash in the counter drawer, so the drawer changes too. Move the real cash as well.' : ''}
+              {inDrawer ? ' It moved cash in the counter drawer, so the drawer changes too. Move the real cash as well.' : ''}
             </p>
             {wrong.refId ? <p className="rounded-lg bg-amber-50 p-2 text-amber-900">This entry belongs to a record on another page (salary, order, lot…). Reversing it here changes the money only. Check that page too.</p> : null}
+            {drawer.field}
             <Field label="What was wrong?">
               <input autoFocus className={inputClass} value={reason} onChange={(e) => setReason(e.target.value)} />
             </Field>
-            <Button type="submit" tone="danger">Reverse entry</Button>
+            <Button type="submit" tone="danger" disabled={busy}>Reverse entry</Button>
           </form>
         </Modal>
       ) : null}

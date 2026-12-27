@@ -1,14 +1,18 @@
 import { useMemo, useState } from 'react';
 import { ReceiptText } from 'lucide-react';
 import { Button, Stat } from '../../components/ui';
-import { Card, Page, Table, Tabs, downloadFile, toCsv, type Column, type ModuleProps } from '../../components/kit';
+import { Card, Page, Table, Tabs, downloadFile, toCsv, type Column, type ModuleProps, type Notify } from '../../components/kit';
 import { compositionQuarter, gstCsv, gstMonth, gstr1Json, type GstDoc, type GstMonth, type HsnRow } from '../../data/gst';
+import type { Papers } from '../../data/papers';
+import { monthPeriod } from '../../data/period';
 import { localDay } from '../../data/purchase';
 import { count } from '../../data/reports';
 import { useData } from '../../data/store';
 import { STATES } from '../../domain/gstin';
 import { formatINR } from '../../domain/money';
 import { formatDate } from '../../lib/util';
+import { useLive } from '../../live/engine';
+import { Loaded, usePapers } from '../../live/period';
 import { Field, inputClass } from '../stockin/Field';
 import { EInvoiceTab } from './EInvoiceTab';
 
@@ -80,24 +84,36 @@ function Hsn({ rows }: { rows: readonly HsnRow[] }) {
 }
 
 export function GstPage({ notify }: ModuleProps) {
-  const data = useData();
+  const settings = useData((s) => s.settings);
   const [month, setMonth] = useState(() => localDay().slice(0, 7));
   const [tab, setTab] = useState<TabId>('summary');
-  const g = useMemo(() => gstMonth(data, month), [data, month]);
-  // A shop that changed to composition in the middle of a year still files GSTR-1 for its older months.
-  const composition = data.settings.composition && g.bills.length === 0 && g.notes.length === 0;
+  // A composition shop files for a quarter.
+  const view = usePapers(settings.composition ? compositionQuarter({ bills: [], salesReturns: [] }, month).quarter : monthPeriod(month));
+  const numbers = useLive((s) => new Set(s.snapshot?.firms.map((f) => f.gstin)).size);
 
   return (
-    <Page icon={ReceiptText} title="GST" hint={`GSTIN ${data.settings.gstin}`}>
+    <Page icon={ReceiptText} title="GST" hint={`GSTIN ${settings.gstin}`}>
       <Field label="Month" className="max-w-48">
         <input type="month" className={inputClass} value={month} max={localDay().slice(0, 7)} onChange={(e) => e.target.value && setMonth(e.target.value)} />
       </Field>
       <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
         Your CA must check these files before filing. This page does not send anything: uploading needs your login on the GST portal, or an account with a GST provider.
       </p>
-      {composition ? <Composition month={month} /> : (
+      {numbers > 1 ? <p className="rounded-xl bg-rose-50 p-3 text-sm text-rose-900">This shop has {numbers} GST numbers. The figures here are of all of them together, so do not file them as they are.</p> : null}
+      <Loaded view={view}>{(papers) => <Month papers={papers} month={month} tab={tab} onTab={setTab} notify={notify} />}</Loaded>
+    </Page>
+  );
+}
+
+function Month({ papers, month, tab, onTab, notify }: { papers: Papers; month: string; tab: TabId; onTab: (t: TabId) => void; notify: Notify }) {
+  const g = useMemo(() => gstMonth(papers, month), [papers, month]);
+  // A shop that changed to composition in the middle of a year still files GSTR-1 for its older months.
+  const composition = papers.settings.composition && g.bills.length === 0 && g.notes.length === 0;
+  return (
+    <>
+      {composition ? <Composition papers={papers} month={month} /> : (
         <>
-          <Tabs value={tab} options={TABS} onChange={setTab} />
+          <Tabs value={tab} options={TABS} onChange={onTab} />
           {tab === 'summary' ? <Summary g={g} /> : null}
           {tab === 'b2b' ? <Docs rows={g.b2b} empty="No bills to customers with a GSTIN this month." /> : null}
           {tab === 'b2c' ? <B2c g={g} /> : null}
@@ -132,10 +148,10 @@ export function GstPage({ notify }: ModuleProps) {
               ]}
             />
           ) : null}
-          {tab === 'einvoice' ? <EInvoiceTab g={g} notify={notify} /> : null}
+          {tab === 'einvoice' ? <EInvoiceTab g={g} bills={papers.bills} notify={notify} /> : null}
         </>
       )}
-    </Page>
+    </>
   );
 }
 
@@ -212,9 +228,8 @@ function Summary({ g }: { g: GstMonth }) {
   );
 }
 
-function Composition({ month }: { month: string }) {
-  const data = useData();
-  const c = compositionQuarter(data, month);
+function Composition({ papers, month }: { papers: Papers; month: string }) {
+  const c = compositionQuarter(papers, month);
   const end = c.quarter.to;
   return (
     <>
