@@ -223,6 +223,7 @@ function describeRequest(r: ApprovalRequest, lookups: Lookups, bills: readonly B
     const bill = bills.find((b) => b.id === r.billId);
     return `${who}: cancel bill ${bill?.billNo ?? ''}`;
   }
+  if (r.lineKey?.startsWith('order:')) return `${who}: ${r.note ?? 'order'}, ${formatINR(r.asked, true)} off`;
   if (r.reason === 'bill_discount') return `${who}: bill discount ${formatINR(r.asked, true)}`;
   const variant = lookups.variants.get(r.variantId ?? '');
   const design = variant ? lookups.designs.get(variant.designId) : undefined;
@@ -282,6 +283,8 @@ function ApprovalCard({
   const who = lookups.staff.get(r.requestedBy);
   const secondsLeft = Math.max(0, Math.round((new Date(r.expiresAt).getTime() - Date.now()) / 1000));
   const isBill = r.reason === 'bill_discount';
+  /** A wedding order is judged like a bill: so much off in all. */
+  const isOrder = r.lineKey?.startsWith('order:') ?? false;
   const isCancel = r.reason === 'cancel_bill';
   const bill = isCancel ? bills.find((b) => b.id === r.billId) : undefined;
   const isOwner = approver.role === 'owner';
@@ -295,7 +298,7 @@ function ApprovalCard({
     margin = taxForLine(r.asked, rate, settings.priceMode).taxable - r.landedCost;
   }
 
-  const label = isCancel ? 'Cancel bill' : r.reason === 'below_floor' ? 'Below floor' : isBill ? 'Bill discount' : 'Over limit';
+  const label = isCancel ? 'Cancel bill' : r.reason === 'below_floor' ? 'Below floor' : isOrder ? 'Order price' : isBill ? 'Bill discount' : 'Over limit';
 
   return (
     <div className={`rounded-2xl bg-white p-3 shadow-sm ring-1 ${isCancel ? 'ring-rose-300' : 'ring-amber-300'}`}>
@@ -319,7 +322,7 @@ function ApprovalCard({
             </span>
           </div>
           <div className="mt-1 truncate text-sm font-semibold">
-            {isCancel ? `Bill ${bill?.billNo ?? ''}` : isBill ? `Bill of ${formatINR(r.listPrice, true)}` : design?.name}
+            {isCancel ? `Bill ${bill?.billNo ?? ''}` : isOrder ? `${r.note ?? 'Order'} of ${formatINR(r.listPrice, true)}` : isBill ? `Bill of ${formatINR(r.listPrice, true)}` : design?.name}
           </div>
           {!isBill && !isCancel ? (
             <div className="text-xs text-slate-500">

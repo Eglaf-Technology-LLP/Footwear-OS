@@ -1,15 +1,18 @@
 import { useMemo, useState } from 'react';
-import { PartySelect, attempt, useMe, type Notify } from '../../components/kit';
+import { PartySelect, attempt, useChange, useMe, type Notify } from '../../components/kit';
 import { Button, Modal } from '../../components/ui';
 import { formatQty, jobProgress, materialPools, type Job } from '../../data/karigar';
 import { closeJob, giveJob, issueMaterial, useKarigar } from '../../data/karigarStore';
+import { LIVE } from '../../data/mode';
 import type { Pay } from '../../data/moneyRules';
 import { addDays } from '../../data/payables';
 import { localDay } from '../../data/purchase';
 import { useData } from '../../data/store';
 
+import * as live from '../../live/actions/karigar';
+import { LivePay } from '../../live/OfficeMoney';
 import { SIZE_RUNS, compareSizes } from '../../domain/sizes';
-import { PayPicker, amountOf, countOf } from '../payables/MoneyParts';
+import { amountOf, countOf } from '../payables/MoneyParts';
 import { CATEGORY_DEFAULTS } from '../stockin/catalog';
 import { Field, RupeeInput, inputClass } from '../stockin/Field';
 import { MaterialPicker, readMaterials, readQty } from './MaterialDialogs';
@@ -48,18 +51,21 @@ export function NewJobDialog({ notify, onClose, onSaved }: DialogProps & { onSav
   }, [designId, variants]);
   const pairs = Object.values(qty).reduce((a, t) => a + (Number(t) || 0), 0);
 
-  const save = () =>
-    attempt(notify, () => {
-      const wage = amountOf(rate, 'Wage');
-      const job = giveJob({
-        karigarId, dueOn, note, pay, advance: amountOf(advance, 'Advance'), staffId: me.id, material: readMaterials(material, materials),
-        lines: sizes.map((size) => ({ designId, colour, size, qty: wholeNumber(qty[size] ?? '', `Size ${size}`), rate: wage })),
-      });
-      return `Job ${job.no} given`;
-    }) && onSaved();
+  const { busy, run } = useChange(notify);
+  const read = () => {
+    const wage = amountOf(rate, 'Wage');
+    return {
+      karigarId, dueOn, note, pay, advance: amountOf(advance, 'Advance'), staffId: me.id, material: readMaterials(material, materials),
+      lines: sizes.map((size) => ({ designId, colour, size, qty: wholeNumber(qty[size] ?? '', `Size ${size}`), rate: wage })),
+    };
+  };
+  const save = async () => {
+    const ok = LIVE ? await run(async () => `Job ${await live.giveJob(read())} given`) : attempt(notify, () => `Job ${giveJob(read()).no} given`);
+    if (ok) onSaved();
+  };
 
   return (
-    <Modal title="Give work to a karigar" size="lg" onClose={onClose} footer={<div className="flex items-center justify-between"><span className="num text-sm">{countOf(pairs, 'pair')}</span><Button tone="primary" onClick={save}>Give work</Button></div>}>
+    <Modal title="Give work to a karigar" size="lg" onClose={onClose} footer={<div className="flex items-center justify-between"><span className="num text-sm">{countOf(pairs, 'pair')}</span><Button tone="primary" disabled={busy} onClick={() => void save()}>Give work</Button></div>}>
       <div className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Karigar"><PartySelect label="Karigar" kinds={['karigar']} value={karigarId} onChange={setKarigarId} /></Field>
@@ -94,7 +100,7 @@ export function NewJobDialog({ notify, onClose, onSaved }: DialogProps & { onSav
           <MaterialPicker value={material} onChange={setMaterial} />
         </div>
         <Field label="Advance (optional)"><RupeeInput value={advance} onChange={(e) => setAdvance(e.target.value)} /></Field>
-        {advance.trim() ? <PayPicker value={pay} onChange={setPay} /> : null}
+        {advance.trim() ? <LivePay value={pay} onChange={setPay} /> : null}
       </div>
     </Modal>
   );
@@ -104,9 +110,16 @@ export function IssueDialog({ job, notify, onClose }: DialogProps & { job: Job }
   const me = useMe();
   const materials = useKarigar((s) => s.materials);
   const [value, setValue] = useState<Record<string, string>>({});
-  const save = () => attempt(notify, () => { issueMaterial(job.id, readMaterials(value, materials), me.id); return `Material given for job ${job.no}`; }) && onClose();
+  const { busy, run } = useChange(notify);
+  const save = async () => {
+    const done = `Material given for job ${job.no}`;
+    const ok = LIVE
+      ? await run(async () => { await live.issueMaterial(job.id, readMaterials(value, materials)); return done; })
+      : attempt(notify, () => { issueMaterial(job.id, readMaterials(value, materials), me.id); return done; });
+    if (ok) onClose();
+  };
   return (
-    <Modal title={`Material for job ${job.no}`} onClose={onClose} footer={<div className="flex justify-end"><Button tone="primary" onClick={save}>Give material</Button></div>}>
+    <Modal title={`Material for job ${job.no}`} onClose={onClose} footer={<div className="flex justify-end"><Button tone="primary" disabled={busy} onClick={() => void save()}>Give material</Button></div>}>
       <MaterialPicker value={value} onChange={setValue} />
     </Modal>
   );
@@ -126,13 +139,15 @@ export function CloseJobDialog({ job, notify, onClose }: DialogProps & { job: Jo
   } catch {
     lost = 1;
   }
-  const save = () =>
-    attempt(notify, () => {
-      closeJob({ jobId: job.id, returned: readMaterials(back, materials), chargeLost: charge, reason, staffId: me.id });
-      return `Job ${job.no} closed`;
-    }) && onClose();
+  const { busy, run } = useChange(notify);
+  const save = async () => {
+    const read = () => ({ jobId: job.id, returned: readMaterials(back, materials), chargeLost: charge, reason, staffId: me.id });
+    const done = `Job ${job.no} closed`;
+    const ok = LIVE ? await run(async () => { await live.closeJob(read()); return done; }) : attempt(notify, () => { closeJob(read()); return done; });
+    if (ok) onClose();
+  };
   return (
-    <Modal title={`Close job ${job.no}`} onClose={onClose} footer={<div className="flex justify-end"><Button tone="danger" onClick={save}>Close job</Button></div>}>
+    <Modal title={`Close job ${job.no}`} onClose={onClose} footer={<div className="flex justify-end"><Button tone="danger" disabled={busy} onClick={() => void save()}>Close job</Button></div>}>
       <div className="space-y-3">
         {pending > 0 ? <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{countOf(pending, 'pair')} not received. After closing they cannot be received on this job.</p> : null}
         {held.length > 0 ? <p className="text-sm text-slate-600">Material the karigar brought back. What is less than given counts as missing.</p> : null}

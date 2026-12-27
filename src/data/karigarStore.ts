@@ -17,7 +17,7 @@ interface KarigarState {
   receipts: JobReceipt[];
 }
 
-const USUAL: Omit<Material, 'id'>[] = [
+export const USUAL: Omit<Material, 'id'>[] = [
   { name: 'Leather', unit: 'sq ft' },
   { name: 'Velvet', unit: 'metre' },
   { name: 'Sole', unit: 'pair' },

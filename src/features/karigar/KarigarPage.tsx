@@ -1,14 +1,16 @@
 import { useMemo, useState } from 'react';
 import { Hammer, MessageCircle, Plus, TriangleAlert } from 'lucide-react';
-import { Page, Table, Tabs, attempt, useMe, waLink, type ModuleProps } from '../../components/kit';
+import { Page, Table, Tabs, attempt, useChange, useMe, waLink, type ModuleProps } from '../../components/kit';
 import { Button, Stat } from '../../components/ui';
 import { allVouchers } from '../../data/books';
+import { LIVE } from '../../data/mode';
 import { daysLate, formatQty, jobProgress, karigarStats, lineProgress, materialPools, type Job, type Material } from '../../data/karigar';
 import { addUsualMaterials, karigarMoney, useKarigar } from '../../data/karigarStore';
 import { localDay } from '../../data/purchase';
 import { useData } from '../../data/store';
 import { formatINR } from '../../domain/money';
 import { formatDate } from '../../lib/util';
+import * as live from '../../live/actions/karigar';
 import { countOf } from '../payables/MoneyParts';
 import { VendorDialog } from '../stockin/VendorDialog';
 import { KarigarAccount } from './KarigarAccount';
@@ -18,9 +20,9 @@ import { ReceiveDialog } from './ReceiveDialog';
 
 type Open =
   | { kind: 'job' | 'karigar' | 'buy' | 'material' }
-  | { kind: 'receive' | 'issue' | 'close'; job: Job }
+  | { kind: 'receive' | 'issue' | 'close'; id: string }
   | { kind: 'account'; id: string }
-  | { kind: 'count'; material: Material };
+  | { kind: 'count'; id: string };
 
 /** Material goes out, finished pairs come back, wages are paid. */
 export function KarigarPage({ notify }: ModuleProps) {
@@ -45,6 +47,15 @@ export function KarigarPage({ notify }: ModuleProps) {
   const outside = new Map<string, number>();
   for (const m of moves) if (m.jobId) outside.set(m.materialId, (outside.get(m.materialId) ?? 0) + m.qty);
   const close = () => setOpen(null);
+  const { busy, run } = useChange(notify);
+  const usual = () => {
+    const done = 'Leather, velvet, sole, thread and beads added';
+    if (LIVE) return void run(async () => { await live.addUsualMaterials(); return done; });
+    attempt(notify, () => { addUsualMaterials(me.id); return done; });
+  };
+  // Looked up again each time: the job or material may change while its dialog is open.
+  const job = open && 'id' in open ? jobs.find((j) => j.id === open.id && !j.closedAt) : undefined;
+  const counted = open?.kind === 'count' ? materials.find((m) => m.id === open.id) : undefined;
 
   return (
     <Page
@@ -74,7 +85,7 @@ export function KarigarPage({ notify }: ModuleProps) {
         <div className="space-y-3">
           {active.length === 0 ? <p className="rounded-2xl bg-white p-6 text-center text-sm text-slate-500 ring-1 ring-slate-200">No work is with a karigar. Use Give work to start.</p> : null}
           {active.map((j) => (
-            <JobCard key={j.id} job={j} karigar={nameOf(j.karigarId)} mobile={data.parties.find((p) => p.id === j.karigarId)?.mobile} today={today} onOpen={(kind) => setOpen({ kind, job: j })} />
+            <JobCard key={j.id} job={j} karigar={nameOf(j.karigarId)} mobile={data.parties.find((p) => p.id === j.karigarId)?.mobile} today={today} onOpen={(kind) => setOpen({ kind, id: j.id })} />
           ))}
           {closed.length > 0 ? (
             <Button tone="ghost" onClick={() => setShowClosed(!showClosed)}>
@@ -118,7 +129,7 @@ export function KarigarPage({ notify }: ModuleProps) {
               <Plus size={16} /> New material
             </Button>
             {materials.length === 0 ? (
-              <Button onClick={() => attempt(notify, () => { addUsualMaterials(me.id); return 'Leather, velvet, sole, thread and beads added'; })}>Add the usual materials</Button>
+              <Button disabled={busy} onClick={usual}>Add the usual materials</Button>
             ) : null}
           </div>
           <Table
@@ -126,7 +137,7 @@ export function KarigarPage({ notify }: ModuleProps) {
             keyOf={(m) => m.id}
             empty="No material yet. Add the usual ones or your own."
             columns={[
-              { head: 'Material', cell: (m) => <><span className="font-medium">{m.name}</span><button type="button" className="block text-xs font-medium text-indigo-700 hover:underline" aria-label={`Count ${m.name}`} onClick={() => setOpen({ kind: 'count', material: m })}>Count</button></> },
+              { head: 'Material', cell: (m) => <><span className="font-medium">{m.name}</span><button type="button" className="block text-xs font-medium text-indigo-700 hover:underline" aria-label={`Count ${m.name}`} onClick={() => setOpen({ kind: 'count', id: m.id })}>Count</button></> },
               { head: 'In our store', right: true, cell: (m) => <Qty n={store.get(m.id)?.qty ?? 0} unit={m.unit} /> },
               { head: 'With karigars', right: true, cell: (m) => <Qty n={outside.get(m.id) ?? 0} unit={m.unit} /> },
               ...(isOwner ? [{ head: 'Store value', right: true, cell: (m: Material) => formatINR(store.get(m.id)?.value ?? 0) }] : []),
@@ -137,13 +148,13 @@ export function KarigarPage({ notify }: ModuleProps) {
 
       {open?.kind === 'karigar' ? <VendorDialog staffId={me.id} onClose={close} onSaved={(v) => { close(); notify(`${v.name} added`); }} /> : null}
       {open?.kind === 'job' ? <NewJobDialog notify={notify} onClose={close} onSaved={() => { close(); setTab('work'); }} /> : null}
-      {open?.kind === 'receive' ? <ReceiveDialog job={open.job} notify={notify} onClose={close} /> : null}
-      {open?.kind === 'issue' ? <IssueDialog job={open.job} notify={notify} onClose={close} /> : null}
-      {open?.kind === 'close' ? <CloseJobDialog job={open.job} notify={notify} onClose={close} /> : null}
+      {open?.kind === 'receive' && job ? <ReceiveDialog job={job} notify={notify} onClose={close} /> : null}
+      {open?.kind === 'issue' && job ? <IssueDialog job={job} notify={notify} onClose={close} /> : null}
+      {open?.kind === 'close' && job ? <CloseJobDialog job={job} notify={notify} onClose={close} /> : null}
       {open?.kind === 'account' ? <KarigarAccount karigarId={open.id} notify={notify} onClose={close} /> : null}
       {open?.kind === 'buy' ? <BuyDialog notify={notify} onClose={close} /> : null}
       {open?.kind === 'material' ? <NewMaterialDialog notify={notify} onClose={close} /> : null}
-      {open?.kind === 'count' ? <CountDialog material={open.material} notify={notify} onClose={close} /> : null}
+      {counted ? <CountDialog material={counted} notify={notify} onClose={close} /> : null}
     </Page>
   );
 }

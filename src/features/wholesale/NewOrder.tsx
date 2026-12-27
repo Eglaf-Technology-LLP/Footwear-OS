@@ -1,15 +1,17 @@
 import { useMemo } from 'react';
 import { Trash2 } from 'lucide-react';
-import { attempt, Card, PartySelect, useMe, type Notify } from '../../components/kit';
+import { attempt, Card, PartySelect, useChange, useMe, type Notify } from '../../components/kit';
 import { DesignSearch, GroupTitle, SizeInputs } from '../../components/SizeGrid';
 import { Button } from '../../components/ui';
 import { designColours, sumByVariant, type DesignColour } from '../../data/lots';
 import { parseRupees } from '../../data/purchase';
-import { stockByBatch } from '../../data/selectors';
+import { LIVE } from '../../data/mode';
+import { isMadeToOrder, stockByBatch } from '../../data/selectors';
 import { useData } from '../../data/store';
 import { parseBps, parseSet } from '../../data/wholesale';
 import { EMPTY_ORDER, useWholesale, type DraftGroup } from '../../data/wholesaleStore';
 import { formatINR } from '../../domain/money';
+import * as live from '../../live/actions/wholesale';
 import { Field, inputClass, RupeeInput } from '../stockin/Field';
 import { useOwed } from './useOwed';
 
@@ -17,7 +19,8 @@ export function NewOrder({ notify, onSaved }: { notify: Notify; onSaved: (orderI
   const me = useMe();
   const { designs, variants, batches, movements, parties } = useData();
   const { lists, draft, setDraft, lastBps, lastSet, rememberSet, createOrder } = useWholesale();
-  const groups = useMemo(() => designColours(designs, variants), [designs, variants]);
+  // A pair made for one family is not sold to a retailer.
+  const groups = useMemo(() => designColours(designs, variants.filter((v) => !isMadeToOrder(v))), [designs, variants]);
   const stock = useMemo(() => sumByVariant(batches, stockByBatch(movements)), [batches, movements]);
   const party = parties.find((p) => p.id === draft.partyId);
   const { owed, oldestDays } = useOwed(draft.partyId);
@@ -33,25 +36,28 @@ export function NewOrder({ notify, onSaved }: { notify: Notify; onSaved: (orderI
   const pairs = rows.reduce((a, r) => a + pairsIn(r.row), 0);
   const value = rows.reduce((a, r) => a + pairsIn(r.row) * (parseRupees(rateText(r.g, r.row)) ?? 0), 0);
 
-  const save = () =>
-    attempt(notify, () => {
-      const bps = parseBps(draft.bps);
-      if (bps === null) throw new Error('Enter the commission percent, like 2 or 2.5');
-      const order = createOrder(
-        {
-          partyId: draft.partyId, dueOn: draft.dueOn, note: draft.note, brokerId: draft.brokerId, brokerBps: bps,
-          lines: rows.flatMap(({ g, row }) => {
-            const rate = parseRupees(rateText(g, row));
-            if (pairsIn(row) > 0 && !rate) throw new Error(`${g.design.name}: enter the rate per pair`);
-            return Object.entries(row.qty).map(([variantId, qty]) => ({ variantId, qty, rate: rate ?? 0 }));
-          }),
-        },
-        me.id,
-      );
+  const { busy, run } = useChange(notify);
+  const read = () => {
+    const bps = parseBps(draft.bps);
+    if (bps === null) throw new Error('Enter the commission percent, like 2 or 2.5');
+    return {
+      partyId: draft.partyId, dueOn: draft.dueOn, note: draft.note, brokerId: draft.brokerId, brokerBps: bps,
+      lines: rows.flatMap(({ g, row }) => {
+        const rate = parseRupees(rateText(g, row));
+        if (pairsIn(row) > 0 && !rate) throw new Error(`${g.design.name}: enter the rate per pair`);
+        return Object.entries(row.qty).map(([variantId, qty]) => ({ variantId, qty, rate: rate ?? 0 }));
+      }),
+    };
+  };
+  const save = () => {
+    const done = (order: { id: string; no: string }) => {
       setDraft(EMPTY_ORDER);
       onSaved(order.id);
       return `Order ${order.no} saved`;
-    });
+    };
+    if (LIVE) return void run(async () => done(await live.createOrder(read())));
+    attempt(notify, () => done(createOrder(read(), me.id)));
+  };
 
   return (
     <>
@@ -134,7 +140,7 @@ export function NewOrder({ notify, onSaved }: { notify: Notify; onSaved: (orderI
       ))}
       <div className="flex flex-wrap items-center justify-end gap-3">
         <span className="num text-sm font-semibold">{pairs} pairs · {formatINR(value)} + GST</span>
-        <Button tone="primary" disabled={pairs === 0} onClick={save}>Save order</Button>
+        <Button tone="primary" disabled={pairs === 0 || busy} onClick={save}>Save order</Button>
       </div>
     </>
   );

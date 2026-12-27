@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { Camera, Plus, Trash2 } from 'lucide-react';
-import { attempt, useMe, type Notify } from '../../components/kit';
+import { attempt, useChange, useMe, type Notify } from '../../components/kit';
 import { Button, Modal } from '../../components/ui';
+import { LIVE } from '../../data/mode';
 import type { Pay } from '../../data/moneyRules';
 import { OCCASIONS, checkOrderPrice, itemSize, orderNo, usualPrice, type Order } from '../../data/orders';
 import { bookOrder, type BookItem } from '../../data/ordersStore';
@@ -12,7 +13,9 @@ import { useData } from '../../data/store';
 import { formatINR } from '../../domain/money';
 import { shrinkPhoto } from '../../lib/photo';
 import { isValidMobile, uid } from '../../lib/util';
-import { PayPicker, amountOf, countOf, rupeeText } from '../payables/MoneyParts';
+import * as live from '../../live/actions/orders';
+import { LivePay } from '../../live/OfficeMoney';
+import { amountOf, countOf, rupeeText } from '../payables/MoneyParts';
 import { Field, RupeeInput, inputClass } from '../stockin/Field';
 
 interface Row {
@@ -39,7 +42,7 @@ function footMm(text: string, who: string): number | undefined {
 }
 
 /** Books an order, or changes one that is still only booked. */
-export function OrderForm({ order, notify, onClose, onSaved }: { order?: Order | undefined; notify: Notify; onClose: () => void; onSaved: (o: Order) => void }) {
+export function OrderForm({ order, notify, onClose, onSaved }: { order?: Order | undefined; notify: Notify; onClose: () => void; onSaved: (orderId: string) => void }) {
   const me = useMe();
   const { parties, designs, variants, batches } = useData();
   const old = order && parties.find((p) => p.id === order.customerId);
@@ -51,7 +54,8 @@ export function OrderForm({ order, notify, onClose, onSaved }: { order?: Order |
   const [note, setNote] = useState(order?.note ?? '');
   const [advance, setAdvance] = useState('');
   const [pay, setPay] = useState<Pay>({ how: 'cash' });
-  const [busy, setBusy] = useState(false);
+  const [reading, setReading] = useState(false);
+  const { busy, run } = useChange(notify);
   const [rows, setRows] = useState<Row[]>(
     () => order?.items.map((i) => ({ id: i.id, person: i.person, size: i.size ?? '', foot: i.footMm ? String(i.footMm / 10) : '', designId: i.designId, colour: i.colour, details: i.details ?? '', price: rupeeText(i.price), touched: true, ...(i.photo ? { photo: i.photo } : {}) })) ?? [blank()],
   );
@@ -87,25 +91,29 @@ export function OrderForm({ order, notify, onClose, onSaved }: { order?: Order |
 
   const onPhoto = async (id: string, file: File | undefined) => {
     if (!file) return;
-    setBusy(true);
+    setReading(true);
     try {
       patch(id, { photo: await shrinkPhoto(file) });
     } catch (e) {
       notify(e instanceof Error ? e.message : 'The photo could not be read', 'error');
     } finally {
-      setBusy(false);
+      setReading(false);
     }
   };
 
-  const save = () => {
-    let saved: Order | undefined;
-    const ok = attempt(notify, () => {
-      saved = bookOrder({
-        ...(order ? { orderId: order.id } : {}), customer: { mobile, name }, occasion, functionDate, readyBy: readyBy || defaultReady(functionDate), note, items: read(), advance: amountOf(advance, 'Advance'), pay, staffId: me.id,
-      });
-      return `Order ${orderNo(saved)} ${order ? 'changed' : 'booked'}`;
+  const save = async () => {
+    let saved = '';
+    const input = () => ({
+      ...(order ? { orderId: order.id } : {}), customer: { mobile, name }, occasion, functionDate, readyBy: readyBy || defaultReady(functionDate), note, items: read(),
+      // Hidden while the price still needs the phone: what was typed before must not be sent then.
+      advance: LIVE && needsPhone ? 0 : amountOf(advance, 'Advance'), pay, staffId: me.id,
     });
-    if (ok && saved) onSaved(saved);
+    const done = (o: Pick<Order, 'id' | 'no'>) => {
+      saved = o.id;
+      return `Order ${orderNo(o)} ${order ? 'changed' : 'booked'}`;
+    };
+    const ok = LIVE ? await run(async () => done(await live.bookOrder(input()))) : attempt(notify, () => done(bookOrder(input())));
+    if (ok) onSaved(saved);
   };
 
   return (
@@ -113,7 +121,7 @@ export function OrderForm({ order, notify, onClose, onSaved }: { order?: Order |
       title={order ? `Change order ${orderNo(order)}` : 'New order'}
       size="xl"
       onClose={onClose}
-      footer={<div className="flex items-center justify-between gap-3"><span className="num text-sm">{countOf(rows.length, 'pair')}, total <b>{formatINR(total.sum)}</b></span><Button tone="primary" onClick={save} disabled={busy}>{order ? 'Save changes' : 'Book order'}</Button></div>}
+      footer={<div className="flex items-center justify-between gap-3"><span className="num text-sm">{countOf(rows.length, 'pair')}, total <b>{formatINR(total.sum)}</b></span><Button tone="primary" onClick={() => void save()} disabled={busy || reading}>{order ? 'Save changes' : 'Book order'}</Button></div>}
     >
       <div className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">
@@ -182,7 +190,7 @@ export function OrderForm({ order, notify, onClose, onSaved }: { order?: Order |
         ) : (
           <div className="space-y-3">
             <Field label={order ? 'More advance now (optional)' : 'Advance now'}><RupeeInput value={advance} onChange={(e) => setAdvance(e.target.value)} /></Field>
-            {advance.trim() ? <PayPicker value={pay} onChange={setPay} label="Received by" hows={['cash', 'upi', 'card', 'bank']} /> : null}
+            {advance.trim() ? <LivePay value={pay} onChange={setPay} label="Received by" hows={['cash', 'upi', 'card', 'bank']} /> : null}
           </div>
         )}
       </div>

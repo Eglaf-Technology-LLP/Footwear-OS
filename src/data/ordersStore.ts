@@ -7,26 +7,33 @@ import { giveJob, useKarigar } from './karigarStore';
 import { books, checkPay, commitModule, payFields, payText, requireSenior, requireStaff, type Pay } from './moneyRules';
 import { createModuleStore } from './moduleStore';
 import {
-  approvalFrom, approvalKey, checkOrderPrice, familySizes, isCovered, itemBatch, itemColour, keptPairs, itemSize, orderMoney, orderNo, orderStage, orderTotal, usualPrice,
-  type Order, type OrderItem, type OrderPriceCheck,
+  approvalFrom, approvalKey, checkOrderPrice, familySizes, isCovered, itemBatch, itemColour, keptFrom, keptPairs, itemSize, orderMoney, orderNo, orderStage, orderTotal, usualPrice,
+  type KeptPair, type Order, type OrderItem, type OrderPriceCheck,
 } from './orders';
 import { freeByBatch } from './online';
 import { useOnline } from './onlineStore';
 import { findVariant, localDay } from './purchase';
 import { findOpenShift, policyOf, setKeptSource, stockByBatch } from './selectors';
 import { useApprovals, useData } from './store';
-import type { ApprovalRequest, Bill, Party, Payment, SavedLine } from './types';
+import type { ApprovalRequest, Bill, Party, Payment, SavedLine, Settings } from './types';
 
 interface OrdersState {
   orders: Order[];
+  /** Live: every pair kept for an order, as the server says. */
+  kept?: KeptPair[];
 }
 
 export const useOrders = createModuleStore<OrdersState>('orders', () => ({ orders: [] }));
 
-setKeptSource((locationId, options) => keptPairs(useOrders.getState().orders, useData.getState(), locationId, options));
+setKeptSource((locationId, options) => {
+  const { orders, kept } = useOrders.getState();
+  return kept ? keptFrom(kept, locationId, options) : keptPairs(orders, useData.getState(), locationId, options);
+});
 
 const data = () => useData.getState();
 const hereStock = () => stockByBatch(data().movements, data().settings.locationId);
+/** Live, a pair lying in another store of the shop is also made already. */
+export const madeStock = (o: Order) => (o.live ? stockByBatch(data().movements) : hereStock());
 
 export function getOrder(id: string): Order {
   const o = useOrders.getState().orders.find((x) => x.id === id);
@@ -202,7 +209,7 @@ export function applyDecisions(): void {
     if (!r.lineKey?.startsWith('order:')) continue;
     const approval = approvalFrom(r, isOwner);
     const o = useOrders.getState().orders.find((x) => approvalKey(x.id) === r.lineKey);
-    if (!approval || !o || o.approval?.requestId === r.id) continue;
+    if (!approval || !o || o.live || o.approval?.requestId === r.id) continue;
     if (o.history.some((h) => h.text.includes(r.id.slice(0, 8)))) continue;
     const who = data().staff.find((s) => s.id === approval.by)?.name ?? 'Owner';
     put({ ...o, approval }, { by: approval.by, text: `${who} allowed ${formatINR(approval.off)} off (approval ${r.id.slice(0, 8)})` });
@@ -242,7 +249,7 @@ const pricesOf = (i: OrderItem): PairPrices => {
 
 /** Pairs that still have to be made or bought. */
 export function missingItems(o: Order): OrderItem[] {
-  const stock = hereStock();
+  const stock = madeStock(o);
   return o.items.filter((i) => !itemBatch(o, i, data(), stock));
 }
 
@@ -299,14 +306,16 @@ export interface DeliveryBill {
 }
 
 /** The final bill of an order, before it is paid. */
-export function planDelivery(o: Order, extra: Paise, staffId: string): DeliveryBill {
+export function planDelivery(o: Order, extra: Paise, staffId: string, settings: Settings = data().settings): DeliveryBill {
   const me = staffOf(staffId);
-  const s = data();
-  const stock = hereStock();
+  const s = { ...data(), settings };
+  const stock = stockByBatch(s.movements, settings.locationId);
+  const anywhere = madeStock(o);
   const taken = new Map<string, number>();
   const rows = o.items.map((i) => {
     const batch = itemBatch(o, i, s, stock);
     const variant = s.variants.find((v) => v.id === batch?.variantId);
+    if (!batch && itemBatch(o, i, s, anywhere)) throw new Error(`${i.person}'s pair is in another store. Bring it here first.`);
     if (!batch || !variant) throw new Error(`${i.person}'s pair is not in stock yet`);
     taken.set(batch.id, (taken.get(batch.id) ?? 0) + 1);
     if (taken.get(batch.id)! > (stock.get(batch.id) ?? 0)) throw new Error(`${i.person}'s pair is not in stock: another one of this order uses it`);

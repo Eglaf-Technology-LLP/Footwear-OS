@@ -30,6 +30,8 @@ export interface OrderItem {
   /** Embroidery, a name, any change to the design. */
   details?: string;
   photo?: string;
+  /** Live, photos come only when the order is opened. */
+  hasPhoto?: boolean;
   /** Usual price of this design and size on the day of the order. */
   listPrice: Paise;
   /** Agreed with the customer. */
@@ -66,6 +68,24 @@ export interface Order {
   cancelled?: { at: string; by: string; reason: string; refunded: Paise; kept: Paise };
   /** Changes after booking, newest first. */
   history: { at: string; by: string; text: string }[];
+  /** Live: what the server worked out. A counter does not hold the bills, jobs and entries behind it. */
+  live?: {
+    stage: OrderStage;
+    taken: Paise;
+    refunded: Paise;
+    left: Paise;
+    bill?: { id: string; billNo: string; total: Paise; at: string };
+    job?: { id: string; no: number; karigarId: string; dueOn: string };
+  };
+}
+
+/** Live: one lot kept for wedding orders. No place: a made pair, kept wherever it lies. */
+export interface KeptPair {
+  orderId: string;
+  batchId: string;
+  qty: number;
+  locationId?: string;
+  made: boolean;
 }
 
 export type OrderStage = 'booked' | 'karigar' | 'ready' | 'delivered' | 'cancelled';
@@ -155,6 +175,10 @@ export interface OrderMoney {
 
 /** Read from the books: receipts and refunds that name this order, less what its bill used. */
 export function orderMoney(o: Order, vouchers: readonly Voucher[], bills: readonly Bill[]): OrderMoney {
+  if (o.live) {
+    const { taken, refunded, left } = o.live;
+    return { total: orderTotal(o), taken, refunded, left, balance: Math.max(0, orderTotal(o) - left) };
+  }
   let taken = 0;
   let out = 0;
   for (const v of vouchers) {
@@ -203,12 +227,23 @@ export function keptPairs(
   return map;
 }
 
+/** The same from the list of the server, which also has orders this device never opened. */
+export function keptFrom(rows: readonly KeptPair[], locationId: string, options: { exceptOrder?: string; shelfOnly?: boolean }): Map<string, number> {
+  const map = new Map<string, number>();
+  for (const k of rows) {
+    if (k.orderId === options.exceptOrder || (k.made ? options.shelfOnly : k.locationId !== locationId)) continue;
+    map.set(k.batchId, (map.get(k.batchId) ?? 0) + k.qty);
+  }
+  return map;
+}
+
 export function orderStage(
   o: Order,
   data: { variants: readonly Variant[]; batches: readonly Batch[]; bills: readonly Bill[] },
   stock: ReadonlyMap<string, number>,
   jobs: readonly { orderId?: string; closedAt?: string }[],
 ): OrderStage {
+  if (o.live) return o.live.stage;
   if (o.cancelled) return 'cancelled';
   if (data.bills.some((b) => b.orderId === o.id && b.status !== 'cancelled')) return 'delivered';
   if (o.items.every((i) => itemBatch(o, i, data, stock))) return 'ready';

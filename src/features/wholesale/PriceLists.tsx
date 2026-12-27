@@ -1,11 +1,13 @@
 import { useMemo, useState } from 'react';
-import { attempt, Table, useMe, type Notify } from '../../components/kit';
+import { attempt, Table, useChange, useMe, type Notify } from '../../components/kit';
 import { parseRupees } from '../../data/purchase';
-import { stockByBatch } from '../../data/selectors';
+import { LIVE } from '../../data/mode';
+import { isMadeToOrder, stockByBatch } from '../../data/selectors';
 import { useData } from '../../data/store';
 import { costOf, LISTS, type ListId } from '../../data/wholesale';
 import { useWholesale } from '../../data/wholesaleStore';
 import { formatINR } from '../../domain/money';
+import * as live from '../../live/actions/wholesale';
 import { RupeeInput } from '../stockin/Field';
 
 export function PriceLists({ notify }: { notify: Notify }) {
@@ -13,7 +15,7 @@ export function PriceLists({ notify }: { notify: Notify }) {
   const { designs, variants, batches, movements } = useData();
   const lists = useWholesale((s) => s.lists);
   const stock = useMemo(() => stockByBatch(movements), [movements]);
-  const rows = designs.map((d) => ({ design: d, own: variants.filter((v) => v.designId === d.id) })).filter((r) => r.own.length > 0);
+  const rows = designs.map((d) => ({ design: d, own: variants.filter((v) => v.designId === d.id && !isMadeToOrder(v)) })).filter((r) => r.own.length > 0);
   return (
     <>
       <p className="text-sm text-slate-600">
@@ -43,14 +45,18 @@ function Rate({ designId, designNo, list, notify, staffId }: { designId: string;
   const saved = useWholesale((s) => s.lists[designId]?.[list]?.rate);
   const shown = saved ? String(saved / 100) : '';
   const [text, setText] = useState(shown);
-  const save = () => {
-    if (text.trim() === shown) return;
-    const ok = attempt(notify, () => {
+  const { busy, run } = useChange(notify);
+  const save = async () => {
+    if (text.trim() === shown || busy) return;
+    const read = () => {
       const rate = text.trim() === '' ? null : parseRupees(text);
       if (rate === null && text.trim() !== '') throw new Error('Enter the rate in rupees');
-      useWholesale.getState().setRate(designId, list, rate, staffId);
-      return `List ${list} of ${designNo} saved`;
-    });
+      return rate;
+    };
+    const done = `List ${list} of ${designNo} saved`;
+    const ok = LIVE
+      ? await run(async () => { await live.setRate(designId, list, read()); return done; })
+      : attempt(notify, () => { useWholesale.getState().setRate(designId, list, read(), staffId); return done; });
     if (!ok) setText(shown);
   };
   return (
@@ -58,8 +64,9 @@ function Rate({ designId, designNo, list, notify, staffId }: { designId: string;
       <RupeeInput
         aria-label={`List ${list} rate of ${designNo}`}
         value={text}
+        disabled={busy}
         onChange={(e) => setText(e.target.value)}
-        onBlur={save}
+        onBlur={() => void save()}
         onKeyDown={(e) => {
           if (e.key === 'Enter') e.currentTarget.blur();
         }}

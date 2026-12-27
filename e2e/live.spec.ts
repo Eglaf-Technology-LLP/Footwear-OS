@@ -213,8 +213,8 @@ test('live: first login to a closed shift', async ({ browser }) => {
   await expect(badge).toHaveText('Online');
 
   // 9. Parts that are not connected are closed, and the owner can turn the counter off
-  await counter.goto('/#/orders');
-  await expect(counter.getByRole('heading', { name: 'Wedding orders is not connected yet' })).toBeVisible();
+  await phone.goto('/#/backup');
+  await expect(phone.getByRole('heading', { name: 'Backup is not connected yet' })).toBeVisible();
   phone.on('dialog', (d) => void d.accept());
   await phone.goto('/#/settings');
   await phone.getByRole('button', { name: 'Turn off' }).click();

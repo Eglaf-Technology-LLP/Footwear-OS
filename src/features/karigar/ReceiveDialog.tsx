@@ -1,10 +1,13 @@
-import { useState } from 'react';
-import { attempt, useMe, type Notify } from '../../components/kit';
+import { useMemo, useState } from 'react';
+import { attempt, useChange, useMe, type Notify } from '../../components/kit';
 import { Button, Modal } from '../../components/ui';
 import { formatQty, lineProgress, materialPools, planReceipt, suggestUsed, type Job, type ReceiveJobInput } from '../../data/karigar';
 import { karigarMoney, receiveJob, useKarigar } from '../../data/karigarStore';
+import { LIVE } from '../../data/mode';
+import { allVouchers } from '../../data/books';
 import { useData } from '../../data/store';
 import { formatINR } from '../../domain/money';
+import * as live from '../../live/actions/karigar';
 import { PayInfo } from './PayInfo';
 import { amountOf, rupeeText } from '../payables/MoneyParts';
 import { Field, RupeeInput, inputClass } from '../stockin/Field';
@@ -14,7 +17,8 @@ import { wholeNumber } from './JobDialogs';
 /** Some or all pairs of a job come back: they enter stock as a new lot, at material plus wage. */
 export function ReceiveDialog({ job, notify, onClose }: { job: Job; notify: Notify; onClose: () => void }) {
   const me = useMe();
-  const { variants, batches, parties, settings } = useData();
+  const data = useData();
+  const { variants, batches, parties, settings } = data;
   const { materials, moves, receipts } = useKarigar();
   const progress = lineProgress(job, receipts);
   const pools = materialPools(moves, job.id);
@@ -22,7 +26,7 @@ export function ReceiveDialog({ job, notify, onClose }: { job: Job; notify: Noti
   const pending = [...progress.values()].reduce((a, p) => a + p.pending, 0);
   const nameOf = (id: string) => materials.find((m) => m.id === id)?.name ?? 'Material';
   const karigar = parties.find((p) => p.id === job.karigarId);
-  const [money] = useState(() => karigarMoney(job.karigarId));
+  const money = useMemo(() => karigarMoney(job.karigarId, allVouchers(data)), [job.karigarId, data]);
 
   const [good, setGood] = useState<Record<string, string>>({});
   const [bad, setBad] = useState<Record<string, string>>({});
@@ -63,11 +67,19 @@ export function ReceiveDialog({ job, notify, onClose }: { job: Job; notify: Noti
   const suggestCut = plan ? Math.max(0, Math.min(money.advance, money.wages + plan.wages)) : 0;
   const cutText = cut ?? rupeeText(suggestCut);
 
-  const save = () =>
-    attempt(notify, () => {
-      const r = receiveJob({ ...read(), cutAdvance: amountOf(cutText, 'Advance to cut') }, me.id);
-      return r.lotNo ? `Lot ${r.lotNo} is in stock. Print its tags from Tags.` : 'Rejected pairs noted';
-    }) && onClose();
+  const { busy, run } = useChange(notify);
+  const save = async () => {
+    const all = () => ({ ...read(), cutAdvance: amountOf(cutText, 'Advance to cut') });
+    const done = (lot: number | null | undefined) => (lot ? `Lot ${lot} is in stock. Print its tags from Tags.` : 'Rejected pairs noted');
+    const ok = LIVE
+      ? await run(async () => {
+          // The same checks as below the form, with their plain words.
+          planReceipt(read(), job, receipts, pools, nameOf);
+          return done(await live.receiveJob(all()));
+        })
+      : attempt(notify, () => done(receiveJob(all(), me.id).lotNo));
+    if (ok) onClose();
+  };
 
   return (
     <Modal
@@ -77,7 +89,7 @@ export function ReceiveDialog({ job, notify, onClose }: { job: Job; notify: Noti
       footer={
         <div className="flex items-center justify-between gap-3">
           <span className="text-xs text-slate-600">{pairs > 0 && problem ? problem : ''}</span>
-          <Button tone="primary" className="shrink-0" onClick={save}>Receive pairs</Button>
+          <Button tone="primary" className="shrink-0" disabled={busy} onClick={() => void save()}>Receive pairs</Button>
         </div>
       }
     >

@@ -10,6 +10,7 @@ import { Field, RupeeInput, inputClass } from '../features/stockin/Field';
 import { go } from '../lib/router';
 import { isValidMobile } from '../lib/util';
 import { becomeCounter, theEngine } from './account';
+import { isOfficeSeries } from './actions/orderWork';
 import { placeOf, type SnapDevice, type Snapshot, type SnapStaff } from './snapshot';
 import { useLive } from './engine';
 
@@ -195,7 +196,7 @@ function Counters({ s, notify }: { s: Snapshot; notify: Notify }) {
           { head: 'Counter', cell: (d) => d.name },
           { head: 'Bill series', cell: (d) => d.series_prefix },
           { head: 'Place', cell: (d) => s.locations.find((l) => l.id === d.location_id)?.name },
-          { head: 'Status', cell: (d) => (d.approved && d.linked ? 'Working' : 'Off') },
+          { head: 'Status', cell: (d) => (isOfficeSeries(d) ? 'Office invoices' : d.approved && d.linked ? 'Working' : 'Off') },
           { head: '', right: true, cell: (d) => (d.approved && d.linked ? <Button tone="ghost" className="py-1 text-rose-700" disabled={busy} onClick={() => turnOff(d)}>Turn off</Button> : null) },
         ]}
       />
@@ -230,11 +231,11 @@ function CounterDialog({ s, notify, onClose }: { s: Snapshot; notify: Notify; on
     <Modal title="Make this device a counter" onClose={onClose} footer={<div className="flex justify-end"><Button tone="primary" disabled={busy} onClick={start}>{busy ? 'Setting up…' : 'Make it a counter'}</Button></div>}>
       <div className="space-y-3">
         <p className="text-sm text-slate-600">Your own login ends on this device. After that it opens with staff PINs only. Use your phone for approvals and settings.</p>
-        {s.devices.length > 0 ? (
+        {s.devices.some((d) => !isOfficeSeries(d)) ? (
           <Field label="Which counter" hint="Choose an old one if its browser was cleared or the computer was changed. Its bill numbers go on.">
             <select className={inputClass} value={replace} onChange={(e) => setReplace(e.target.value)}>
               <option value="">A new counter</option>
-              {s.devices.map((d) => <option key={d.id} value={d.id}>{d.name} ({d.series_prefix})</option>)}
+              {s.devices.filter((d) => !isOfficeSeries(d)).map((d) => <option key={d.id} value={d.id}>{d.name} ({d.series_prefix})</option>)}
             </select>
           </Field>
         ) : null}

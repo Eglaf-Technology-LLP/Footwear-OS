@@ -285,7 +285,7 @@ export class Engine {
       const p = q.party;
       try {
         await this.api.insert('parties', {
-          id: p.id, business_id, kind: p.kind, name: p.name, mobile: p.mobile ?? null, gstin: p.gstin ?? null, state_code: p.stateCode ?? p.gstin?.slice(0, 2) ?? null,
+          id: p.id, business_id, kind: p.kind, name: p.name, mobile: p.mobile ?? null, gstin: p.gstin ?? null, state_code: p.stateCode || p.gstin?.slice(0, 2) || null,
           address: p.address ?? null, marketing_consent: p.marketingConsent ?? false, consent_at: p.consentAt ?? null, credit_limit: p.creditLimit ?? 0,
           credit_days: p.creditDays ?? 0, price_list: p.priceList ?? 'retail', broker_id: p.brokerId || null,
         });
@@ -411,6 +411,8 @@ export class Engine {
     useApprovals.setState({ requests: next });
     for (const r of fromServer) {
       const before = requests.find((x) => x.id === r.id);
+      // The decision is written on the wedding order, so that is read again.
+      if (r.lineKey?.startsWith('order:') && before?.status === 'pending' && r.status !== 'pending') void this.sync();
       if (r.reason !== 'cancel_bill' || r.status !== 'approved' || !before || before.status !== 'pending') continue;
       const { bills, staff } = useData.getState();
       say(`Bill ${bills.find((b) => b.id === r.billId)?.billNo ?? ''} cancelled with ${staff.find((s) => s.id === r.decidedBy)?.name ?? 'the owner'}'s approval; stock is back`, 'warn');
@@ -565,7 +567,7 @@ export class Engine {
     await this.needInternet('No internet, so nothing was changed.');
     await this.change((api) => api.update('parties', p.id, {
       name: p.name.trim(), mobile: p.mobile ?? null, gstin: p.gstin ?? null, address: p.address ?? null, credit_limit: p.creditLimit ?? 0, credit_days: p.creditDays ?? 0,
-      price_list: p.priceList ?? 'retail', broker_id: p.brokerId || null, ...(p.gstin ? { state_code: p.gstin.slice(0, 2) } : {}),
+      price_list: p.priceList ?? 'retail', broker_id: p.brokerId || null, ...(p.gstin || p.stateCode ? { state_code: p.gstin?.slice(0, 2) ?? p.stateCode } : {}),
     }).catch((e: unknown) => {
       throw duplicate(e, 'parties_mobile') ? new Error('This mobile number is already in the list') : e;
     }));
