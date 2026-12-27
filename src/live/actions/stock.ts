@@ -1,4 +1,5 @@
 import type { CountInput } from '../../data/count';
+import { codeOf, useCounterWork } from '../../data/counterWork';
 import { takeLots, variantLabel, type LotQty, type Picked } from '../../data/lots';
 import { isNewestLot, planLotCorrection, type LotEdit } from '../../data/lotCorrection';
 import { useOffers } from '../../data/offerStore';
@@ -11,7 +12,7 @@ import type { Batch, Variant } from '../../data/types';
 import { checkOffer, type Offer } from '../../domain/offers';
 import { theEngine } from '../account';
 import { ServerError, type Api } from '../api';
-import { useLive } from '../engine';
+import { OLD_DATABASE, useLive } from '../engine';
 import type { Snapshot } from '../snapshot';
 
 /* Count, lot correction, transfers, reorder and offers on the live shop. */
@@ -184,28 +185,39 @@ export async function closeVendorOrder(orderId: string): Promise<void> {
 // --- Offers ---------------------------------------------------------------------------------------------
 
 /** The name of a saved offer stays: bills waiting on a counter without internet know their offer by its name. */
+function offerError(e: unknown): never {
+  // The column or the kind of offer is not known there.
+  if (e instanceof ServerError && (e.code === 'PGRST204' || e.message.includes('offers_kind_check'))) throw new Error(OLD_DATABASE);
+  if (e instanceof ServerError && e.message.includes('offers_code')) throw new Error('Another running offer has this code');
+  throw e;
+}
+
 export async function saveOffer(offer: Omit<Offer, 'id' | 'createdBy'> & { id?: string }, staffId: string): Promise<void> {
   const percent = offer.type === 'percent' || offer.type === 'second_pair';
   const o: Offer = {
     ...offer, id: offer.id ?? '', createdBy: staffId, name: offer.name.trim(),
     // A box that is not on the screen for this kind may hold anything.
-    percent: percent ? offer.percent : 0, amount: offer.type === 'flat' ? offer.amount : 0,
-    buy: offer.type === 'buy_get' ? offer.buy : 0, get: offer.type === 'buy_get' ? offer.get : 0,
+    percent: percent ? offer.percent : 0, amount: offer.type === 'flat' || offer.type === 'bundle' || offer.type === 'set' ? offer.amount : 0,
+    buy: offer.type === 'buy_get' || offer.type === 'bundle' ? offer.buy : 0, get: offer.type === 'buy_get' ? offer.get : 0,
   };
   const error = checkOffer(o);
   if (error) throw new Error(error);
   const row = {
     kind: o.type, percent: o.percent, amount: o.amount, buy: o.buy, get: o.get, categories: o.categories, min_bill: o.minBill, starts_on: o.from, ends_on: o.to, below_floor: o.belowFloor,
   };
-  if (offer.id) return theEngine().change((api) => api.update('offers', o.id, row));
-  await paper('offer', { ...row, name: o.name }, (id) => useOffers.getState().offers.some((x) => x.id === id), async (api, id, s) => {
+  // Only when it is used, so that offers without a code also work on an older database.
+  const code = o.code ?? null;
+  if (code && useOffers.getState().offers.some((x) => x.id !== o.id && x.active && codeOf(x, useCounterWork.getState().codes) === code)) throw new Error('Another running offer has this code');
+  const withCode = { ...row, ...(code !== (useCounterWork.getState().codes[o.id] ?? null) ? { code } : {}) };
+  if (offer.id) return theEngine().change((api) => api.update('offers', o.id, withCode)).catch(offerError);
+  await paper('offer', { ...withCode, name: o.name }, (id) => useOffers.getState().offers.some((x) => x.id === id), async (api, id, s) => {
     if (useOffers.getState().offers.some((x) => x.id !== id && x.name.toLowerCase() === o.name.toLowerCase())) {
       throw new Error('Another offer has this name. Add the year, for example.');
     }
-    await api.insert('offers', { id, business_id: s.business.id, name: o.name, created_by: staffId, active: o.active, ...row }).catch((e: unknown) => {
+    await api.insert('offers', { id, business_id: s.business.id, name: o.name, created_by: staffId, active: o.active, ...withCode }).catch((e: unknown) => {
       if (!(e instanceof ServerError && e.code === '23505' && e.message.includes('offers_pkey'))) throw e;
     });
-  });
+  }).catch(offerError);
 }
 
-export const switchOffer = (id: string, active: boolean): Promise<void> => theEngine().change((api) => api.update('offers', id, { active }));
+export const switchOffer = (id: string, active: boolean): Promise<void> => theEngine().change((api) => api.update('offers', id, { active })).catch(offerError);

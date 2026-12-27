@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
-import { UserPlus } from 'lucide-react';
+import { Cake, IdCard, UserPlus } from 'lucide-react';
 import { attempt } from '../../components/kit';
 import { Button } from '../../components/ui';
 import { allVouchers } from '../../data/books';
+import { codeOf, useCounterWork } from '../../data/counterWork';
 import { LIVE } from '../../data/mode';
+import { useOffers } from '../../data/offerStore';
 import { useCounter, useData } from '../../data/store';
 import { usualSize } from '../../data/fillCart';
 import { itemText } from '../../data/quotes';
@@ -15,6 +17,7 @@ import { formatDate, isValidMobile } from '../../lib/util';
 import { lastBought, type Bought } from '../../live/actions/selling';
 import { useLive } from '../../live/engine';
 import { inputClass } from '../stockin/Field';
+import { birthdayToday, CustomerCard } from './CustomerCard';
 
 export function findCustomer(parties: readonly Party[], mobile: string): Party | undefined {
   if (!isValidMobile(mobile)) return undefined;
@@ -72,6 +75,10 @@ export function CustomerBox({
   const [error, setError] = useState<string | null>(null);
 
   const { typed, found, usable } = useCreditNote();
+  const offers = useOffers((s) => s.offers);
+  const codes = useCounterWork((s) => s.codes);
+  const hasCodes = offers.some((o) => o.active && codeOf(o, codes));
+  const coupon = Boolean(typed) && offers.some((o) => codeOf(o, codes) === typed);
 
   const { party } = account;
   const offline = useLive((s) => LIVE && !s.online);
@@ -81,6 +88,7 @@ export function CustomerBox({
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
           <span className="font-semibold">{party.name}</span>
           {account.owes > 0 ? <span className="num text-rose-700">Owes {formatINR(account.owes)}</span> : null}
+          {birthdayToday(party.birthday) ? <span className="inline-flex items-center gap-1 font-semibold text-pink-700"><Cake size={13} /> Birthday today</span> : null}
           {party.sizes ? <span className="text-slate-500">Sizes: {Object.entries(party.sizes).map(([n, s]) => `${n} ${s}`).join(', ')}</span> : null}
           {account.points > 0 && offline ? <span className="text-slate-500">{account.points} points, usable when the internet is back</span> : null}
           {account.points > 0 && (!offline || points > 0) ? (
@@ -111,20 +119,20 @@ export function CustomerBox({
           </Button>
         </div>
       ) : null}
-      {party ? <LastPairs key={party.id} party={party} onAdd={onAdd} /> : null}
+      {party ? <LastPairs key={party.id} account={account} staffId={activeId} onAdd={onAdd} /> : null}
       {error ? <p className="text-xs font-medium text-rose-700">{error}</p> : null}
-      {notes.some((n) => n.amount > n.used) || noteNo ? (
+      {notes.some((n) => n.amount > n.used) || hasCodes || noteNo ? (
         <div className="flex items-center gap-2">
           <input
-            aria-label="Credit note number"
-            className={`num ${inputClass} py-1.5 uppercase`}
-            placeholder="Credit note number"
+            aria-label="Credit note, gift voucher or coupon"
+            className={`num ${inputClass} py-1.5 uppercase placeholder:normal-case`}
+            placeholder="Credit note, gift voucher or coupon"
             value={noteNo}
             onChange={(e) => setNoteNo(e.target.value)}
           />
           {typed ? (
-            <span className={`num shrink-0 text-xs font-medium ${usable ? 'text-emerald-700' : 'text-rose-700'}`}>
-              {usable ? `${formatINR(usable.amount - usable.used)} left` : found ? 'Used or expired' : 'Not found'}
+            <span className={`num shrink-0 text-xs font-medium ${usable || coupon ? 'text-emerald-700' : 'text-rose-700'}`}>
+              {usable ? `${formatINR(usable.amount - usable.used)} left` : coupon ? 'Coupon' : found ? 'Used or expired' : 'Not found'}
             </span>
           ) : null}
         </div>
@@ -135,7 +143,9 @@ export function CustomerBox({
 
 
 /** What this customer bought last, and the usual size. It comes when it comes; billing does not wait for it. */
-function LastPairs({ party, onAdd }: { party: Party; onAdd: (variantId: string) => void }) {
+function LastPairs({ account, staffId, onAdd }: { account: CustomerAccount; staffId: string | null; onAdd: (variantId: string) => void }) {
+  const party = account.party!;
+  const [card, setCard] = useState(false);
   const designs = useData((s) => s.designs);
   const variants = useData((s) => s.variants);
   const [bought, setBought] = useState<Bought[]>([]);
@@ -145,11 +155,12 @@ function LastPairs({ party, onAdd }: { party: Party; onAdd: (variantId: string) 
     return () => void (gone = true);
   }, [party.id]);
   const known = bought.filter((b) => variants.some((v) => v.id === b.variantId));
-  if (known.length === 0) return null;
   const size = usualSize(known, variants);
   return (
     <div className="text-xs text-slate-600">
-      <span className="font-semibold">Bought last{size ? `, mostly size ${size}` : ''}:</span>
+      <button type="button" className="mb-1 inline-flex items-center gap-1 font-semibold text-brand-700 hover:underline" onClick={() => setCard(true)}><IdCard size={14} /> Customer card</button>
+      {card && staffId ? <CustomerCard account={account} bought={bought} size={size} staffId={staffId} onAdd={onAdd} onClose={() => setCard(false)} /> : null}
+      {known.length > 0 ? <><br /><span className="font-semibold">Bought last{size ? `, mostly size ${size}` : ''}:</span></> : null}
       <ul>
         {known.slice(0, 3).map((b, i) => (
           <li key={i} className="flex items-center justify-between gap-2">

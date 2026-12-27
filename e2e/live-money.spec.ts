@@ -69,7 +69,7 @@ test('live: the owner pays vendors, keeps the accounts, files GST and takes a co
   await counter.getByRole('button', { name: 'Open shift' }).click();
   await nav(counter, 'Counter');
   for (const how of ['UPI', 'Udhaar']) {
-    await counter.getByRole('button', { name: /Velvet mojdi/ }).click();
+    await counter.getByRole('button', { name: /Velvet mojdi MJ-101/ }).click();
     await counter.getByRole('dialog').getByRole('button', { name: /^8/ }).click();
     if (how === 'Udhaar') {
       await counter.getByPlaceholder('Customer mobile (for WhatsApp bill)').fill('9811100003');

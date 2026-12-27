@@ -150,7 +150,7 @@ export function findAlerts(d: Papers, p: Period, viewer: StaffRole, now = new Da
     const days = Math.ceil((Date.parse(n.expiresAt) - now.getTime()) / 86_400_000);
     if (left <= 0 || days <= 0 || days > ALERT_RULES.noteDays) continue;
     alerts.push({
-      id: `note-${n.id}`, level: 'watch', title: `Credit note ${n.no} ends in ${days} ${days === 1 ? 'day' : 'days'}`,
+      id: `note-${n.id}`, level: 'watch', title: `${n.returnId ? 'Credit note' : 'Gift voucher'} ${n.no} ends in ${days} ${days === 1 ? 'day' : 'days'}`,
       why: `${formatINR(left, true)} is still unused${n.customerMobile ? `. Customer ${n.customerMobile}: a call may bring them back` : ''}.`,
     });
   }

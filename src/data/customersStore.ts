@@ -6,6 +6,7 @@ import { createModuleStore } from './moduleStore';
 import { eraseFromOrders, isOpenOrder, useOnline } from './onlineStore';
 import { eraseFromBookings, hasOpenOrder } from './ordersStore';
 import { eraseFromCare, hasOpenRepair } from './care';
+import { eraseFromCounter, hasOpenDelivery } from './counterWork';
 import { eraseFromSelling } from './sellingStore';
 import { useData } from './store';
 import type { Party } from './types';
@@ -175,6 +176,7 @@ export function deleteCustomer(customerId: string, staffId: string): void {
   if (note) throw new Error(`Not deleted: credit note ${note.no} still has ${formatINR(note.amount - note.used)}`);
   if (useOnline.getState().orders.some((o) => c.mobile && o.mobile === c.mobile && isOpenOrder(o))) throw new Error('Not deleted: an online order is still open');
   if (hasOpenRepair(c.id, c.mobile)) throw new Error('Not deleted: a pair of this customer is still here for repair');
+  if (hasOpenDelivery(c.id, c.mobile)) throw new Error('Not deleted: pairs are on the way to this customer');
   if (hasOpenOrder(c.id)) throw new Error('Not deleted: a wedding order is still open');
   d.saveParty({ id: c.id, kind: 'customer', name: erasedName(c.id), marketingConsent: false }, staffId);
   useCustomers.setState((s) => ({ deletions: [{ customerId: c.id, at: nowIso(), staffId, billIds: f.bills.map((b) => b.id) }, ...s.deletions] }));
@@ -182,4 +184,5 @@ export function deleteCustomer(customerId: string, staffId: string): void {
   eraseFromBookings(c.id);
   eraseFromSelling(c.id, c.mobile);
   eraseFromCare(c.id, c.mobile);
+  eraseFromCounter(c.id, c.mobile);
 }

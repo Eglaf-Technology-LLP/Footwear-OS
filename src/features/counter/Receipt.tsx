@@ -2,12 +2,15 @@
 import { useMemo } from 'react';
 import { formatINR } from '../../domain/money';
 import { buildLookups } from '../../data/cart';
+import { useCounterWork } from '../../data/counterWork';
 import { useSelling } from '../../data/sellingStore';
 import { useData } from '../../data/store';
-import type { Bill, PaymentMode, Settings } from '../../data/types';
+import type { Bill, Settings } from '../../data/types';
 import type { Lookups } from '../../data/cart';
-import { formatDateTime } from '../../lib/util';
+import type { LangId } from '../../lang/say';
+import { formatDate, formatDateTime } from '../../lib/util';
 import { settingsAt } from '../../live/actions/orderWork';
+import { RECEIPT_WORDS, type ReceiptWords } from './receiptWords';
 
 function useLookups(): Lookups {
   const designs = useData((s) => s.designs);
@@ -17,18 +20,24 @@ function useLookups(): Lookups {
   return useMemo(() => buildLookups({ designs, variants, batches, staff }), [designs, variants, batches, staff]);
 }
 
-function itemName(lookups: Lookups, variantId: string): { name: string; detail: string; hsn: string } {
+function itemName(lookups: Lookups, variantId: string, w: ReceiptWords): { name: string; detail: string; hsn: string } {
   const variant = lookups.variants.get(variantId);
   const design = variant ? lookups.designs.get(variant.designId) : undefined;
   return {
     name: design?.name ?? 'Item',
-    detail: [variant?.size !== 'Free' ? `Size ${variant?.size}` : '', variant?.colour].filter(Boolean).join(', '),
+    detail: [variant?.size !== 'Free' ? `${w.size} ${variant?.size}` : '', variant?.colour].filter(Boolean).join(', '),
     hsn: design?.hsn ?? '',
   };
 }
 
+/** The language chosen for this customer, or English. */
+export const useBillLanguage = (bill: Bill): LangId => useCounterWork((s) => (bill.customerId ? s.languages[bill.customerId] : undefined) ?? 'en');
+
 /** 80 mm thermal receipt. The same markup is used on screen and on paper. */
-export function Receipt({ bill }: { bill: Bill }) {
+export function Receipt({ bill, lang }: { bill: Bill; lang?: LangId }) {
+  const usual = useBillLanguage(bill);
+  const w = RECEIPT_WORDS[lang ?? usual];
+  const delivery = useCounterWork((s) => s.deliveries.find((d) => d.billId === bill.id));
   useData((s) => s.settings);
   const settings = settingsAt(bill.locationId);
   const lookups = useLookups();
@@ -36,7 +45,7 @@ export function Receipt({ bill }: { bill: Bill }) {
     .map((id) => lookups.staff.get(id)?.name)
     .filter(Boolean)
     .join(', ');
-  const paid = paidText(bill);
+  const paid = paidText(bill, w);
   const customer = useData((s) => s.parties.find((p) => p.id === bill.customerId));
   const note = useSelling((s) => s.extras[bill.id]?.note);
 
@@ -46,22 +55,22 @@ export function Receipt({ bill }: { bill: Bill }) {
         <div className="text-[14px] font-bold">{settings.businessName}</div>
         <div>{settings.storeName}</div>
         <div>{settings.address}</div>
-        <div>Ph {settings.phone}</div>
+        <div>{w.phone} {settings.phone}</div>
         {!settings.composition ? <div>GSTIN {settings.gstin}</div> : null}
-        <div className="mt-1 font-bold">{bill.docType === 'tax_invoice' ? 'TAX INVOICE' : 'BILL OF SUPPLY'}</div>
+        <div className="mt-1 font-bold">{bill.docType === 'tax_invoice' ? w.invoice : w.supply}</div>
       </div>
       <div className="mt-1 flex justify-between">
         <span>{bill.billNo}</span>
         <span>{formatDateTime(bill.billedAt)}</span>
       </div>
-      {customer || bill.customerMobile ? <div>Customer: {[customer?.name, bill.customerMobile ?? customer?.mobile].filter(Boolean).join(', ')}</div> : null}
-      {customer?.gstin ? <div>Customer GSTIN {customer.gstin}</div> : null}
+      {customer || bill.customerMobile ? <div>{w.customer}: {[customer?.name, bill.customerMobile ?? customer?.mobile].filter(Boolean).join(', ')}</div> : null}
+      {customer?.gstin ? <div>{w.customer} GSTIN {customer.gstin}</div> : null}
       {bill.status === 'cancelled' ? (
-        <div className="my-1 border border-black text-center font-bold">CANCELLED: {bill.cancelReason}</div>
+        <div className="my-1 border border-black text-center font-bold">{w.cancelled}: {bill.cancelReason}</div>
       ) : null}
       <div className="my-1 border-t border-dashed border-black" />
       {bill.lines.map((l, i) => {
-        const item = itemName(lookups, l.variantId);
+        const item = itemName(lookups, l.variantId, w);
         return (
           <div key={i} className="mb-1">
             <div>
@@ -79,7 +88,7 @@ export function Receipt({ bill }: { bill: Bill }) {
             </div>
             {l.listPrice > l.unitPrice ? (
               <div className="text-[10px]">
-                MRP/list {formatINR(l.listPrice)}, you save {formatINR((l.listPrice - l.unitPrice) * l.qty)}
+                {w.save(formatINR(l.listPrice), formatINR((l.listPrice - l.unitPrice) * l.qty))}
               </div>
             ) : null}
           </div>
@@ -87,13 +96,13 @@ export function Receipt({ bill }: { bill: Bill }) {
       })}
       <div className="my-1 border-t border-dashed border-black" />
       {bill.billDiscount > 0 ? (
-        <Row label={bill.offerName ?? 'Bill discount'} value={`-${formatINR(bill.billDiscount)}`} />
+        <Row label={bill.offerName ?? w.discount} value={`-${formatINR(bill.billDiscount)}`} />
       ) : null}
       {bill.docType === 'tax_invoice' ? (
         <>
           <div className="mt-1 grid grid-cols-4 gap-1 text-[10px] font-bold">
             <span>GST</span>
-            <span className="text-right">Taxable</span>
+            <span className="text-right">{w.taxable}</span>
             <span className="text-right">{bill.igst ? 'IGST' : 'CGST'}</span>
             <span className="text-right">{bill.igst ? '' : 'SGST'}</span>
           </div>
@@ -107,18 +116,28 @@ export function Receipt({ bill }: { bill: Bill }) {
           ))}
         </>
       ) : null}
-      {bill.roundOff !== 0 ? <Row label="Round off" value={formatINR(bill.roundOff)} /> : null}
+      {bill.roundOff !== 0 ? <Row label={w.round} value={formatINR(bill.roundOff)} /> : null}
       <div className="mt-1 flex justify-between text-[14px] font-bold">
-        <span>TOTAL</span>
+        <span>{w.total}</span>
         <span className="num">{formatINR(bill.total)}</span>
       </div>
-      <div>Paid: {paid}</div>
-      <div>Served by: {servedBy}</div>
-      {note ? <div className="break-words">Note: {note}</div> : null}
+      <div>{w.paid}: {paid}</div>
+      <div>{w.served}: {servedBy}</div>
+      {note ? <div className="break-words">{w.note}: {note}</div> : null}
+      {delivery ? (
+        <>
+          <div className="my-1 border-t border-dashed border-black" />
+          <div className="font-bold">{w.deliver}</div>
+          <div className="break-words">{[delivery.name, delivery.mobile].filter(Boolean).join(', ')}</div>
+          <div className="break-words">{delivery.address}</div>
+          <div>{w.by} {formatDate(`${delivery.dueOn}T12:00:00`)}</div>
+          {delivery.charge > 0 ? <Row label={w.charge} value={formatINR(delivery.charge)} /> : null}
+          {delivery.charge + delivery.toPay > 0 ? <Row label={w.collect} value={formatINR(delivery.charge + delivery.toPay)} /> : null}
+        </>
+      ) : null}
       <div className="my-1 border-t border-dashed border-black" />
       <div className="text-center text-[10px]">
-        {bill.priceMode === 'inclusive' ? 'Prices include GST. ' : ''}Size exchange within 7 days with this bill and
-        the tag. Thank you!
+        {bill.priceMode === 'inclusive' ? w.tax : ''}{w.exchange}
       </div>
     </div>
   );
@@ -133,22 +152,19 @@ function Row({ label, value }: { label: string; value: string }) {
   );
 }
 
-const PAID_AS: Record<PaymentMode, string> = {
-  cash: 'Cash', upi: 'UPI', card: 'Card', credit: 'Udhaar', credit_note: 'Credit note', advance: 'Advance', loyalty: 'Points',
-};
-
-function paidText(bill: Bill): string {
-  return bill.payments.map((p) => `${PAID_AS[p.mode]} ${formatINR(p.amount)}`).join(' + ');
+function paidText(bill: Bill, w: ReceiptWords): string {
+  return bill.payments.map((p) => `${p.mode === 'credit_note' && p.reference?.startsWith('GV/') ? w.voucher : w.modes[p.mode]} ${formatINR(p.amount)}`).join(' + ');
 }
 
-export function whatsAppLink(bill: Bill, settings: Settings): string | null {
+export function whatsAppLink(bill: Bill, settings: Settings, lang: LangId = 'en'): string | null {
   if (!bill.customerMobile) return null;
+  const w = RECEIPT_WORDS[lang];
   const text = [
     `${settings.businessName}, ${settings.storeName}`,
-    `Bill ${bill.billNo}`,
-    `${bill.lines.reduce((a, l) => a + l.qty, 0)} item(s), total ${formatINR(bill.total)}`,
-    `Paid: ${paidText(bill)}`,
-    'Size exchange within 7 days with this bill. Thank you!',
+    `${w.bill} ${bill.billNo}`,
+    w.items(bill.lines.reduce((a, l) => a + l.qty, 0), formatINR(bill.total)),
+    `${w.paid}: ${paidText(bill, w)}`,
+    w.exchange,
   ].join('\n');
   return `https://wa.me/91${bill.customerMobile}?text=${encodeURIComponent(text)}`;
 }

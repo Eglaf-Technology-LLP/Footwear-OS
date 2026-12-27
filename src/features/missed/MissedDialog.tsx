@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { DesignImage } from '../../components/DesignImage';
-import type { Notify } from '../../components/kit';
+import { useChange, type Notify } from '../../components/kit';
 import { Button, Modal } from '../../components/ui';
 import { placesFor, similarHere, wishText, type Wish } from '../../data/care';
 import { nPairs } from '../../data/lots';
@@ -9,6 +9,7 @@ import type { Variant } from '../../data/types';
 import { formatINR } from '../../domain/money';
 import { normaliseSize } from '../../domain/sizes';
 import { noteRequest } from '../../live/actions/care';
+import { bringPair } from '../../live/actions/counterWork';
 import { Field, inputClass } from '../stockin/Field';
 import { useFree } from './useFree';
 
@@ -26,6 +27,8 @@ export function MissedDialog({ wish, staffId, mobile: known = '', pairsByVariant
   const asked: Wish = wish.variantId ? wish : { ...(design ? { designId: design.id } : { what }), ...(size.trim() ? { size: normaliseSize(size) } : {}) };
   const elsewhere = placesFor(asked, data, free).filter((p) => p.locationId !== data.settings.locationId);
   const others = useMemo(() => (design && asked.size ? similarHere(design, asked.size, data, pairsByVariant) : []), [design, asked.size, data.designs, data.variants, pairsByVariant]);
+  const { busy, run } = useChange(notify);
+  const variantId = asked.variantId ?? data.variants.find((v) => v.designId === asked.designId && v.size === asked.size)?.id;
   const save = () => {
     try {
       const r = noteRequest({ ...asked, name, mobile }, staffId);
@@ -51,7 +54,17 @@ export function MissedDialog({ wish, staffId, mobile: known = '', pairsByVariant
         {elsewhere.length > 0 ? (
           <section aria-label="At other places" className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900 ring-1 ring-emerald-200">
             <h3 className="font-semibold">It is at another place</h3>
-            <ul className="num">{elsewhere.map((p) => <li key={p.locationId}>{data.locations.find((l) => l.id === p.locationId)?.name}: {nPairs(p.pairs)}</li>)}</ul>
+            <ul className="num space-y-1">
+              {elsewhere.map((p) => {
+                const place = data.locations.find((l) => l.id === p.locationId)?.name ?? '';
+                return (
+                  <li key={p.locationId} className="flex items-center justify-between gap-2">
+                    <span>{place}: {nPairs(p.pairs)}</span>
+                    {variantId ? <Button className="py-1 text-xs" disabled={busy} onClick={() => void run(async () => { await bringPair(variantId, p.locationId, staffId); return `${place} is asked for one pair. See Transfers.`; })}>Ask for one pair</Button> : null}
+                  </li>
+                );
+              })}
+            </ul>
           </section>
         ) : null}
         {others.length > 0 ? (

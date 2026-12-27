@@ -1,7 +1,7 @@
 import type { ComponentType } from 'react';
 import {
-  ArrowLeftRight, BadgePercent, BookOpen, Boxes, CalendarHeart, ChartColumn, ClipboardCheck, DatabaseBackup, FileText, FileUp, Gauge, Globe, Hammer, HandCoins, Heart, IndianRupee, Landmark,
-  LayoutGrid, MoonStar, PackagePlus, PhoneCall, ReceiptText, SearchX, Settings, ShoppingCart, Smartphone, Tags, TrendingDown, Truck, Undo2, Users, Wallet, Wrench, type LucideIcon,
+  ArrowLeftRight, BadgePercent, BookOpen, Boxes, CalendarHeart, ChartColumn, ClipboardCheck, DatabaseBackup, FileText, FileUp, Gauge, Gift, Globe, Hammer, HandCoins, Heart, IndianRupee, Landmark,
+  LayoutGrid, MoonStar, PackagePlus, PhoneCall, ReceiptText, SearchX, Settings, ShieldAlert, ShoppingCart, Smartphone, Tags, TrendingDown, Truck, Undo2, Users, Wallet, Wrench, type LucideIcon,
 } from 'lucide-react';
 import type { ModuleProps } from './components/kit';
 import { LIVE } from './data/mode';
@@ -12,6 +12,7 @@ import { ClearancePage } from './features/clearance/ClearancePage';
 import { CollectionsPage } from './features/collections/CollectionsPage';
 import { CustomersPage } from './features/customers/CustomersPage';
 import { DayEndPage } from './features/dayend/DayEndPage';
+import { DeliveriesPage } from './features/deliveries/DeliveriesPage';
 import { GstPage } from './features/gst/GstPage';
 import { KarigarPage } from './features/karigar/KarigarPage';
 import { MissedPage } from './features/missed/MissedPage';
@@ -30,6 +31,8 @@ import { ReturnsPage } from './features/returns/ReturnsPage';
 import { SettingsPage } from './features/settings/SettingsPage';
 import { TeamPage } from './features/team/TeamPage';
 import { TransfersPage } from './features/transfers/TransfersPage';
+import { VouchersPage } from './features/vouchers/VouchersPage';
+import { WatchPage } from './features/watch/WatchPage';
 import { WholesalePage } from './features/wholesale/WholesalePage';
 
 export interface AppModule {
@@ -65,7 +68,9 @@ export const MODULES: readonly AppModule[] = [
   { route: 'quotes', label: 'Quotations', hint: 'Offer a price, bill it later', icon: FileText, group: 'Selling', roles: ALL, Component: QuotesPage },
   { route: 'missed', label: 'Missed sizes', hint: 'Asked for and not here, whom to tell', icon: SearchX, group: 'Selling', roles: ALL, Component: MissedPage },
   { route: 'repairs', label: 'Repairs and complaints', hint: 'Slip, photo, promised day', icon: Wrench, group: 'Selling', roles: ALL, Component: RepairsPage },
-  { route: 'offers', label: 'Offers', hint: 'Festival and buy-one offers', icon: BadgePercent, group: 'Selling', roles: OWNER, Component: OffersPage },
+  { route: 'deliveries', label: 'Home deliveries', hint: 'Address, who takes it, delivered', icon: Truck, group: 'Selling', roles: ALL, Component: DeliveriesPage },
+  { route: 'vouchers', label: 'Gift vouchers', hint: 'Sell, print, see what is left', icon: Gift, group: 'Selling', roles: ALL, Component: VouchersPage },
+  { route: 'offers', label: 'Offers', hint: 'Festival, combo and coupon offers', icon: BadgePercent, group: 'Selling', roles: OWNER, Component: OffersPage },
   { route: 'shift', label: 'Shift & cash', hint: 'Open, close, cash in and out', icon: Wallet, group: 'Selling', roles: ALL },
   { route: 'day-end', label: 'Day end', hint: 'One page for one day', icon: MoonStar, group: 'Selling', roles: SENIOR, Component: DayEndPage },
   { route: 'stock-in', label: 'Stock in', hint: 'New delivery or old stock', icon: PackagePlus, group: 'Stock', roles: SENIOR },
@@ -90,6 +95,7 @@ export const MODULES: readonly AppModule[] = [
   { route: 'gst', label: 'GST', hint: 'GSTR-1, HSN, e-invoice file', icon: ReceiptText, group: 'Money', roles: OWNER, Component: GstPage },
   { route: 'home', label: 'Overview', hint: 'The shop today, what waits', icon: Gauge, group: 'Business', roles: SENIOR },
   { route: 'reports', label: 'Reports', hint: 'Sales, profit, staff, alerts', icon: ChartColumn, group: 'Business', roles: SENIOR, Component: ReportsPage },
+  { route: 'watch', label: 'Unusual activity', hint: 'Taken off bills, cancelled, discounts', icon: ShieldAlert, group: 'Business', roles: SENIOR, Component: WatchPage },
   { route: 'owner', label: "Owner's phone", hint: 'Approvals and today', icon: Smartphone, group: 'Business', roles: ALL },
   { route: 'settings', label: 'Settings', hint: 'Shop, staff, PINs, stores', icon: Settings, group: 'Business', roles: OWNER, Component: SettingsPage },
   { route: 'backup', label: 'Backup', hint: LIVE ? 'Download all data' : 'Save or restore all data', icon: DatabaseBackup, group: 'Business', roles: OWNER, Component: BackupPage },

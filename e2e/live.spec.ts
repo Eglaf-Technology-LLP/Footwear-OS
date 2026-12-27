@@ -104,7 +104,7 @@ test('live: first login to a closed shift', async ({ browser }) => {
   await counter.getByRole('button', { name: 'Open shift' }).click();
   await nav(counter, 'Counter');
   const sell = async () => {
-    await counter.getByRole('button', { name: /Velvet mojdi/ }).click();
+    await counter.getByRole('button', { name: /Velvet mojdi MJ-101/ }).click();
     await counter.getByRole('dialog').getByRole('button', { name: /^8/ }).click();
   };
   await sell();

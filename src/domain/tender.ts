@@ -1,7 +1,9 @@
 import { POINT_VALUE } from './loyalty';
 import type { Paise } from './money';
 
-export type TenderMode = 'cash' | 'upi' | 'card' | 'split' | 'credit';
+export type TenderMode = 'cash' | 'upi' | 'card' | 'split' | 'credit' | 'many';
+export type PayParts = Record<'cash' | 'upi' | 'card' | 'credit', Paise>;
+export const NO_PARTS: PayParts = { cash: 0, upi: 0, card: 0, credit: 0 };
 
 export interface TenderInput {
   total: Paise;
@@ -10,6 +12,8 @@ export interface TenderInput {
   part: Paise;
   creditNote?: { no: string; left: Paise } | null;
   points: number;
+  /** For "many": what is paid in each way. */
+  parts?: PayParts;
 }
 
 export interface TenderPayment {
@@ -45,5 +49,15 @@ export function buildTender(t: TenderInput): { due: Paise; payments: TenderPayme
     if (t.part > 0) payments.push({ mode: 'cash', amount: t.part });
     payments.push({ mode: 'credit', amount: due - t.part });
   }
+  if (t.mode === 'many') {
+    const parts = t.parts ?? NO_PARTS;
+    for (const mode of ['cash', 'upi', 'card', 'credit'] as const) {
+      if (parts[mode] > 0) payments.push({ mode, amount: parts[mode], ...(mode === 'upi' ? { reference: 'UPI-QR' } : mode === 'card' ? { reference: 'CARD' } : {}) });
+    }
+    const left = due - partsTotal(parts);
+    if (left !== 0) return { due, payments, error: left > 0 ? 'The parts are less than the bill' : 'The parts are more than the bill' };
+  }
   return { due, payments };
 }
+
+export const partsTotal = (p: PayParts): Paise => p.cash + p.upi + p.card + p.credit;

@@ -117,7 +117,7 @@ export function searchCustomers(parties: readonly Party[], query: string, role: 
 
 export function openNotes(notes: readonly CreditNote[], f: Pick<CustomerFacts, 'customer' | 'returns'>, now = new Date()): CreditNote[] {
   const mine = new Set(f.returns.map((r) => r.id));
-  return notes.filter((n) => mine.has(n.returnId) && n.used < n.amount && n.expiresAt >= now.toISOString());
+  return notes.filter((n) => n.returnId !== undefined && mine.has(n.returnId) && n.used < n.amount && n.expiresAt >= now.toISOString());
 }
 
 /** Every account is looked at alone: udhaar and an advance of the same size do not cancel out. */

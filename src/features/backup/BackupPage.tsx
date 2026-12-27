@@ -34,6 +34,7 @@ const PARTS: Record<string, string> = {
   'fos-payables-v1': 'Vendor terms and debit notes',
   'fos-customers-v1': 'Consents and WhatsApp messages',
   'fos-backup-v1': 'Last backup date',
+  'fos-counter-work-v1': 'Gift vouchers, deliveries, coupon codes',
 };
 const partName = (key: string) => PARTS[key] ?? key.replace(/^fos-|-v\d+$/g, '').replaceAll('-', ' ').replace(/^./, (c) => c.toUpperCase());
 const size = (chars: number) => (chars >= 100_000 ? `${(chars / 1_000_000).toFixed(1)} MB` : `${Math.ceil(chars / 1000)} KB`);
