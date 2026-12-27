@@ -11,6 +11,8 @@ export type PayHow = 'cash' | 'home' | 'upi' | 'bank' | 'card';
 export interface Pay {
   how: PayHow;
   reference?: string;
+  /** Live, on an owner's or manager's login: the counter whose drawer the cash goes through. */
+  deviceId?: string;
 }
 
 export const PAY_LABEL: Record<PayHow, string> = {

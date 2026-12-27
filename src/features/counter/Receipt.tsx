@@ -5,6 +5,7 @@ import { useData } from '../../data/store';
 import type { Bill, PaymentMode, Settings } from '../../data/types';
 import type { Lookups } from '../../data/cart';
 import { formatDateTime } from '../../lib/util';
+import { settingsAt } from '../../live/actions/orderWork';
 
 function useLookups(): Lookups {
   const designs = useData((s) => s.designs);
@@ -26,7 +27,8 @@ function itemName(lookups: Lookups, variantId: string): { name: string; detail: 
 
 /** 80 mm thermal receipt. The same markup is used on screen and on paper. */
 export function Receipt({ bill }: { bill: Bill }) {
-  const settings = useData((s) => s.settings);
+  useData((s) => s.settings);
+  const settings = settingsAt(bill.locationId);
   const lookups = useLookups();
   const servedBy = [...new Set(bill.lines.map((l) => l.salespersonId))]
     .map((id) => lookups.staff.get(id)?.name)
@@ -111,7 +113,7 @@ export function Receipt({ bill }: { bill: Bill }) {
       <div>Served by: {servedBy}</div>
       <div className="my-1 border-t border-dashed border-black" />
       <div className="text-center text-[10px]">
-        {settings.priceMode === 'inclusive' ? 'Prices include GST. ' : ''}Size exchange within 7 days with this bill and
+        {bill.priceMode === 'inclusive' ? 'Prices include GST. ' : ''}Size exchange within 7 days with this bill and
         the tag. Thank you!
       </div>
     </div>

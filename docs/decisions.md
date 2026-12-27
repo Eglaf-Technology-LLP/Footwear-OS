@@ -258,3 +258,25 @@ A running offer needs no approval at the counter. It is refused on a bill where 
 - Balances are added up from the whole book at each change. Fine for a small shop; many years of bills will need stored totals.
 
 **Open.** Points, a customer's sizes and editing a customer at the counter are not connected. Money back cannot be asked for from the counter as an approval.
+
+## 26. All other modules on the live shop (27 Dec 2026)
+
+**Decision.**
+- Every module is connected through `src/live/modules` (reading) and `src/live/actions` (saving); the contract is in `docs/live-modules.md`. This work needs internet. Only counter billing, its shift and new customers work offline.
+- Stock: count, transfers and reorder need the owner's or a manager's own login; lot correction and offers are the owner's. A counter can only ask for a transfer. Sales speed and pairs promised to retailers come from the server, because a device holds 45 days.
+- Pairs kept for wedding and online orders are loaded on every counter, and are not free for transfers or wholesale.
+- Orders, karigar, wholesale: office invoices have their own number series, a device row no login uses, because each counter numbers its own bills offline. Online bills of the office use `OF1`. Office cash always goes through a counter's open drawer. A counter gets that cash once: from the online bill in its list, or else as a cash line (`kept.ts`).
+- Accounts, GST and reports of a period come from the server (`shop_books`, `shop_papers`), and no figure is shown before the answer. A manager gets no cost there.
+- The live backup is a download. Putting a file back could undo bills of other counters, so it is not offered. PIN hashes and login ids are taken out.
+- Points, totals and last visit are counted by the server from all bills. Pay is never sent to a counter. A salary is paid only when the server gets the same amount as the screen.
+- A manager's code has 80 random bits, is stored as a hash, and works once within 3 days. A manager who leaves loses access at once.
+- Catalog visitors can use only four public functions. An order carries an id from the phone, so a retry orders once.
+
+**Cost.**
+- An offline sale made before a stock count is sent is taken off twice. Send all bills before counting.
+- `shop_snapshot()` sends the landed cost to every device, though screens hide it from staff and managers.
+- `save_money()` stops paying a vendor more than is owed in total, but not two people paying the same bill at once while other bills of that vendor are open.
+- The catalog sends all photos at once and makes the shop's phone number public.
+- The change history keeps names of deleted customers.
+
+**Open.** Not used on the real project yet. HSN codes and GST rates must be confirmed by a CA before filing.

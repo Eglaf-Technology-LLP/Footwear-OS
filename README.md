@@ -8,7 +8,7 @@ Billing, stock and staff control for footwear wholesale and retail businesses wi
 
 ## Status on 27 December 2026
 
-Every module below works in the demo, with all data in one browser. The counter, shifts, bills, returns, udhaar, approvals, stock entry, staff and settings also work live on Supabase, shared by all devices.
+Every module below works in the demo, with all data in one browser, and live on Supabase, shared by all devices. Which login opens what is listed under "Live shop on Supabase".
 
 | Group | Modules |
 | --- | --- |
@@ -23,7 +23,7 @@ The app opens and makes bills with no internet once it has been opened online (p
 
 Not done:
 
-- **Supabase**: every module has its tables and server functions, but only the modules named above are connected to them. The live app is tested on a stand-in for Supabase, not yet with a real login.
+- **Supabase**: the live app is tested on a stand-in for Supabase with the real migrations. On the real project, billing and stock have been used; the modules of migrations 001000 to 001400 have not yet.
 - **Outside accounts**: WhatsApp messages open in WhatsApp for a person to send; e-way bill numbers are typed in; there is no payment gateway.
 - **Government and Tally files**: the GSTR-1 JSON, e-invoice JSON and Tally XML are built from the published field lists but have not been tried in the GST offline tool, the e-invoice portal or Tally. GST on expenses and credit carried from last month are not counted. The CA must check every file.
 - **Smaller gaps**: a saved wholesale order cannot be edited (close it and make a new one); a wedding order is delivered in one go; account entries always get today's date; TDS is not handled; the backup file is not encrypted.
@@ -85,7 +85,22 @@ In **Settings**, fill in the shop details and change your own PIN, then use **St
 4. Open the app, log in as the owner and fill in the shop. **Settings** then lists what is left: PINs, first stock, first counter.
 5. On the shop computer, log in as the owner once and tap **Make this device a counter** in Settings. From then on it opens with PINs only.
 
-Connected: login, settings, staff and PINs, counters, stock in, tags, stock, counter, shift, bills, approvals, exchange and return, parties and udhaar. The other modules work in the demo only and are closed in the live shop. To connect one, move its actions from the refused list in `src/live/engine.ts` to its server functions (what they expect: [docs/decisions.md](docs/decisions.md), entries 23 to 25).
+Every screen is connected:
+
+| Login | Screens |
+| --- | --- |
+| Counter (staff PINs) | Counter, shift, bills, returns, udhaar, stock, tags, customers, own attendance, wedding orders, online orders, asking for a transfer |
+| Manager's own login | Approvals, stock in, count, transfers, reorder, wholesale, wedding orders, karigar, online orders, customers, staff, returns, udhaar, vendor payments, reports without cost or profit |
+| Owner's own login | All of the manager's, and lot correction, offers, settings, salary terms, accounts, GST, backup |
+
+- New modules need migrations `20261227001000` to `20261227001400`. Until they are run, billing goes on and the new screens say what is missing.
+- Manager's login: Settings, Staff, "Give a login", then send the code. The manager opens the app, presses "I have a code from the owner", and chooses an e-mail and password. In Supabase, allow e-mail sign-ups and set the Site URL to the app's address.
+- Catalog link for customers: Online orders, "Catalog and link".
+- Before the first wholesale invoice or office delivery, the owner makes an office number series on that form. A retailer without a GSTIN needs a state in Parties.
+- Backup downloads everything the server has as one file, without PINs and logins. The app cannot put this file back.
+- With several GSTINs, the GST screen adds them together and warns not to file from it.
+
+How a module is connected: [docs/live-modules.md](docs/live-modules.md). Why: [docs/decisions.md](docs/decisions.md), entries 23 to 26.
 
 For wholesale invoices, and bills made from a manager's own login, add one office invoice series: a row in `devices` with `approved = true` and no `auth_user_id`.
 

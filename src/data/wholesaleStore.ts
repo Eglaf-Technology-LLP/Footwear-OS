@@ -58,6 +58,10 @@ interface WholesaleState {
   orders: SalesOrder[];
   dispatches: Dispatch[];
   packing: Record<string, Packing>;
+  /** Live: invoices older than the bills this device holds. */
+  oldBills: Bill[];
+  /** Live: the dispatch sent for an order whose answer has not arrived yet. */
+  sending: Record<string, string>;
   /** The set last used for a design and the commission last agreed with a broker. */
   lastSet: Record<string, string>;
   lastBps: Record<string, number>;
@@ -105,6 +109,8 @@ export const useWholesale = createModuleStore<WholesaleState>('wholesale', (set,
   orders: [],
   dispatches: [],
   packing: {},
+  oldBills: [],
+  sending: {},
   lastSet: {},
   lastBps: {},
   setPacking: (id, packing) => set((s) => ({ packing: { ...s.packing, [id]: packing } })),

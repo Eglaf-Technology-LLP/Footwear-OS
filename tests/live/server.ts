@@ -29,8 +29,8 @@ export class FakeSupabase {
   constructor(db: PGlite) {
     this.db = db;
   }
-  static async open(): Promise<FakeSupabase> {
-    return new FakeSupabase(await openDatabase());
+  static async open(last?: string): Promise<FakeSupabase> {
+    return new FakeSupabase(await openDatabase(last));
   }
 
   async addLogin(is_anonymous = false): Promise<Login> {
@@ -64,6 +64,8 @@ export class FakeSupabase {
   async rpc(login: Login | null, fn: string, args: Row): Promise<Answer> {
     const names = Object.keys(args);
     const a = await this.run(login, `select to_jsonb(public.${word(fn)}(${names.map((n, i) => `${word(n)} => $${i + 1}`).join(', ')})) as v`, names.map((n) => plain(args[n])));
+    // PostgREST names a missing function in its own way.
+    if (a.error?.code === '42883' && a.error.message.includes(`function public.${fn}(`)) return { data: null, error: { ...a.error, code: 'PGRST202' }, status: 404 };
     return a.error ? a : { ...a, data: (a.data as { v: unknown }[])[0]?.v ?? null };
   }
   insert(login: Login | null, table: string, row: Row, returning: string | null): Promise<Answer> {

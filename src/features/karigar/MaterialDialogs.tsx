@@ -1,13 +1,16 @@
 import { useState } from 'react';
 import { Plus } from 'lucide-react';
-import { PartySelect, attempt, useMe, type Notify } from '../../components/kit';
+import { PartySelect, attempt, useChange, useMe, type Notify } from '../../components/kit';
 import { Button, Modal } from '../../components/ui';
 import { formatQty, materialPools, parseQty, type Material } from '../../data/karigar';
 import { addMaterial, buyMaterial, correctMaterial, useKarigar } from '../../data/karigarStore';
+import { LIVE } from '../../data/mode';
 import type { Pay } from '../../data/moneyRules';
 import { useData } from '../../data/store';
 import { formatINR } from '../../domain/money';
-import { PayPicker, amountOf } from '../payables/MoneyParts';
+import * as live from '../../live/actions/karigar';
+import { LivePay } from '../../live/OfficeMoney';
+import { amountOf } from '../payables/MoneyParts';
 import { Field, RupeeInput, inputClass } from '../stockin/Field';
 
 interface DialogProps {
@@ -52,12 +55,18 @@ export function NewMaterialDialog({ notify, onClose }: DialogProps) {
   const me = useMe();
   const [name, setName] = useState('');
   const [unit, setUnit] = useState('');
+  const { busy, run } = useChange(notify);
+  const save = async () => {
+    const done = `${name.trim()} added`;
+    const ok = LIVE ? await run(async () => { await live.addMaterial({ name, unit }); return done; }) : attempt(notify, () => { addMaterial({ name, unit }, me.id); return done; });
+    if (ok) onClose();
+  };
   return (
     <Modal
       title="New material"
       size="sm"
       onClose={onClose}
-      footer={<div className="flex justify-end"><Button tone="primary" onClick={() => attempt(notify, () => { addMaterial({ name, unit }, me.id); return `${name.trim()} added`; }) && onClose()}>Save material</Button></div>}
+      footer={<div className="flex justify-end"><Button tone="primary" disabled={busy} onClick={() => void save()}>Save material</Button></div>}
     >
       <div className="grid grid-cols-2 gap-3">
         <Field label="Name"><input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} placeholder="Zari lace" autoFocus /></Field>
@@ -73,15 +82,21 @@ export function CountDialog({ material, notify, onClose }: DialogProps & { mater
   const have = materialPools(moves).get(material.id)?.qty ?? 0;
   const [qty, setQty] = useState('');
   const [reason, setReason] = useState('');
-  const save = () =>
-    attempt(notify, () => {
+  const { busy, run } = useChange(notify);
+  const save = async () => {
+    const read = () => {
       const q = parseQty(qty);
       if (q === null) throw new Error('Enter the quantity counted');
-      correctMaterial(material.id, q, reason, me.id);
-      return `${material.name} is now ${formatQty(q)} ${material.unit}`;
-    }) && onClose();
+      return q;
+    };
+    const done = (q: number) => `${material.name} is now ${formatQty(q)} ${material.unit}`;
+    const ok = LIVE
+      ? await run(async () => { await live.countMaterial(material.id, read(), reason); return done(read()); })
+      : attempt(notify, () => { correctMaterial(material.id, read(), reason, me.id); return done(read()); });
+    if (ok) onClose();
+  };
   return (
-    <Modal title={`Count ${material.name}`} size="sm" onClose={onClose} footer={<div className="flex justify-end"><Button tone="primary" onClick={save}>Save count</Button></div>}>
+    <Modal title={`Count ${material.name}`} size="sm" onClose={onClose} footer={<div className="flex justify-end"><Button tone="primary" disabled={busy} onClick={() => void save()}>Save count</Button></div>}>
       <div className="space-y-3">
         <p className="text-sm text-slate-600">The system says {formatQty(have)} {material.unit} in our store. What is short becomes a loss.</p>
         <Field label={`Counted (${material.unit})`}><input className={`num ${inputClass}`} inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} autoFocus /></Field>
@@ -109,24 +124,29 @@ export function BuyDialog({ notify, onClose }: DialogProps) {
   } catch {
     total = 0;
   }
-  const save = () =>
-    attempt(notify, () => {
-      const lines = rows
-        .filter((r) => r.materialId || r.qty || r.cost)
-        .map((r) => {
-          const name = materials.find((m) => m.id === r.materialId)?.name ?? 'Material';
-          return { materialId: r.materialId, qty: readQty(r.qty, name), cost: amountOf(r.cost, `${name}: cost`) };
-        });
-      buyMaterial({ lines, payment: when === 'now' ? pay : when, gst: when === 'old' ? 0 : amountOf(gst, 'GST'), staffId: me.id, ...(vendorId ? { vendorId } : {}), ...(billNo ? { billNo } : {}) });
-      return 'Material is in the store';
-    }) && onClose();
+  const { busy, run } = useChange(notify);
+  const read = () => {
+    const lines = rows
+      .filter((r) => r.materialId || r.qty || r.cost)
+      .map((r) => {
+        const name = materials.find((m) => m.id === r.materialId)?.name ?? 'Material';
+        return { materialId: r.materialId, qty: readQty(r.qty, name), cost: amountOf(r.cost, `${name}: cost`) };
+      });
+    const bill = when === 'old' ? {} : { ...(vendorId ? { vendorId } : {}), ...(billNo ? { billNo } : {}) };
+    return { lines, payment: when === 'now' ? pay : when, gst: when === 'old' ? 0 : amountOf(gst, 'GST'), staffId: me.id, ...bill };
+  };
+  const save = async () => {
+    const done = 'Material is in the store';
+    const ok = LIVE ? await run(async () => { await live.buyMaterial(read()); return done; }) : attempt(notify, () => { buyMaterial(read()); return done; });
+    if (ok) onClose();
+  };
 
   return (
     <Modal
       title="Buy material"
       size="lg"
       onClose={onClose}
-      footer={<div className="flex items-center justify-between gap-3"><span className="num text-sm">Total <b>{formatINR(total)}</b></span><Button tone="primary" onClick={save}>Save material</Button></div>}
+      footer={<div className="flex items-center justify-between gap-3"><span className="num text-sm">Total <b>{formatINR(total)}</b></span><Button tone="primary" disabled={busy} onClick={() => void save()}>Save material</Button></div>}
     >
       <div className="space-y-4">
         {rows.map((r, n) => (
@@ -158,7 +178,7 @@ export function BuyDialog({ notify, onClose }: DialogProps) {
             {composition ? null : <Field label="GST on the bill"><RupeeInput value={gst} onChange={(e) => setGst(e.target.value)} /></Field>}
           </div>
         )}
-        {when === 'now' ? <PayPicker value={pay} onChange={setPay} /> : null}
+        {when === 'now' ? <LivePay value={pay} onChange={setPay} /> : null}
       </div>
     </Modal>
   );

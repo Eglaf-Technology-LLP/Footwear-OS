@@ -122,6 +122,8 @@ export async function leave(): Promise<void> {
 
 /** The next login must not find the last person still at the counter, or their half-made bill. */
 function restart(): void {
+  // Closed first: a PIN pad shown on the page that is about to go would swallow the digits.
+  useLive.setState({ phase: 'starting' });
   useCounter.getState().setActiveStaff(null);
   useCounter.getState().clearCart();
   useCounter.setState({ held: [] });

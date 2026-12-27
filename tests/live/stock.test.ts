@@ -127,8 +127,8 @@ it('corrects a lot, and refuses when it changed under the open window', async ()
 
 it('lets a counter ask for pairs, and only the person who asked cancel there', async () => {
   await as(shop.device, 'transfers', 'reorder', 'count');
-  // Points and online orders are always loaded on a counter; count and reorder never are.
-  const always = LIVE_MODULES.filter((m) => m.always && m.counter.length > 0).map((m) => [m.name, 'ready']);
+  // Points, online orders and kept pairs are always loaded; count and reorder never are.
+  const always = LIVE_MODULES.filter((m) => m.always).map((m) => [m.name, 'ready']);
   expect(useLive.getState().modules).toEqual({ ...Object.fromEntries(always), transfers: 'ready' });
   const input = { from: d().locations[0]!.id, to: godown, note: 'Fair', lines: [{ variantId: variant('7'), qty: 4 }] };
   shop.lose.add('request_transfer');

@@ -5,7 +5,11 @@ import { ACCOUNTS, BACKUP, GST, PAYABLES, REPORTS } from './money';
 import { customers, points } from './customers';
 import { online } from './online';
 import { team } from './team';
+import { karigar } from './karigar';
+import { kept } from './kept';
+import { orders } from './orders';
 import type { LiveModule } from './types';
+import { wholesale } from './wholesale';
 
 /** Every connected module. Add yours on its own line. */
 export const LIVE_MODULES: readonly LiveModule<never>[] = [
@@ -17,6 +21,10 @@ export const LIVE_MODULES: readonly LiveModule<never>[] = [
   customers,
   team,
   online,
+  kept, // after online: it adds only the office cash that is not in a listed bill
+  orders,
+  wholesale,
+  karigar,
 ];
 
 export const modulesOf = (route: string, counter: boolean): readonly LiveModule<never>[] =>

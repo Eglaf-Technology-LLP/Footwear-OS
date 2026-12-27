@@ -15,8 +15,8 @@ export class LiveShop {
   private readonly caches = new Map<string, Saved>();
   private constructor(readonly server: FakeSupabase, readonly owner: Login, readonly device: Login) {}
 
-  static async start(): Promise<LiveShop> {
-    const server = await FakeSupabase.open();
+  static async start(lastMigration?: string): Promise<LiveShop> {
+    const server = await FakeSupabase.open(lastMigration);
     const shop = new LiveShop(server, await server.addLogin(), await server.addLogin(true));
     readAnswer(await server.rpc(shop.owner, 'create_business', { p_name: 'Mojdi House', p_legal_name: 'Mojdi LLP', p_state_code: '27', p_gstin: '27ABCDE1234F1Z0', p_owner_name: 'Asha' }));
     const engine = await shop.open(shop.owner);

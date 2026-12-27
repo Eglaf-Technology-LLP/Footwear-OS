@@ -5,6 +5,8 @@ import type { SavedLine } from '../../data/types';
 import type { Dispatch } from '../../data/wholesale';
 import { useWholesale } from '../../data/wholesaleStore';
 import { formatINR } from '../../domain/money';
+import { settingsAt } from '../../live/actions/orderWork';
+import { useInvoices } from './useOwed';
 import { formatDate } from '../../lib/util';
 
 const right = `${cell} num text-right`;
@@ -14,10 +16,12 @@ const Head = ({ names }: { names: string[] }) => (
 
 function usePaper(dispatch: Dispatch) {
   const data = useData();
+  const bills = useInvoices();
   const order = useWholesale((s) => s.orders.find((o) => o.id === dispatch.orderId));
   return {
     ...data, order,
-    bill: data.bills.find((b) => b.id === dispatch.billId),
+    settings: settingsAt(dispatch.place),
+    bill: bills.find((b) => b.id === dispatch.billId),
     party: data.parties.find((p) => p.id === order?.partyId),
     transporter: data.parties.find((p) => p.id === dispatch.transport.transporterId)?.name,
     from: data.locations.find((l) => l.id === dispatch.place)?.name,

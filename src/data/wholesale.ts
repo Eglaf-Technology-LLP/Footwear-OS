@@ -68,6 +68,9 @@ export interface Dispatch {
   place: string;
   cartons: Carton[];
   transport: Transport;
+  /** Live, from the server: pairs on its invoice by size (none when cancelled) and the commission in the books. */
+  sent?: Record<string, number>;
+  commission?: Paise;
 }
 
 export const EWAY_LIMIT: Paise = 5_000_000;
@@ -132,6 +135,10 @@ export function sentByVariant(orderId: string, dispatches: readonly Dispatch[], 
   const map = new Map<string, number>();
   for (const d of dispatches) {
     if (d.orderId !== orderId) continue;
+    if (d.sent) {
+      for (const [v, n] of Object.entries(d.sent)) map.set(v, (map.get(v) ?? 0) + n);
+      continue;
+    }
     const bill = bills.find((b) => b.id === d.billId);
     if (!bill || bill.status === 'cancelled') continue;
     for (const l of bill.lines) map.set(l.variantId, (map.get(l.variantId) ?? 0) + l.qty);

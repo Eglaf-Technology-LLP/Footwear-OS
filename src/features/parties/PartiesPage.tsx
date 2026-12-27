@@ -9,6 +9,7 @@ import { parseRupees } from '../../data/purchase';
 import { useData } from '../../data/store';
 import type { Party, PartyKind, PriceListId } from '../../data/types';
 import { ageing, statement, type StatementRow } from '../../domain/ageing';
+import { STATES } from '../../domain/gstin';
 import { formatINR } from '../../domain/money';
 import { formatDate, isValidMobile } from '../../lib/util';
 import { theEngine } from '../../live/account';
@@ -310,6 +311,14 @@ function PartyDialog({ party, kind, senior, notify, onClose }: { party: Party | 
                 ))}
               </select>
             </Field>
+            {LIVE && !p.gstin?.trim() ? (
+              <Field label="State" hint="Needed for a wholesale invoice when there is no GSTIN">
+                <select className={inputClass} value={p.stateCode ?? ''} onChange={(e) => setP({ ...p, stateCode: e.target.value })}>
+                  <option value="">Choose…</option>
+                  {Object.entries(STATES).filter(([code]) => code !== '97').sort((a, b) => a[1].localeCompare(b[1])).map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+                </select>
+              </Field>
+            ) : null}
             <Field label="Broker"><PartySelect label="Broker" kinds={['broker']} value={p.brokerId ?? ''} onChange={(brokerId) => setP({ ...p, brokerId })} /></Field>
           </>
         ) : null}

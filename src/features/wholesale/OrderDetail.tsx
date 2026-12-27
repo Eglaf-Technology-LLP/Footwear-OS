@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { useOnline } from '../../data/onlineStore';
 import { ArrowLeft, TriangleAlert } from 'lucide-react';
-import { attempt, Card, PartySelect, Table, useMe, type Notify } from '../../components/kit';
+import { attempt, Card, PartySelect, Table, useChange, useMe, type Notify } from '../../components/kit';
 import { GroupTitle, ScanBox, SizeInputs } from '../../components/SizeGrid';
 import { Button } from '../../components/ui';
 import { designColours, freeStock, sumByVariant } from '../../data/lots';
+import { LIVE } from '../../data/mode';
 import { parseRupees } from '../../data/purchase';
 import { useCounter, useData } from '../../data/store';
 import {
@@ -14,16 +15,21 @@ import {
 import { lotsForPacking, useWholesale } from '../../data/wholesaleStore';
 import { formatINR } from '../../domain/money';
 import { formatDate } from '../../lib/util';
+import { drawer, settingsAt } from '../../live/actions/orderWork';
+import * as live from '../../live/actions/wholesale';
+import { CounterSelect, useOfficeCounters } from '../../live/OfficeCounter';
+import { OfficeSeriesNote } from '../../live/OfficeMoney';
 import { Field, inputClass, RupeeInput } from '../stockin/Field';
 import { InvoicePaper, PackingPaper } from './Papers';
-import { useOwed } from './useOwed';
+import { useInvoices, useOwed } from './useOwed';
 
 const NO_FORM = { cash: '', upi: '', upiRef: '', transporterId: '', lrNo: '', vehicleNo: '', ewayNo: '', freight: '', freightBy: 'party' as 'party' | 'us' };
 
 export function OrderDetail({ order, notify, onBack }: { order: SalesOrder; notify: Notify; onBack: () => void }) {
   const me = useMe();
   const data = useData();
-  const { designs, variants, batches, movements, parties, bills, locations, settings, staff } = data;
+  const { designs, variants, batches, movements, parties, locations, settings, staff } = data;
+  const bills = useInvoices();
   const cart = useCounter((s) => s.lines);
   const { dispatches, dispatch, setPacking, closeOrder } = useWholesale();
   const packing = useWholesale((s) => s.packing[order.id]) ?? EMPTY_PACKING;
@@ -34,6 +40,11 @@ export function OrderDetail({ order, notify, onBack }: { order: SalesOrder; noti
   const [why, setWhy] = useState('');
   const [paper, setPaper] = useState<{ kind: 'invoice' | 'packing'; id: string } | null>(null);
   const { owed } = useOwed(order.partyId);
+  const { office, counters } = useOfficeCounters(true);
+  const [deviceId, setDeviceId] = useState<string>();
+  const { busy, run } = useChange(notify);
+  // The firm that owns the sending place makes the invoice.
+  const firm = settingsAt(place);
   const set = (patch: Partial<typeof NO_FORM>) => setForm((f) => ({ ...f, ...patch }));
 
   const party = parties.find((p) => p.id === order.partyId);
@@ -55,7 +66,7 @@ export function OrderDetail({ order, notify, onBack }: { order: SalesOrder; noti
   let plan: ReturnType<typeof planInvoice> | null = null;
   let problem = '';
   try {
-    if (party && packed > 0) plan = planInvoice(order, lotsForPacking(order, packing, dispatches, place), data, isInterState(party, settings), me.id);
+    if (party && packed > 0) plan = planInvoice(order, lotsForPacking(order, packing, dispatches, place), { ...data, settings: firm }, isInterState(party, firm), me.id);
   } catch (e) {
     problem = e instanceof Error ? e.message : 'Check the pairs';
   }
@@ -63,22 +74,30 @@ export function OrderDetail({ order, notify, onBack }: { order: SalesOrder; noti
   const total = plan?.result.total ?? 0;
   const credit = total - (money(form.cash) ?? 0) - (money(form.upi) ?? 0);
 
-  const send = () =>
-    attempt(notify, () => {
-      const [cash, upi, freight] = [money(form.cash), money(form.upi), money(form.freight)];
-      if (cash === null || upi === null || freight === null) throw new Error('Enter amounts in rupees');
-      const text = (k: 'transporterId' | 'lrNo' | 'vehicleNo' | 'ewayNo') => (form[k].trim() ? { [k]: form[k].trim() } : {});
-      const bill = dispatch(
-        {
-          orderId: order.id, place, cash, upi, upiRef: form.upiRef,
-          transport: { freight, freightBy: form.freightBy, ...text('transporterId'), ...text('lrNo'), ...text('vehicleNo'), ...text('ewayNo') },
-        },
-        me.id,
-      );
+  const read = () => {
+    const [cash, upi, freight] = [money(form.cash), money(form.upi), money(form.freight)];
+    if (cash === null || upi === null || freight === null) throw new Error('Enter amounts in rupees');
+    if (LIVE && cash + upi > total) throw new Error('The money received is more than the invoice');
+    const text = (k: 'transporterId' | 'lrNo' | 'vehicleNo' | 'ewayNo') => (form[k].trim() ? { [k]: form[k].trim() } : {});
+    return {
+      orderId: order.id, place, cash, upi, upiRef: form.upiRef,
+      transport: { freight, freightBy: form.freightBy, ...text('transporterId'), ...text('lrNo'), ...text('vehicleNo'), ...text('ewayNo') },
+    };
+  };
+  const send = async () => {
+    const done = (no: string, sum: number) => {
       setForm(NO_FORM);
       setChosen(0);
-      return `Invoice ${bill.billNo} made, ${formatINR(bill.total)}`;
-    });
+      return `Invoice ${no} made, ${formatINR(sum)}`;
+    };
+    if (LIVE) await run(async () => done(await live.dispatch({ ...read(), ...(deviceId ? { deviceId } : {}) }), total));
+    else attempt(notify, () => { const bill = dispatch(read(), me.id); return done(bill.billNo, bill.total); });
+  };
+  const close = () => {
+    const done = `${order.no} closed`;
+    if (LIVE) return void run(async () => { await live.closeOrder(order.id, why); return done; });
+    attempt(notify, () => { closeOrder(order.id, why, me.id); return done; });
+  };
 
   const fill = () => {
     let p = packing;
@@ -123,7 +142,7 @@ export function OrderDetail({ order, notify, onBack }: { order: SalesOrder; noti
           <>
             <Card title="Pack">
               <div className="space-y-3">
-                {me.role === 'owner' ? (
+                {me.role === 'owner' || LIVE ? (
                   <Field label="Pairs leave from" className="sm:w-72">
                     <select className={inputClass} value={place} onChange={(e) => setPlace(e.target.value)}>
                       {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
@@ -210,14 +229,16 @@ export function OrderDetail({ order, notify, onBack }: { order: SalesOrder; noti
                   <dd className={owed + credit > (party?.creditLimit ?? 0) ? 'font-semibold text-rose-700' : 'text-slate-500'}>{formatINR(owed + credit, true)} / {formatINR(party?.creditLimit ?? 0, true)}</dd>
                   {me.role === 'owner' ? <><dt className="text-slate-500">Profit before commission</dt><dd className="text-slate-500">{formatINR(plan.result.profit)}</dd></> : null}
                 </dl>
-                <div className="mt-3 flex justify-end"><Button tone="primary" onClick={send}>Send and make invoice</Button></div>
+                {office && (money(form.cash) ?? 0) > 0 ? <CounterSelect label="Cash goes in the drawer of" counters={counters} value={drawer(deviceId)?.id ?? ''} onChange={setDeviceId} /> : null}
+                <div className="mt-3"><OfficeSeriesNote locationId={place} notify={notify} /></div>
+                <div className="mt-3 flex justify-end"><Button tone="primary" disabled={busy} onClick={() => void send()}>Send and make invoice</Button></div>
               </Card>
             ) : null}
 
             <Card title={sent.size > 0 ? 'Rest is not needed?' : 'Order not needed?'}>
               <div className="flex flex-wrap items-end gap-3">
                 <Field label="Reason" className="w-full sm:w-72"><input className={inputClass} value={why} onChange={(e) => setWhy(e.target.value)} /></Field>
-                <Button onClick={() => attempt(notify, () => { closeOrder(order.id, why, me.id); return `${order.no} closed`; })}>{sent.size > 0 ? 'Close the rest' : 'Cancel order'}</Button>
+                <Button disabled={busy} onClick={close}>{sent.size > 0 ? 'Close the rest' : 'Cancel order'}</Button>
               </div>
             </Card>
           </>

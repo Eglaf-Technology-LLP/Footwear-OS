@@ -39,7 +39,7 @@ test('live: first login to a closed shift', async ({ browser }) => {
   await phone.getByLabel('GST registration').selectOption('none');
   await phone.getByRole('button', { name: 'Start the shop' }).click();
   await expect(phone.getByRole('heading', { name: 'Everything, Asha' })).toBeVisible();
-  await expect(phone.getByText('Not connected to the database yet')).toBeVisible();
+  await expect(phone.getByText('Not connected to the database yet')).toHaveCount(0);
 
   // 2. Staff with a PIN
   await phone.goto('/#/settings');
@@ -212,9 +212,9 @@ test('live: first login to a closed shift', async ({ browser }) => {
   await expect(counter.getByText('Cash matches')).toBeVisible();
   await expect(badge).toHaveText('Online');
 
-  // 9. Parts that are not connected are closed, and the owner can turn the counter off
-  await counter.goto('/#/orders');
-  await expect(counter.getByRole('heading', { name: 'Wedding orders is not connected yet' })).toBeVisible();
+  // 9. Screens of the owner stay closed on a counter, and the owner can turn the counter off
+  await counter.goto('/#/backup');
+  await expect(counter.getByRole('heading', { name: 'Backup is not on this login' })).toBeVisible();
   phone.on('dialog', (d) => void d.accept());
   await phone.goto('/#/settings');
   await phone.getByRole('button', { name: 'Turn off' }).click();

@@ -1,16 +1,20 @@
 import { useState } from 'react';
-import { attempt, Table, useMe, type Notify } from '../../components/kit';
+import { attempt, Table, useChange, useMe, type Notify } from '../../components/kit';
 import { Button, Modal } from '../../components/ui';
+import { LIVE } from '../../data/mode';
 import { useData } from '../../data/store';
 import { commissionDue, EWAY_LIMIT, type Dispatch } from '../../data/wholesale';
 import { useWholesale } from '../../data/wholesaleStore';
 import { formatINR } from '../../domain/money';
 import { formatDate } from '../../lib/util';
 import { Field, inputClass } from '../stockin/Field';
+import * as live from '../../live/actions/wholesale';
 import { InvoicePaper, PackingPaper } from './Papers';
+import { useInvoices } from './useOwed';
 
 export function Invoices({ notify }: { notify: Notify }) {
-  const { bills, parties, salesReturns } = useData();
+  const { parties, salesReturns } = useData();
+  const bills = useInvoices();
   const { dispatches, orders } = useWholesale();
   const [open, setOpen] = useState<{ kind: 'invoice' | 'packing' | 'transport'; id: string } | null>(null);
   const bill = (d: Dispatch) => bills.find((b) => b.id === d.billId);
@@ -42,7 +46,7 @@ export function Invoices({ notify }: { notify: Notify }) {
             cell: (d) => {
               const o = order(d);
               const b = bill(d);
-              return o?.brokerId && b ? <span>{formatINR(commissionDue(o.brokerBps, b, salesReturns))}<br /><span className="text-xs text-slate-500">{name(o.brokerId)}</span></span> : '—';
+              return o?.brokerId && b ? <span>{formatINR(d.commission ?? commissionDue(o.brokerBps, b, salesReturns))}<br /><span className="text-xs text-slate-500">{name(o.brokerId)}</span></span> : '—';
             },
           },
           {
@@ -69,15 +73,17 @@ function TransportDialog({ row, notify, onClose }: { row: Dispatch; notify: Noti
   const [lrNo, setLr] = useState(row.transport.lrNo ?? '');
   const [vehicleNo, setVehicle] = useState(row.transport.vehicleNo ?? '');
   const [ewayNo, setEway] = useState(row.transport.ewayNo ?? '');
-  const save = () => {
-    const ok = attempt(notify, () => {
-      useWholesale.getState().setTransport(row.id, { lrNo: lrNo.trim(), vehicleNo: vehicleNo.trim(), ewayNo: ewayNo.trim() }, me.id);
-      return 'Transport details saved';
-    });
+  const { busy, run } = useChange(notify);
+  const save = async () => {
+    const patch = { lrNo: lrNo.trim(), vehicleNo: vehicleNo.trim(), ewayNo: ewayNo.trim() };
+    const done = 'Transport details saved';
+    const ok = LIVE
+      ? await run(async () => { await live.setTransport(row.id, patch); return done; })
+      : attempt(notify, () => { useWholesale.getState().setTransport(row.id, patch, me.id); return done; });
     if (ok) onClose();
   };
   return (
-    <Modal title="Transport details" size="sm" onClose={onClose} footer={<div className="flex justify-end"><Button tone="primary" onClick={save}>Save</Button></div>}>
+    <Modal title="Transport details" size="sm" onClose={onClose} footer={<div className="flex justify-end"><Button tone="primary" disabled={busy} onClick={() => void save()}>Save</Button></div>}>
       <div className="space-y-3">
         <Field label="LR number"><input className={inputClass} value={lrNo} onChange={(e) => setLr(e.target.value)} /></Field>
         <Field label="Vehicle number"><input className={inputClass} value={vehicleNo} onChange={(e) => setVehicle(e.target.value.toUpperCase())} /></Field>

@@ -3,6 +3,7 @@ import type { Offer } from '../domain/offers';
 import type { StaffRole } from '../domain/pricing';
 import type { NoteCounts } from '../domain/shift';
 import { allVouchers } from '../data/books';
+import { approvalKey, orderNo } from '../data/orders';
 import type { AccountId, Voucher } from '../domain/ledger';
 import type { DataState } from '../data/store';
 import type {
@@ -103,12 +104,12 @@ export type Photos = Record<string, { key: string; photos: string[] }>;
 const COLOURS = ['#4f46e5', '#0891b2', '#db2777', '#ea580c', '#16a34a', '#9333ea', '#ca8a04', '#475569'];
 
 /** Leaves out empty columns, so an optional field is missing and not null. */
-function filled<T extends object>(o: { [K in keyof T]: T[K] | null | undefined }): T {
+export function filled<T extends object>(o: { [K in keyof T]: T[K] | null | undefined }): T {
   return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== null && v !== undefined)) as T;
 }
 /** The database writes times as +00:00; the app compares them as text ending in Z. */
-const iso = (t: string): string => new Date(t).toISOString();
-const isoOr = (t: string | null): string | undefined => (t ? iso(t) : undefined);
+export const iso = (t: string): string => new Date(t).toISOString();
+export const isoOr = (t: string | null): string | undefined => (t ? iso(t) : undefined);
 
 /** Where the person or counter works: the counter's own place, or the place chosen on an office login. */
 export function placeOf(s: Snapshot, chosen: string | null): SnapLocation | undefined {
@@ -320,9 +321,11 @@ export function offersOf(s: Snapshot): Offer[] {
 }
 
 export interface SnapApproval {
-  id: string; requested_by: string; approver_role: 'manager' | 'owner'; reason: ApprovalRequest['reason']; batch_id: string | null; bill_id: string | null; qty: number;
+  id: string; requested_by: string; approver_role: 'manager' | 'owner'; reason: ApprovalRequest['reason'] | 'order_price'; batch_id: string | null; bill_id: string | null; qty: number;
   list_price: number | null; floor_price: number | null; asked_price: number | null; note: string | null; decided_price: number | null; decided_by: string | null;
   decided_at: string | null; created_at: string; status: ApprovalStatus; seconds_left: number;
+  /** Set for the price of a wedding order. */
+  custom_order_id?: string | null; order_no?: number | null;
 }
 
 /** mine: the same request as this device made it, which knows its line on the bill. */
@@ -330,14 +333,17 @@ export function toApproval(a: SnapApproval, batches: LiveData['batches'], mine: 
   const batch = batches.find((b) => b.id === a.batch_id);
   const list = a.list_price ?? 0;
   const asked = a.asked_price ?? 0;
-  const off = a.reason === 'bill_discount' ? asked : list - asked;
+  // The price of a wedding order is judged like the discount on a whole bill.
+  const reason = a.reason === 'order_price' ? 'bill_discount' : a.reason;
+  const off = reason === 'bill_discount' ? asked : list - asked;
   return filled<ApprovalRequest>({
     ...mine,
     id: a.id, createdAt: iso(a.created_at),
     // Counted from the seconds left, because this device's clock may be wrong.
     expiresAt: mine && a.status !== 'pending' ? mine.expiresAt : new Date(now + a.seconds_left * 1000).toISOString(),
-    requestedBy: a.requested_by, approverRole: a.approver_role, reason: a.reason, qty: a.qty, variantId: batch?.variantId, batchId: a.batch_id, listPrice: list,
-    floorPrice: a.floor_price ?? mine?.floorPrice ?? 0, landedCost: batch?.landedCost ?? mine?.landedCost ?? 0, asked, billId: a.bill_id, note: a.note,
+    requestedBy: a.requested_by, approverRole: a.approver_role, reason, qty: a.qty, variantId: batch?.variantId, batchId: a.batch_id, listPrice: list,
+    floorPrice: a.floor_price ?? mine?.floorPrice ?? 0, landedCost: batch?.landedCost ?? mine?.landedCost ?? 0, asked, billId: a.bill_id,
+    note: a.order_no ? `Order ${orderNo({ no: a.order_no })}` : a.note, ...(a.custom_order_id ? { lineKey: approvalKey(a.custom_order_id) } : {}),
     discountPercent: a.reason === 'cancel_bill' || list <= 0 ? 0 : Math.round((off * 10_000) / list) / 100,
     status: a.status, decided: a.decided_price, decidedBy: a.decided_by, decidedAt: isoOr(a.decided_at),
   });

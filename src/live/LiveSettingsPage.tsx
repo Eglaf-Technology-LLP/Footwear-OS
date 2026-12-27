@@ -11,6 +11,7 @@ import { go } from '../lib/router';
 import { formatDateTime, isValidMobile } from '../lib/util';
 import { becomeCounter, theEngine } from './account';
 import { cancelInvite, openInvites, inviteStaff, removeLogin, type Invite } from './actions/login';
+import { isOfficeSeries } from './actions/orderWork';
 import { placeOf, type SnapDevice, type Snapshot, type SnapStaff } from './snapshot';
 import { useLive } from './engine';
 
@@ -191,9 +192,6 @@ function CodeDialog({ shop, person, invite, notify, onClose }: { shop: string; p
   );
 }
 
-/** The bill series of the office has no browser of its own. */
-const isOffice = (d: SnapDevice) => /^OF\d$/.test(d.series_prefix) && d.approved && !d.linked;
-
 function PersonDialog({ s, person, notify, onClose }: { s: Snapshot; person: SnapStaff | null; notify: Notify; onClose: () => void }) {
   /** Set after the person is saved, so a refused PIN can be tried again without adding the person twice. */
   const [id, setId] = useState(person?.id ?? null);
@@ -259,7 +257,7 @@ function Counters({ s, notify }: { s: Snapshot; notify: Notify }) {
           { head: 'Counter', cell: (d) => d.name },
           { head: 'Bill series', cell: (d) => d.series_prefix },
           { head: 'Place', cell: (d) => s.locations.find((l) => l.id === d.location_id)?.name },
-          { head: 'Status', cell: (d) => (isOffice(d) ? 'Online bills made on your own login' : d.approved && d.linked ? 'Working' : 'Off') },
+          { head: 'Status', cell: (d) => (isOfficeSeries(d) ? 'Office invoices, made on your own login' : d.approved && d.linked ? 'Working' : 'Off') },
           { head: '', right: true, cell: (d) => (d.approved && d.linked ? <Button tone="ghost" className="py-1 text-rose-700" disabled={busy} onClick={() => turnOff(d)}>Turn off</Button> : null) },
         ]}
       />
@@ -294,11 +292,11 @@ function CounterDialog({ s, notify, onClose }: { s: Snapshot; notify: Notify; on
     <Modal title="Make this device a counter" onClose={onClose} footer={<div className="flex justify-end"><Button tone="primary" disabled={busy} onClick={start}>{busy ? 'Setting up…' : 'Make it a counter'}</Button></div>}>
       <div className="space-y-3">
         <p className="text-sm text-slate-600">Your own login ends on this device. After that it opens with staff PINs only. Use your phone for approvals and settings.</p>
-        {s.devices.some((d) => !isOffice(d)) ? (
+        {s.devices.some((d) => !isOfficeSeries(d)) ? (
           <Field label="Which counter" hint="Choose an old one if its browser was cleared or the computer was changed. Its bill numbers go on.">
             <select className={inputClass} value={replace} onChange={(e) => setReplace(e.target.value)}>
               <option value="">A new counter</option>
-              {s.devices.filter((d) => !isOffice(d)).map((d) => <option key={d.id} value={d.id}>{d.name} ({d.series_prefix})</option>)}
+              {s.devices.filter((d) => !isOfficeSeries(d)).map((d) => <option key={d.id} value={d.id}>{d.name} ({d.series_prefix})</option>)}
             </select>
           </Field>
         ) : null}

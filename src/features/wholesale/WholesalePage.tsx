@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Truck } from 'lucide-react';
 import { attempt, Page, Table, Tabs, useMe, type ModuleProps } from '../../components/kit';
 import { Button, Stat } from '../../components/ui';
+import { LIVE } from '../../data/mode';
 import { useData } from '../../data/store';
 import { ORDER_LABEL, orderStatus, pendingByVariant, sentByVariant, type SalesOrder } from '../../data/wholesale';
 import { useWholesale } from '../../data/wholesaleStore';
@@ -11,20 +12,22 @@ import { Invoices } from './Invoices';
 import { NewOrder } from './NewOrder';
 import { OrderDetail } from './OrderDetail';
 import { PriceLists } from './PriceLists';
+import { useInvoices } from './useOwed';
 
 type Tab = 'orders' | 'new' | 'invoices' | 'lists' | 'old';
 
 export function WholesalePage({ notify }: ModuleProps) {
   const me = useMe();
   const parties = useData((s) => s.parties);
-  const bills = useData((s) => s.bills);
+  const bills = useInvoices();
   const returns = useData((s) => s.salesReturns);
   const { orders, dispatches, syncCommission } = useWholesale();
   const [tab, setTab] = useState<Tab>('orders');
   const [openId, setOpenId] = useState<string | null>(null);
 
-  // A bill can be cancelled or returned on other pages; the broker's commission follows it.
+  // A bill can be cancelled or returned on other pages; the broker's commission follows it. Live, the server does it.
   useEffect(() => {
+    if (LIVE) return;
     attempt(notify, () => syncCommission(me.id));
   }, [bills, returns, syncCommission, me.id, notify]);
 

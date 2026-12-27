@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Delete, Lock } from 'lucide-react';
 import type { Staff } from '../data/types';
 
@@ -34,57 +34,69 @@ export function PinPad({
   /** Demo only: shows the PINs so a client can try the prototype. */
   hintStaff?: readonly Staff[];
 }) {
-  const [pin, setPin] = useState('');
+  const [pin, showPin] = useState('');
+  // The digits so far. A fast typist presses the next key before the screen is drawn again.
+  const typed = useRef('');
+  const setPin = (next: string) => {
+    typed.current = next;
+    showPin(next);
+  };
   const [error, setError] = useState<string | null>(null);
   const checking = useRef(false);
 
   // onSubmit runs outside any state updater: React may call updaters twice in development,
   // and a PIN approval must never be recorded twice.
-  const press = useCallback(
-    async (digit: string) => {
-      if (pin.length >= 4 || checking.current) return;
-      const next = pin + digit;
-      setError(null);
-      if (next.length < 4) {
-        setPin(next);
-        return;
-      }
-      const tries = readTries();
-      if (tries.until > Date.now()) {
-        setError(`Too many wrong PINs. Wait ${Math.ceil((tries.until - Date.now()) / 1000)} seconds.`);
-        setPin('');
-        return;
-      }
-      checking.current = true;
-      let err: string | null;
-      try {
-        err = await onSubmit(next);
-      } finally {
-        checking.current = false;
-      }
-      if (err) {
-        const wrong = tries.wrong + 1;
-        const stop = wrong >= TRIES;
-        localStorage.setItem(KEY, JSON.stringify(stop ? { wrong: 0, until: Date.now() + WAIT_MS } : { wrong, until: 0 }));
-        setError(stop ? `Too many wrong PINs. Wait ${WAIT_MS / 1000} seconds.` : err);
-        setPin('');
-      } else {
-        localStorage.removeItem(KEY);
-        setPin(next);
-      }
-    },
-    [pin, onSubmit],
-  );
+  const press = async (digit: string) => {
+    if (typed.current.length >= 4 || checking.current) return;
+    const next = typed.current + digit;
+    setError(null);
+    if (next.length < 4) {
+      setPin(next);
+      return;
+    }
+    const tries = readTries();
+    if (tries.until > Date.now()) {
+      setError(`Too many wrong PINs. Wait ${Math.ceil((tries.until - Date.now()) / 1000)} seconds.`);
+      setPin('');
+      return;
+    }
+    checking.current = true;
+    let err: string | null;
+    try {
+      err = await onSubmit(next);
+    } finally {
+      checking.current = false;
+    }
+    if (err) {
+      const wrong = tries.wrong + 1;
+      const stop = wrong >= TRIES;
+      localStorage.setItem(KEY, JSON.stringify(stop ? { wrong: 0, until: Date.now() + WAIT_MS } : { wrong, until: 0 }));
+      setError(stop ? `Too many wrong PINs. Wait ${WAIT_MS / 1000} seconds.` : err);
+      setPin('');
+    } else {
+      localStorage.removeItem(KEY);
+      setPin(next);
+    }
+  };
+  const erase = () => {
+    if (!checking.current) setPin(typed.current.slice(0, -1));
+  };
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (/^\d$/.test(e.key)) void press(e.key);
-      else if (e.key === 'Backspace') setPin((p) => p.slice(0, -1));
-      else if (e.key === 'Escape' && onCancel) onCancel();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [press, onCancel]);
+  const onKey = (e: KeyboardEvent) => {
+    if (/^\d$/.test(e.key)) void press(e.key);
+    else if (e.key === 'Backspace') erase();
+    else if (e.key === 'Escape' && onCancel) onCancel();
+  };
+  const latest = useRef(onKey);
+  // One listener, there as soon as the pad can be seen, so that no key is lost.
+  useLayoutEffect(() => {
+    latest.current = onKey;
+  });
+  useLayoutEffect(() => {
+    const listen = (e: KeyboardEvent) => latest.current(e);
+    window.addEventListener('keydown', listen);
+    return () => window.removeEventListener('keydown', listen);
+  }, []);
 
   const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9'];
   return (
@@ -133,7 +145,7 @@ export function PinPad({
           </button>
           <button
             type="button"
-            onClick={() => setPin((p) => p.slice(0, -1))}
+            onClick={erase}
             className="flex h-14 items-center justify-center rounded-xl text-slate-500 hover:bg-slate-100"
             aria-label="Delete digit"
           >

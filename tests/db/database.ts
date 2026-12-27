@@ -21,11 +21,17 @@ const SUPABASE_STUB = `
   alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
 `;
 
-/** A fresh Postgres with every migration applied. */
-export async function openDatabase(): Promise<PGlite> {
+const files = () => readdirSync(MIGRATIONS).filter((f) => f.endsWith('.sql')).sort();
+
+/** The migrations after this one as one text, the way the owner pastes them into the SQL Editor. */
+export const migrationsAfter = (last: string): string =>
+  files().filter((f) => f > `${last}~`).map((f) => readFileSync(join(MIGRATIONS, f), 'utf8')).join('\n');
+
+/** A fresh Postgres with every migration applied, or only those up to `last` (its number). */
+export async function openDatabase(last = '~'): Promise<PGlite> {
   const db = new PGlite({ extensions: { pg_trgm } });
   await db.exec(SUPABASE_STUB);
-  for (const file of readdirSync(MIGRATIONS).filter((f) => f.endsWith('.sql')).sort()) {
+  for (const file of files().filter((f) => f <= `${last}~`)) {
     await db.exec(readFileSync(join(MIGRATIONS, file), 'utf8'));
   }
   return db;

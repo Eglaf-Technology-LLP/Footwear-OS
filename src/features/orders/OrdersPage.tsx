@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { CalendarHeart, Plus, TriangleAlert } from 'lucide-react';
-import { Page, useMe, type ModuleProps } from '../../components/kit';
+import { Page, useSenior, type ModuleProps } from '../../components/kit';
 import { Button, Stat } from '../../components/ui';
 import { allVouchers } from '../../data/books';
 import { useKarigar } from '../../data/karigarStore';
@@ -29,8 +29,7 @@ const COLUMNS: readonly OrderStage[] = ['booked', 'karigar', 'ready', 'delivered
 
 /** Wedding and custom orders: booked, made, ready, delivered. */
 export function OrdersPage({ notify }: ModuleProps) {
-  const me = useMe();
-  const senior = me.role === 'owner' || me.role === 'manager';
+  const senior = useSenior();
   const data = useData();
   const orders = useOrders((s) => s.orders);
   const jobs = useKarigar((s) => s.jobs);
@@ -103,8 +102,8 @@ export function OrdersPage({ notify }: ModuleProps) {
         its cost and price stay apart from the ordinary pairs, and the final bill sells that exact pair.
       </p>
 
-      {form ? <OrderForm order={form === 'new' ? undefined : form} notify={notify} onClose={() => setForm(null)} onSaved={(o) => { setForm(null); setOpenId(o.id); }} /> : null}
-      {current && !form ? <OrderDialog view={current} notify={notify} onClose={() => setOpenId(null)} onEdit={() => setForm(current.order)} /> : null}
+      {form ? <OrderForm order={form === 'new' ? undefined : form} notify={notify} onClose={() => setForm(null)} onSaved={(id) => { setForm(null); setOpenId(id); }} /> : null}
+      {current && !form ? <OrderDialog key={current.order.id} view={current} notify={notify} onClose={() => setOpenId(null)} onEdit={setForm} /> : null}
     </Page>
   );
 }
