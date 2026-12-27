@@ -6,4 +6,4 @@ const COUNTER = ['counter', 'shift', 'bills', 'returns', 'parties', 'stock', 'ta
 const OFFICE = ['owner', 'stock-in', 'tags', 'stock', 'bills', 'returns', 'parties', 'offers', 'settings', 'menu'];
 
 export const liveRoutes = (counter: boolean): readonly string[] => [...(counter ? COUNTER : OFFICE), ...LIVE_MODULES.flatMap((m) => (counter ? m.counter : m.office))];
-export const homeRoute = (counter: boolean): string => (counter ? 'counter' : 'menu');
+export const homeRoute = (counter: boolean): string => (counter ? 'counter' : 'home');

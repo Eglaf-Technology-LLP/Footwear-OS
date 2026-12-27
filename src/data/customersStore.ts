@@ -5,6 +5,7 @@ import { campaignText, erasedName, factsFor, inSegment, isErased, isSenior, open
 import { createModuleStore } from './moduleStore';
 import { eraseFromOrders, isOpenOrder, useOnline } from './onlineStore';
 import { eraseFromBookings, hasOpenOrder } from './ordersStore';
+import { eraseFromSelling } from './sellingStore';
 import { useData } from './store';
 import type { Party } from './types';
 
@@ -177,4 +178,5 @@ export function deleteCustomer(customerId: string, staffId: string): void {
   useCustomers.setState((s) => ({ deletions: [{ customerId: c.id, at: nowIso(), staffId, billIds: f.bills.map((b) => b.id) }, ...s.deletions] }));
   if (c.mobile) eraseFromOrders(c.mobile);
   eraseFromBookings(c.id);
+  eraseFromSelling(c.id, c.mobile);
 }

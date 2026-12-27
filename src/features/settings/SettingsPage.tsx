@@ -10,6 +10,7 @@ import type { Location, Staff } from '../../data/types';
 import { validateCodeWord } from '../../domain/priceCode';
 import type { StaffRole } from '../../domain/pricing';
 import { go } from '../../lib/router';
+import { PrintSettingsCard } from '../bills/PrintSettingsCard';
 import { Field, inputClass } from '../stockin/Field';
 
 const COLOURS = ['#4f46e5', '#0891b2', '#db2777', '#ea580c', '#16a34a', '#9333ea', '#ca8a04', '#475569'];
@@ -64,7 +65,7 @@ export function SettingsPage({ notify }: ModuleProps) {
       if (DEMO_STAFF.some((d) => d.pin === me.pin)) throw new Error('First change your own PIN: everyone can see the demo PIN');
       startShop(me.id);
       useApprovals.setState({ requests: [] });
-      useCounter.setState({ held: [] });
+      useCounter.setState({ held: [], quoteToBill: null });
       useCounter.getState().clearCart();
       usePurchaseDraft.getState().clearDraft();
       useStockCount.getState().clearCount();
@@ -98,6 +99,8 @@ export function SettingsPage({ notify }: ModuleProps) {
           <Button tone="primary" className="ml-auto" onClick={saveShop}>Save shop details</Button>
         </div>
       </Card>
+
+      <PrintSettingsCard notify={notify} />
 
       <Card title="Staff">
         <Table

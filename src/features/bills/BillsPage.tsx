@@ -1,12 +1,18 @@
-import { useState } from 'react';
-import { Ban, CircleCheck, Clock, ReceiptText, Send } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Ban, CircleCheck, Clock, ReceiptText, Search, Send } from 'lucide-react';
+import { useChange } from '../../components/kit';
 import { Button, Modal } from '../../components/ui';
+import { LIVE } from '../../data/mode';
 import { formatINR } from '../../domain/money';
 import { useApprovals, useCounter, useData } from '../../data/store';
 import type { Bill } from '../../data/types';
 import { formatDateTime } from '../../lib/util';
 import { go } from '../../lib/router';
+import { useSendExtras } from '../../live/actions/selling';
+import { theEngine } from '../../live/account';
+import { inputClass } from '../stockin/Field';
 import { ReceiptDialog, makeRequest } from '../counter/CounterPage';
+import { InvoiceDialog } from './InvoiceDialog';
 
 type Notify = (message: string, tone?: 'info' | 'warn' | 'error') => void;
 
@@ -15,10 +21,31 @@ type Notify = (message: string, tone?: 'info' | 'warn' | 'error') => void;
  * manager approves from their phone, and then the bill is marked cancelled and its stock comes back.
  */
 export function BillsPage({ notify }: { notify: Notify }) {
-  const bills = useData((s) => s.bills);
+  const here = useData((s) => s.bills);
+  const parties = useData((s) => s.parties);
+  useSendExtras();
+  const { busy, run } = useChange(notify);
+  const [query, setQuery] = useState('');
+  const [found, setFound] = useState<{ query: string; bills: Bill[] } | null>(null);
+  const [paper, setPaper] = useState<Bill | null>(null);
+  const q = query.trim().toUpperCase();
+  const bills = useMemo(() => {
+    if (!q) return here;
+    const mine = here.filter((b) => b.billNo.toUpperCase().includes(q) || b.customerMobile?.includes(q) || parties.find((p) => p.id === b.customerId)?.name.toUpperCase().includes(q));
+    // From the server: bills of other counters and older ones. What this device holds is newer.
+    return found?.query === q ? [...mine, ...found.bills.filter((b) => !mine.some((m) => m.id === b.id))] : mine;
+  }, [here, parties, q, found]);
+  const [oldReturned, setOldReturned] = useState<ReadonlySet<string>>(new Set());
+  const searchServer = () =>
+    void run(async () => {
+      const answer = await theEngine().findBills(q);
+      setFound({ query: q, bills: answer.bills });
+      setOldReturned(new Set(answer.returns.map((r) => r.billId)));
+      return answer.bills.length === 0 ? 'No bill found on the server' : `${answer.bills.length} bill(s) found`;
+    });
   const staff = useData((s) => s.staff);
   const returns = useData((s) => s.salesReturns);
-  const returned = new Set(returns.map((r) => r.billId));
+  const returned = new Set([...returns.map((r) => r.billId), ...oldReturned]);
   const requests = useApprovals((s) => s.requests);
   const addRequest = useApprovals((s) => s.add);
   const activeId = useCounter((s) => s.activeStaffId);
@@ -61,6 +88,10 @@ export function BillsPage({ notify }: { notify: Notify }) {
         <p className="text-sm text-slate-500">
           Every bill stays on record. Cancelling needs the owner's or a manager's approval from the phone.
         </p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <input aria-label="Find a bill" className={`${inputClass} max-w-md`} placeholder="Bill number, mobile or name" value={query} onChange={(e) => setQuery(e.target.value)} />
+          {LIVE && q.length >= 3 ? <Button disabled={busy} onClick={searchServer}><Search size={14} /> Search old bills and other counters</Button> : null}
+        </div>
         <div className="mt-3 overflow-x-auto rounded-2xl bg-white ring-1 ring-slate-200">
           <table className="w-full text-sm">
             <thead className="bg-slate-50 text-xs text-slate-500">
@@ -79,7 +110,7 @@ export function BillsPage({ notify }: { notify: Notify }) {
               {bills.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="px-3 py-6 text-center text-slate-500">
-                    No bills yet.
+                    {q ? 'No bill found here.' : 'No bills yet.'}
                   </td>
                 </tr>
               ) : null}
@@ -122,7 +153,10 @@ export function BillsPage({ notify }: { notify: Notify }) {
                         </span>
                       )}
                     </td>
-                    <td className="px-3 py-2 text-right">
+                    <td className="px-3 py-2 text-right whitespace-nowrap">
+                      <Button tone="ghost" className="text-xs" aria-label={`Invoice of ${b.billNo}`} onClick={() => setPaper(b)}>
+                        A4
+                      </Button>
                       {b.status === 'paid' ? (
                         <Button tone="ghost" className="text-xs" onClick={() => go(`returns?bill=${b.id}`)}>
                           Return
@@ -142,6 +176,7 @@ export function BillsPage({ notify }: { notify: Notify }) {
         </div>
       </div>
 
+      {paper ? <InvoiceDialog bill={paper} onClose={() => setPaper(null)} /> : null}
       {viewing ? <ReceiptDialog bill={viewing} onClose={() => setViewing(null)} /> : null}
 
       {cancelling ? (

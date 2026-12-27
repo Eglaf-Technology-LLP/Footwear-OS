@@ -41,6 +41,7 @@ test('exchange: the pair comes back and the credit note pays for the next', asyn
   await expect(page.getByText('₹1,099.00 left')).toBeVisible();
   await pick(page, /Punjabi juti/, /^5/); // ₹1,299
   await expect(page.getByText('Left to pay').locator('..')).toContainText('₹200.00');
+  await expect(page.getByText('Customer pays the difference').locator('..')).toContainText('₹200.00');
   await page.getByRole('button', { name: /Save bill/ }).click();
   await expect(page.getByRole('dialog').getByText('Paid: Credit note ₹1,099.00 + Cash ₹200.00').first()).toBeVisible();
   await page.goto('/#/bills');
@@ -147,4 +148,47 @@ test('opens and bills with no internet', async ({ page, context }) => {
   await pick(page, /Kolhapuri chappal/, /^8/);
   await page.getByRole('button', { name: /Save bill/ }).click();
   await expect(page.getByRole('dialog', { name: /Bill S1C1/ })).toBeVisible();
+});
+
+test('the demo has the first screen, quotations, collection and day end too', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/');
+  await enterPin(page, '1111');
+  await openShift(page);
+  await page.goto('/#/counter');
+  await pick(page, /Velvet wedding mojdi/, /^8/);
+  await mobile(page).fill('9811100001');
+  await page.keyboard.press('Alt+q');
+  const box = page.getByRole('dialog');
+  await box.getByLabel('Price of line 1').fill('1500');
+  await box.getByRole('button', { name: 'Save quotation' }).click();
+  await expect(box).toContainText('Not a tax invoice');
+  await expect(box).toContainText('Sunita Verma');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Alt+5');
+  await page.keyboard.press('F9');
+  await box.getByRole('button', { name: 'A4 / A5 invoice' }).click();
+  // Udhaar is open, so the code asks for exactly that
+  await expect(box.getByRole('img', { name: /UPI|QR/i })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'New bill' }).click();
+  await page.goto('/#/counter');
+  await mobile(page).fill('9811100001');
+  await expect(page.getByText(/Bought last, mostly size 8/)).toBeVisible();
+
+  await page.goto('/#/home');
+  await expect(page.getByRole('button', { name: /^Sold today/ })).toContainText('1 bill, 1 pair');
+  await page.getByRole('button', { name: /^Customers owe us/ }).click();
+  await page.getByRole('tab', { name: 'Everyone who owes' }).click();
+  await expect(page.getByRole('row').filter({ hasText: 'Sunita Verma' })).toBeVisible();
+  await page.getByRole('button', { name: /Remind 1 customer/ }).click();
+  await expect(box).toContainText('Namaste Sunita Verma');
+  await box.getByRole('button', { name: 'Skip' }).click();
+  await page.goto('/#/quotes');
+  await page.getByRole('tab', { name: 'All' }).click();
+  await expect(page.getByRole('row').filter({ hasText: 'Sunita Verma' })).toContainText('Billed');
+  await page.goto('/#/day-end');
+  await expect(page.getByText('1 bill, 1 pair').first()).toBeVisible();
+  expect(errors).toEqual([]);
 });

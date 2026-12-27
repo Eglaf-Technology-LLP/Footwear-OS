@@ -2,7 +2,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { useKarigar } from '../../src/data/karigarStore';
 import { karigarMoney } from '../../src/data/karigarStore';
 import { materialPools } from '../../src/data/karigar';
-import { drawerCash } from '../../src/data/moneyRules';
+import { drawerCash, joinCorrections } from '../../src/data/moneyRules';
+import { openBills } from '../../src/data/payables';
+import { usePayables } from '../../src/data/payablesStore';
 import type { Order } from '../../src/data/orders';
 import { missingItems, planDelivery, priceSettled, useOrders, type BookOrderInput } from '../../src/data/ordersStore';
 import { keptByBatch, stockByBatch } from '../../src/data/selectors';
@@ -43,6 +45,17 @@ const counter = () => as(shop.device, 'orders');
 const loses = async (fn: string, work: () => Promise<unknown>) => {
   shop.lose.add(fn);
   await expect(work()).rejects.toThrow(/did not arrive/);
+};
+
+/** The first screen of the owner owes vendors and karigar what the page for vendor payments says, bill by bill. */
+const vendorsAgree = async () => {
+  await engine.want('payables');
+  const live = usePayables.getState().live!;
+  const joined = joinCorrections(live.books, live.corrections);
+  const mine = data().parties.flatMap((p) => openBills(joined, 'creditors', p.id).bills.filter((b) => b.left > 0).map((b) => [p.name, b.left]));
+  const { rows } = await shop.server.db.query<{ name: string; left_over: number }>('select p.name, o.left_over::int from public.businesses b, app.open_vendor_bills(b.id) o join public.parties p on p.id = o.party_id');
+  expect(rows.map((r) => [r.name, r.left_over]).sort()).toEqual(mine.sort());
+  expect(mine.length).toBeGreaterThan(0);
 };
 
 beforeAll(async () => {
@@ -276,6 +289,7 @@ describe('karigar', () => {
     expect(job().closedAt).toBeTruthy();
     expect(held()).toBe(5_500);
     expect(await shop.booksDifference()).toBe(0);
+    await vendorsAgree();
   });
 
   it('pays wages after the advance, and settles', async () => {
@@ -291,6 +305,7 @@ describe('karigar', () => {
     expect(karigarMoney(id)).toEqual({ wages: 0, advance: 0, net: 0 });
     expect((await engine.statement(id)).at(-1)!.balance).toBe(0);
     expect(await shop.booksDifference()).toBe(0);
+    await vendorsAgree();
   });
 });
 

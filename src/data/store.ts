@@ -678,9 +678,26 @@ export interface HeldBill {
   staffId: string;
   lines: CartLine[];
   customerMobile: string;
+  /** Given by hand, so that two families are not mixed up. */
+  name?: string;
+  note?: string;
+  quote?: QuoteLink | null;
+}
+export interface QuoteLink {
+  id: string;
+  no: string;
 }
 
 interface CounterState {
+  renameHeld: (id: string, name: string) => void;
+  /** Printed on the bill. */
+  billNote: string;
+  setBillNote: (note: string) => void;
+  /** The quotation this bill is made from. */
+  quote: QuoteLink | null;
+  setQuote: (quote: QuoteLink | null) => void;
+  /** Chosen under Quotations; the counter puts its pairs in the bill. */
+  quoteToBill: string | null;
   held: HeldBill[];
   holdBill: (staffId: string) => void;
   /** Brings a held bill back; the bill being made is put aside in its place. */
@@ -709,7 +726,7 @@ interface CounterState {
 }
 
 const NO_DISCOUNT = { billDiscount: 0, billApproval: null, offerName: '' };
-const EMPTY_CART = { lines: [] as CartLine[], customerMobile: '', creditNoteNo: '', ...NO_DISCOUNT };
+const EMPTY_CART = { lines: [] as CartLine[], customerMobile: '', creditNoteNo: '', billNote: '', quote: null as QuoteLink | null, ...NO_DISCOUNT };
 
 export const useCounter = create<CounterState>()(
   persist(
@@ -723,6 +740,12 @@ export const useCounter = create<CounterState>()(
       held: [],
       creditNoteNo: '',
       offerName: '',
+      billNote: '',
+      quote: null,
+      quoteToBill: null,
+      setBillNote: (note) => set({ billNote: note }),
+      setQuote: (quote) => set({ quote }),
+      renameHeld: (id, name) => set((s) => ({ held: s.held.map((h) => (h.id === id ? { ...h, name: name.trim() } : h)) })),
       setCreditNoteNo: (no) => set({ creditNoteNo: no }),
       applyOffer: (name, amount, percent, ownerId) =>
         set({
@@ -734,13 +757,13 @@ export const useCounter = create<CounterState>()(
         set((s) =>
           s.lines.length === 0
             ? s
-            : { held: [{ id: uid(), at: nowIso(), staffId, lines: s.lines, customerMobile: s.customerMobile }, ...s.held], ...EMPTY_CART },
+            : { held: [{ id: uid(), at: nowIso(), staffId, lines: s.lines, customerMobile: s.customerMobile, note: s.billNote, quote: s.quote }, ...s.held], ...EMPTY_CART },
         ),
       resumeBill: (id, staffId) => {
         const bill = get().held.find((h) => h.id === id);
         if (!bill) return;
         get().holdBill(staffId);
-        set((s) => ({ held: s.held.filter((h) => h.id !== id), ...EMPTY_CART, lines: bill.lines, customerMobile: bill.customerMobile }));
+        set((s) => ({ held: s.held.filter((h) => h.id !== id), ...EMPTY_CART, lines: bill.lines, customerMobile: bill.customerMobile, billNote: bill.note ?? '', quote: bill.quote ?? null }));
       },
       dropHeld: (id) => set((s) => ({ held: s.held.filter((h) => h.id !== id) })),
       setActiveStaff: (id) => set({ activeStaffId: id }),
@@ -752,7 +775,12 @@ export const useCounter = create<CounterState>()(
           const repriced = old && ((patch.unitPrice !== undefined && patch.unitPrice !== old.unitPrice) || (patch.qty !== undefined && patch.qty !== old.qty));
           return { lines: s.lines.map((l) => (l.key === key ? { ...l, ...patch } : l)), ...(repriced ? NO_DISCOUNT : {}) };
         }),
-      removeLine: (key) => set((s) => ({ lines: s.lines.filter((l) => l.key !== key), ...NO_DISCOUNT })),
+      removeLine: (key) =>
+        set((s) => {
+          const lines = s.lines.filter((l) => l.key !== key);
+          // An empty bill is a new bill: the note and the quotation belong to the old one.
+          return { lines, ...NO_DISCOUNT, ...(lines.length === 0 ? { billNote: '', quote: null } : {}) };
+        }),
       clearCart: () => set(EMPTY_CART),
       setCustomerMobile: (mobile) => set({ customerMobile: mobile }),
       setBillDiscount: (amount, approval) => set({ billDiscount: amount, billApproval: approval, offerName: '' }),

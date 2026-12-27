@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { formatINR } from '../../domain/money';
 import { buildLookups } from '../../data/cart';
+import { useSelling } from '../../data/sellingStore';
 import { useData } from '../../data/store';
 import type { Bill, PaymentMode, Settings } from '../../data/types';
 import type { Lookups } from '../../data/cart';
@@ -36,6 +37,7 @@ export function Receipt({ bill }: { bill: Bill }) {
     .join(', ');
   const paid = paidText(bill);
   const customer = useData((s) => s.parties.find((p) => p.id === bill.customerId));
+  const note = useSelling((s) => s.extras[bill.id]?.note);
 
   return (
     <div className="mx-auto w-[72mm] bg-white font-mono text-[11px] leading-snug text-black">
@@ -111,6 +113,7 @@ export function Receipt({ bill }: { bill: Bill }) {
       </div>
       <div>Paid: {paid}</div>
       <div>Served by: {servedBy}</div>
+      {note ? <div className="break-words">Note: {note}</div> : null}
       <div className="my-1 border-t border-dashed border-black" />
       <div className="text-center text-[10px]">
         {bill.priceMode === 'inclusive' ? 'Prices include GST. ' : ''}Size exchange within 7 days with this bill and

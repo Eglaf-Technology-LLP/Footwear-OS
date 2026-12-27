@@ -11,6 +11,7 @@ import { buildTender, type TenderMode } from '../../domain/tender';
 import type { CartLine, Payment, Settings } from '../../data/types';
 import { CustomerBox, useCreditNote, useCustomerAccount } from './CustomerBox';
 import { OfferBox } from './OfferBox';
+import { altKey } from './shortcuts';
 
 const MODES: { id: TenderMode; label: string }[] = [
   { id: 'cash', label: 'Cash' },
@@ -32,6 +33,8 @@ export function CartPanel({
   onCustomerMobile,
   onEditPrice,
   onRemove,
+  onFewer,
+  onAdd,
   onCycleSalesperson,
   onAskApproval,
   onResetPrice,
@@ -52,6 +55,10 @@ export function CartPanel({
   onCustomerMobile: (m: string) => void;
   onEditPrice: (line: CartLine) => void;
   onRemove: (line: CartLine) => void;
+  /** One pair less, on a line of many. */
+  onFewer: (line: CartLine) => void;
+  /** One more pair of a size the customer bought before. */
+  onAdd: (variantId: string) => void;
   onCycleSalesperson: (line: CartLine) => void;
   onAskApproval: (line: CartLine) => void;
   onResetPrice: (line: CartLine) => void;
@@ -83,6 +90,7 @@ export function CartPanel({
     [total, mode, splitCash, note, points, account.points],
   );
   const due = tender.due;
+  const byNote = tender.payments.find((p) => p.mode === 'credit_note')?.amount ?? 0;
   const upiAmount = tender.payments.find((p) => p.mode === 'upi')?.amount ?? 0;
   useEffect(() => {
     if (upiAmount <= 0 || !settings.upiVpa) {
@@ -126,6 +134,11 @@ export function CartPanel({
       if (e.key === 'F9' && canSave && payments) {
         e.preventDefault();
         onSave(payments);
+      }
+      const m = /^Digit([1-5])$/.exec(altKey(e) ?? '');
+      if (m) {
+        e.preventDefault();
+        setMode(MODES[Number(m[1]) - 1]!.id);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -199,13 +212,14 @@ export function CartPanel({
                   </div>
                   <div className="mt-1.5 flex items-center justify-between gap-2">
                     <StaffBadge staff={salesperson} size="sm" onClick={() => onCycleSalesperson(line)} />
+                    {line.qty > 1 ? <button type="button" className="rounded-lg px-2 py-0.5 text-xs font-medium text-slate-600 ring-1 ring-slate-300 hover:bg-slate-50" onClick={() => onFewer(line)}>One pair less</button> : null}
                     <button
                       type="button"
                       onClick={() => onEditPrice(line)}
                       className="rounded-lg px-2 py-0.5 text-right hover:bg-indigo-50"
                       title="Change price"
                     >
-                      <div className="num text-base font-bold">{formatINR(line.unitPrice)}</div>
+                      <div className="num text-base font-bold">{line.qty > 1 ? `${line.qty} × ` : ''}{formatINR(line.unitPrice)}</div>
                       {discount > 0 ? (
                         <div className="num text-[11px] text-slate-500">
                           <span className="line-through">{formatINR(line.listPrice, true)}</span> −
@@ -260,6 +274,7 @@ export function CartPanel({
         <div className="flex items-center gap-2 rounded-xl bg-white px-3 ring-1 ring-slate-200 focus-within:ring-indigo-500">
           <Smartphone size={16} className="text-slate-400" />
           <input
+            id="bill-mobile"
             inputMode="numeric"
             maxLength={10}
             className="num w-full bg-transparent py-2 text-sm outline-none"
@@ -268,7 +283,7 @@ export function CartPanel({
             onChange={(e) => onCustomerMobile(e.target.value.replace(/\D/g, ''))}
           />
         </div>
-        <CustomerBox mobile={customerMobile} account={account} points={points} onPoints={setPoints} />
+        <CustomerBox mobile={customerMobile} account={account} points={points} onPoints={setPoints} onAdd={onAdd} />
         <OfferBox lines={lines} lookups={lookups} settings={settings} current={billDiscount} />
 
         {result ? (
@@ -330,6 +345,15 @@ export function CartPanel({
           </div>
         ) : null}
 
+        {total > 0 && byNote > 0 && note ? (
+          <div className="num space-y-0.5 rounded-lg bg-sky-50 p-2 text-xs text-sky-950 ring-1 ring-sky-200">
+            <div className="font-semibold">Exchange with credit note {note.no}</div>
+            <div className="flex justify-between"><span>New pairs</span><span>{formatINR(total)}</span></div>
+            <div className="flex justify-between"><span>Pairs brought back</span><span>−{formatINR(byNote)}</span></div>
+            <div className="flex justify-between font-semibold"><span>{due > 0 ? 'Customer pays the difference' : 'Nothing to pay'}</span><span>{formatINR(due)}</span></div>
+            {note.amount - note.used > byNote ? <div>{formatINR(note.amount - note.used - byNote)} stays on the credit note for later.</div> : null}
+          </div>
+        ) : null}
         {total > 0 && due !== total ? (
           <div className="flex justify-between text-sm font-semibold">
             <span>Left to pay</span>

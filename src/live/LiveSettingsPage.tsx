@@ -6,6 +6,7 @@ import { useData } from '../data/store';
 import { gstinCheckOk, isGstin } from '../domain/gstin';
 import { validateCodeWord } from '../domain/priceCode';
 import { rupees } from '../domain/money';
+import { PrintSettingsCard } from '../features/bills/PrintSettingsCard';
 import { Field, RupeeInput, inputClass } from '../features/stockin/Field';
 import { go } from '../lib/router';
 import { formatDateTime, isValidMobile } from '../lib/util';
@@ -25,6 +26,7 @@ export function LiveSettingsPage({ notify }: ModuleProps) {
     <Page icon={Cog} title="Settings">
       <Steps s={snapshot} />
       <Shop s={snapshot} notify={notify} />
+      <PrintSettingsCard notify={notify} />
       <People s={snapshot} notify={notify} />
       <Counters s={snapshot} notify={notify} />
       <Places s={snapshot} notify={notify} />
