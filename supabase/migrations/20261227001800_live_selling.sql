@@ -355,7 +355,9 @@ begin
       from public.sales_returns r where r.business_id = v_biz and (p_location is null or r.location_id = p_location) and r.returned_at >= v_from and r.returned_at < v_until),
     -- Cash put into or taken out of a drawer, with the account it was booked on.
     'cash', (select coalesce(jsonb_agg(jsonb_build_object('at', c.created_at, 'kind', c.kind, 'amount', c.amount, 'reason', c.reason, 'counter', d.name,
-        'account', (select l.account from public.voucher_lines l where l.voucher_id = c.voucher_id and l.account <> 'cash' order by abs(l.amount) desc, l.id limit 1)) order by c.created_at, c.id), '[]')
+        -- Money for an expense bill is the expense, not a payment to a vendor.
+        'account', coalesce((select e.account from public.vouchers v join public.expense_bills e on e.id = v.ref_id where v.id = c.voucher_id),
+          (select l.account from public.voucher_lines l where l.voucher_id = c.voucher_id and l.account <> 'cash' order by abs(l.amount) desc, l.id limit 1))) order by c.created_at, c.id), '[]')
       from public.cash_movements c join public.shifts s on s.id = c.shift_id join public.devices d on d.id = s.device_id
       where c.business_id = v_biz and (p_location is null or s.location_id = p_location) and c.created_at >= v_from and c.created_at < v_until),
     -- Udhaar paid back. Money that did not go through a drawer belongs to no store, so it is given only for all stores.

@@ -280,3 +280,29 @@ A running offer needs no approval at the counter. It is refused on a bill where 
 - The change history keeps names of deleted customers.
 
 **Open.** Not used on the real project yet. HSN codes and GST rates must be confirmed by a CA before filing.
+
+## 27. Reports from one set of rules (27 Dec 2026)
+
+**Decision.** Pair figures of every report come from `saleFacts()`. Long periods are added up by the server in `report_days()`, which repeats the rule in SQL; a test compares the two. A return counts on the day it came back. Sell-through is sold / (sold + left) since the start. Udhaar by age uses only the udhaar account.
+
+**Cost.** The same rule exists twice. Long periods take several requests and are refreshed by hand. Vendor performance, the purchase register and money received have no store filter.
+
+## 28. GST per number and closed months (27 Dec 2026)
+
+**Decision.** Credit counts in the month a bill enters the books. A return kept as filed overrides the books for carried credit, and later changes are shown. Closing a month closes all before it. The server refuses anything dated there, except papers from a counter that was offline: those keep their own day and are listed for the CA. A wrong expense bill is reversed on its own day, or today if that month is closed.
+
+**Cost.** GST papers are read from the start each time. **Open.** A real GSTR-2B file.
+
+## 29. Selling papers stay beside the bill (27 Dec 2026)
+
+**Decision.** Quotations (`QTN/…`), bill notes and collection notes have their own tables; `post_bill` is unchanged. A quotation moves no stock or money. It is billed at the lower of its price and today's, with the usual approval. A bill note is sent after its bill and never holds it back. The owner's first screen is one server function, and profit is sent only to the owner. On the day-end page, cash paid for an expense bill counts as that expense, not as a payment to a vendor.
+
+## 30. Past stock is added up, never stored (27 Dec 2026)
+
+**Decision.** Stock on a past day is added up from movements at each lot's present cost; differences with the books are shown by cause. Adjustments post to stock loss, other expense (samples) or capital (own use), and reverse once at the saved cost. An import is one lot, all or nothing.
+
+**Cost.** GST under section 17(5) is only a note for the CA. A higher MRP or floor waits until shifts are closed, because the server accepts from a counter only an old selling price, for 3 days.
+
+## 31. Brand is a list of its own (27 Dec 2026)
+
+**Decision.** `live_brands()` sends the brand of each design as a small list that is always loaded, because `shop_snapshot()` does not carry it and older apps depend on its shape.

@@ -12,21 +12,26 @@ Every module below works in the demo, with all data in one browser, and live on 
 
 | Group | Modules |
 | --- | --- |
-| Selling | Counter (scan or photo, approvals from a phone, cash, UPI, card, udhaar, credit notes, points, held bills), bills, exchange and return, offers, shift and cash |
-| Stock | Stock in, tags, stock by size, stock count, lot corrections, transfers between stores and godown, reorder suggestions |
+| Selling | Dashboard for the owner, counter (scan or photo, approvals from a phone, cash, UPI, card, udhaar, credit notes, points, held bills), bills, quotations, A4 and A5 GST invoices, exchange and return, offers, shift and cash, day end |
+| Stock | Stock in, tags, stock by size, item history, stock and its value on any day, adjustments, bulk price change, import from Excel, stock count, lot corrections, transfers between stores and godown, reorder suggestions, numbered vendor orders |
 | Orders and wholesale | Wholesale (price lists, orders in sets, cartons, part dispatch, GST invoice), wedding and custom orders, karigar job work and material, online catalog and orders |
-| People | Parties and udhaar, customers (sizes, points, consent, WhatsApp messages), staff (attendance, incentive, salary, advances) |
-| Money | Vendor payments and debit notes, accounts, GST |
-| Business | Reports, owner's phone, settings, backup |
+| People | Parties and udhaar, collections, customers (sizes, points, consent, WhatsApp messages), staff (attendance, incentive, salary, advances) |
+| Money | Vendor payments and debit notes, accounts, expense bills, GST for each number (GSTR-1, GSTR-3B, GSTR-2B matching, CA pack), closed months |
+| Business | 42 reports with Excel, CSV and print, owner's phone, settings, backup |
+
+- **Dashboard and selling papers**: the owner's login opens on today's sales, money, udhaar, vendor dues, stock and orders. A quotation becomes a bill at the counter, and any saved bill prints as an A4 or A5 GST invoice. Collections shows who to call. Day end puts one day on one page.
+- **Reports**: a searchable list on sales, stock, brands, vendors, staff, customers, dues and profit. Each has search, sort, Excel, CSV and print, with totals where they add up. Managers see no cost or profit.
+- **GST**: works for each GST number, with carried credit, registers, GSTR-2B matching and a CA pack in Excel. Expense bills carry their GST into the books. A filed month can be closed.
+- **Stock**: every pair's history, sizes across all places, and stock with its value on any past day beside the books. Damaged, lost or gifted pairs are adjusted without a count. Vendor orders show what is pending or late.
 
 The app opens and makes bills with no internet once it has been opened online (production build only).
 
 Not done:
 
-- **Supabase**: the live app is tested on a stand-in for Supabase with the real migrations. On the real project, billing and stock have been used; the modules of migrations 001000 to 001400 have not yet.
+- **Supabase**: the live app is tested on a stand-in for Supabase with the real migrations. On the real project, billing and stock have been used; the modules of migrations 001000 to 001400 are installed there and opened by the owner. Migrations 001500 to 001900 have not been run there yet.
 - **Outside accounts**: WhatsApp messages open in WhatsApp for a person to send; e-way bill numbers are typed in; there is no payment gateway.
-- **Government and Tally files**: the GSTR-1 JSON, e-invoice JSON and Tally XML are built from the published field lists but have not been tried in the GST offline tool, the e-invoice portal or Tally. GST on expenses and credit carried from last month are not counted. The CA must check every file.
-- **Smaller gaps**: a saved wholesale order cannot be edited (close it and make a new one); a wedding order is delivered in one go; account entries always get today's date; TDS is not handled; the backup file is not encrypted.
+- **Government and Tally files**: the GSTR-1 JSON, e-invoice JSON and Tally XML are built from the published field lists but have not been tried in the GST offline tool, the e-invoice portal or Tally. GSTR-2B matching has not been tried with a real file from the portal. The CA must check every file.
+- **Smaller gaps**: a saved wholesale order cannot be edited (close it and make a new one); a wedding order is delivered in one go; an import from Excel brings no opening balances; vendor orders carry no rate; there are no gift vouchers and no wholesale challan; TDS is not handled; the backup file is not encrypted.
 - **Space**: a browser gives about 5 MB, photos included. The Backup page shows how much is used.
 - **Hardware**: receipts and tags have not been printed on a real thermal printer, and no real scanner has been tried.
 
@@ -89,18 +94,18 @@ Every screen is connected:
 
 | Login | Screens |
 | --- | --- |
-| Counter (staff PINs) | Counter, shift, bills, returns, udhaar, stock, tags, customers, own attendance, wedding orders, online orders, asking for a transfer |
-| Manager's own login | Approvals, stock in, count, transfers, reorder, wholesale, wedding orders, karigar, online orders, customers, staff, returns, udhaar, vendor payments, reports without cost or profit |
-| Owner's own login | All of the manager's, and lot correction, offers, settings, salary terms, accounts, GST, backup |
+| Counter (staff PINs) | Counter, shift, bills, quotations, returns, udhaar, stock, tags, customers, own attendance, wedding orders, online orders, asking for a transfer |
+| Manager's own login | Approvals, stock in, count, transfers, reorder, wholesale, wedding orders, karigar, online orders, customers, staff, returns, udhaar, vendor payments, dashboard, collections, day end, stock adjustments, reports without cost or profit |
+| Owner's own login | All of the manager's, and lot correction, offers, price change, settings, salary terms, accounts, GST, backup |
 
-- New modules need migrations `20261227001000` to `20261227001400`. Until they are run, billing goes on and the new screens say what is missing.
+- New modules need migrations `20261227001000` to `20261227001900`. Until they are run, billing goes on and the new screens say what is missing.
 - Manager's login: Settings, Staff, "Give a login", then send the code. The manager opens the app, presses "I have a code from the owner", and chooses an e-mail and password. In Supabase, allow e-mail sign-ups and set the Site URL to the app's address.
 - Catalog link for customers: Online orders, "Catalog and link".
 - Before the first wholesale invoice or office delivery, the owner makes an office number series on that form. A retailer without a GSTIN needs a state in Parties.
 - Backup downloads everything the server has as one file, without PINs and logins. The app cannot put this file back.
-- With several GSTINs, the GST screen adds them together and warns not to file from it.
+- With several GSTINs, the GST screen shows and files each number by itself. Close a month after filing; only bills from a counter that was offline are still taken into it, and they are listed for the CA.
 
-How a module is connected: [docs/live-modules.md](docs/live-modules.md). Why: [docs/decisions.md](docs/decisions.md), entries 23 to 26.
+How a module is connected: [docs/live-modules.md](docs/live-modules.md). Why: [docs/decisions.md](docs/decisions.md), entries 23 to 31.
 
 For wholesale invoices, and bills made from a manager's own login, add one office invoice series: a row in `devices` with `approved = true` and no `auth_user_id`.
 

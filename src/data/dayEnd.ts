@@ -75,7 +75,10 @@ export function dayEndFrom(d: DataState, day: string, locationId = ''): DayEnd {
     bills: { total: add(good, (b) => b.total), roundOff: add(good, (b) => b.roundOff), cancelled: bills.length - good.length },
     returns: { count: returns.length, total: add(returns, (r) => r.total) },
     cash: !counter ? [] : d.cashMovements.filter((c) => inPeriod(c.at, p)).sort((a, b) => a.at.localeCompare(b.at)).map((c) => {
-      const account = vouchers.get(c.voucherId ?? '')?.lines.filter((l) => l.account !== 'cash').sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount))[0]?.account;
+      const paid = vouchers.get(c.voucherId ?? '');
+      // Money for an expense bill is the expense, not a payment to a vendor.
+      const bill = vouchers.get(paid?.refId ?? '')?.lines.find((l) => EXPENSE_ACCOUNTS.includes(l.account));
+      const account = bill?.account ?? paid?.lines.filter((l) => l.account !== 'cash').sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount))[0]?.account;
       return { at: c.at, kind: c.kind, amount: c.amount, reason: c.reason, counter: d.settings.seriesPrefix, ...(account ? { account } : {}) };
     }),
     collected,

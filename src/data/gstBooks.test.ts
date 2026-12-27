@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { readXlsx, toXlsx } from '../lib/xlsx';
 import { saveEntry } from './accounts';
+import { dayEndFrom, dayTotals } from './dayEnd';
 import { allVouchers } from './books';
 import { cancelExpenseBill, closeMonth, plainNo, reopenMonth, saveExpenseBill, useExpenses, type ExpenseInput } from './expenseBills';
 import { gstMonth, useCredit, type Heads } from './gst';
@@ -71,6 +72,12 @@ describe('GSTR-3B', () => {
     expect(x.cash).toEqual(h(300, 100, 0));
     expect(useCredit(h(0, 0, 100), h(80, 80, 0)).used).toMatchObject({ cgst: h(0, 0, 80), sgst: h(0, 0, 20) });
     expect(useCredit(h(100, 0, 0), h(0, 500, 0)).cash.cgst).toBe(100); // SGST never pays CGST
+  });
+
+  it('counts a bill paid from the drawer as an expense of the day', () => {
+    s().openShift(owner(), 500_000);
+    saveExpenseBill(expense({ billDate: today, day: today }), { how: 'cash' }, owner());
+    expect(dayTotals(dayEndFrom(s(), today)).expenses).toBe(118_000);
   });
 
   it('counts what is typed, and leaves out tax of another state', () => {
