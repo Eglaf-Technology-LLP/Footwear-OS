@@ -27,7 +27,8 @@ export function showCell(v: XCell, kind: XKind = 'text'): string {
   if (kind === 'money' && typeof v === 'number') return formatINR(v);
   if (kind === 'percent' && typeof v === 'number') return `${Math.round(v * 10) / 10}%`;
   if (kind === 'number' && typeof v === 'number') return v.toLocaleString('en-IN');
-  return kind === 'date' && typeof v === 'string' ? formatDate(`${v.slice(0, 10)}T12:00:00`) : String(v);
+  // The word Total may stand under a column of dates.
+  return kind === 'date' && typeof v === 'string' && /^\d{4}-\d\d-\d\d/.test(v) ? formatDate(`${v.slice(0, 10)}T12:00:00`) : String(v);
 }
 
 const compare = (a: XCell, b: XCell): number => {

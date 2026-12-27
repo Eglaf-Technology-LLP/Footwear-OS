@@ -64,7 +64,7 @@ export const GST: LiveModule<{ firms: PlaceAnswer[]; parties: PlaceAnswer[] }> =
     const firmId = s.locations.find((l) => l.id === state.settings.locationId)?.firm_id;
     const firm = a.firms.find((f) => f.id === firmId);
     useGst.setState({
-      places: { ...Object.fromEntries(a.parties.map((p) => [p.id, place(p)])), ...(firm ? { shop: place(firm, state.settings.address) } : {}) },
+      places: { ...Object.fromEntries([...a.parties, ...a.firms].map((p) => [p.id, place(p)])), ...(firm ? { shop: place(firm, state.settings.address) } : {}) },
     });
   },
 };

@@ -220,17 +220,24 @@ export interface SetOff {
   left: Heads;
 }
 
+/** used.igst.cgst: how much CGST was paid with IGST credit. */
+export type CreditUse = Record<keyof Heads, Heads>;
+
 /**
  * Input tax against output tax (CGST Act sections 49, 49A and rule 88A): IGST credit is used up first, on
- * IGST and then on either of the others; CGST and SGST credit never pay each other.
+ * IGST and then on either of the others; CGST and SGST credit never pay each other. After the IGST credit
+ * is used up, CGST or SGST credit may pay IGST in any order (GSTN advisory of 19 February 2026).
  */
-export function setOff(output: Heads, input: Heads): SetOff {
+export function useCredit(output: Heads, input: Heads): SetOff & { used: CreditUse } {
   const owe = { igst: Math.max(0, output.igst), cgst: Math.max(0, output.cgst), sgst: Math.max(0, output.sgst) };
   const have = { igst: Math.max(0, input.igst), cgst: Math.max(0, input.cgst), sgst: Math.max(0, input.sgst) };
+  const none = () => ({ cgst: 0, sgst: 0, igst: 0 });
+  const used: CreditUse = { igst: none(), cgst: none(), sgst: none() };
   const use = (credit: keyof Heads, head: keyof Heads, most = Infinity) => {
     const n = Math.min(have[credit], owe[head], most);
     have[credit] -= n;
     owe[head] -= n;
+    used[credit][head] += n;
   };
   use('igst', 'igst');
   // First where the shop's own CGST or SGST credit falls short, so the least money is paid.
@@ -242,7 +249,12 @@ export function setOff(output: Heads, input: Heads): SetOff {
   use('sgst', 'sgst');
   use('cgst', 'igst');
   use('sgst', 'igst');
-  return { cash: owe, left: have };
+  return { cash: owe, left: have, used };
+}
+
+export function setOff(output: Heads, input: Heads): SetOff {
+  const { cash, left } = useCredit(output, input);
+  return { cash, left };
 }
 
 /** GST on purchases less purchase returns, as posted in the books in this period. */
@@ -269,7 +281,8 @@ export function inputTax(vouchers: readonly Voucher[], d: Pick<DataState, 'parti
   return out;
 }
 
-export function gstMonth(d: DataState, month: string): GstMonth {
+/** credit: the input tax of one GST number, when the caller knows it. Otherwise it is read from the books in d. */
+export function gstMonth(d: DataState, month: string, credit?: Heads & { noGstin: Paise }): GstMonth {
   const p = monthPeriod(month);
   const designOf = designFinder(d);
   const billById = new Map(d.bills.map((b) => [b.id, b]));
@@ -299,7 +312,7 @@ export function gstMonth(d: DataState, month: string): GstMonth {
   const rateRows = [...rates.values()].sort((a, b) => a.rate - b.rate);
   const total = (pick: (r: TaxRow) => number) => rateRows.reduce((a, r) => a + pick(r), 0);
   const output = { taxable: total((r) => r.taxable), cgst: total((r) => r.cgst), sgst: total((r) => r.sgst), igst: total((r) => r.igst) };
-  const { noGstin, ...input } = inputTax(allVouchers(d), d, p);
+  const { noGstin, ...input } = credit ?? inputTax(allVouchers(d), d, p);
 
   const invoiceSeries = documentSeries(inMonth.map((b) => ({ no: b.billNo, cancelled: b.status === 'cancelled' })), 'invoice');
   const noteSeries = documentSeries(returns.map((r) => ({ no: r.returnNo, cancelled: false })), 'credit_note');

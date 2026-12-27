@@ -7,12 +7,15 @@ import type { Voucher } from '../../domain/ledger';
 import { Loaded, useBooks } from '../../live/period';
 import { BankTab } from './BankTab';
 import { DayBook, LedgerTab } from './BooksTabs';
+import { CloseTab } from './CloseTab';
 import { EntryTab } from './EntryTab';
+import { ExpenseTab } from './ExpenseTab';
 import { BalanceTab, ProfitTab, TrialTab } from './StatementTabs';
 import { TallyTab } from './TallyTab';
 
 const TABS = [
   { id: 'entry', label: 'New entry' },
+  { id: 'expenses', label: 'Expense bills' },
   { id: 'day', label: 'Day book' },
   { id: 'cash', label: 'Cash book' },
   { id: 'bank', label: 'Bank book' },
@@ -22,6 +25,7 @@ const TABS = [
   { id: 'balance', label: 'Balance sheet' },
   { id: 'match', label: 'Match bank' },
   { id: 'tally', label: 'Tally file' },
+  { id: 'close', label: 'Close a month' },
 ] as const;
 type TabId = (typeof TABS)[number]['id'];
 
@@ -29,7 +33,7 @@ export function AccountsPage({ notify }: ModuleProps) {
   const [tab, setTab] = useState<TabId>('entry');
   const [period, setPeriod] = useState(() => quickPeriod('month'));
   const ok = periodError(period) === null;
-  const dated = tab !== 'entry' && tab !== 'match';
+  const dated = !['entry', 'expenses', 'match', 'close'].includes(tab);
   const view = useBooks(ok && dated ? period : null);
 
   return (
@@ -37,6 +41,8 @@ export function AccountsPage({ notify }: ModuleProps) {
       <Tabs value={tab} options={TABS} onChange={setTab} />
       {dated ? <PeriodPicker value={period} onChange={setPeriod} /> : null}
       {tab === 'entry' ? <EntryTab notify={notify} /> : null}
+      {tab === 'expenses' ? <ExpenseTab notify={notify} /> : null}
+      {tab === 'close' ? <CloseTab notify={notify} /> : null}
       {tab === 'match' ? <BankTab notify={notify} /> : null}
       {ok && dated ? (
         <Loaded view={view}>

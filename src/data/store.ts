@@ -11,6 +11,7 @@ import { DEMO_LOCATIONS, DEMO_PARTIES, DEMO_SETTINGS, DEMO_STAFF, buildDemoData 
 import { planCount, type CountInput, type CountRows } from './count';
 import { planLotCorrection, type LotEdit } from './lotCorrection';
 import { LIVE, storageName } from './mode';
+import { isClosed, needOpen } from './monthLock';
 import { MAIN_LOCATION, findOpenShift, keptByBatch, shiftFigures, stockByBatch } from './selectors';
 import { emptyDraft, planPurchase, purchasesFromBatches, type PurchaseDraft, type ReceiveInput } from './purchase';
 import type {
@@ -65,6 +66,8 @@ export interface MoneyInput {
   /** Cash that did not pass through the counter drawer (the owner paid from home). */
   outsideDrawer?: boolean;
   refId?: string;
+  /** For an entry of an older day. Missing: now. */
+  at?: string;
 }
 
 export interface ReturnInput {
@@ -116,7 +119,7 @@ export interface DataState {
   /** Receipt, payment or expense: into the books and, for cash, into the open shift's drawer. */
   recordMoney: (input: MoneyInput) => Voucher;
   /** A journal entry with no cash in it. Must balance. */
-  postVoucher: (voucher: Omit<Voucher, 'id' | 'at'>) => Voucher;
+  postVoucher: (voucher: Omit<Voucher, 'id' | 'at'> & { id?: string; at?: string }) => Voucher;
   /** Moves pairs. Every row needs its place; use for transfers, vendor returns and similar. */
   addMovements: (rows: Omit<StockMovement, 'id' | 'at'>[], text: string, staffId: string) => void;
   saveReturn: (input: ReturnInput) => { ret: SalesReturn; note?: CreditNote };
@@ -262,7 +265,8 @@ export const useData = create<DataState>()(
           }
         }
         const id = uid();
-        const at = nowIso();
+        const at = input.at ?? nowIso();
+        needOpen(at, 'This entry');
         const sign = input.direction === 'in' ? 1 : -1;
         const voucher: Voucher = {
           id, at, staffId: input.staffId, text: input.text,
@@ -292,7 +296,8 @@ export const useData = create<DataState>()(
       postVoucher: (input) => {
         const s = get();
         assertBalanced(input);
-        const voucher: Voucher = { ...input, id: uid(), at: nowIso() };
+        const voucher: Voucher = { ...input, id: input.id ?? uid(), at: input.at ?? nowIso() };
+        needOpen(voucher.at, 'This entry');
         commit({ vouchers: [voucher, ...s.vouchers] });
         return voucher;
       },
@@ -567,6 +572,7 @@ export const useData = create<DataState>()(
         if (bill.status === 'cancelled') throw new Error('Bill is already cancelled');
         if (get().salesReturns.some((r) => r.billId === billId)) throw new Error('Pairs of this bill were already returned, so it cannot be cancelled');
         if (reason.trim().length < 3) throw new Error('Give a reason for cancelling');
+        if (isClosed(bill.billedAt)) throw new Error(`Bill ${bill.billNo} is of a month that is closed. Take the pairs back as a return instead.`);
         const at = nowIso();
         const moves: StockMovement[] = bill.lines.map((l) => ({
           id: uid(),

@@ -4,7 +4,7 @@ import { Card, attempt, useChange, useMe, type Notify } from '../../components/k
 import { ENTRY_KINDS, drawerCash, saveEntry, sortCash, unsortedCash, type EntryKind, type EntryMode } from '../../data/accounts';
 import { useAccounts } from '../../data/accountsStore';
 import { LIVE } from '../../data/mode';
-import { parseRupees } from '../../data/purchase';
+import { localDay, parseRupees } from '../../data/purchase';
 import { useData } from '../../data/store';
 import { ACCOUNTS, type AccountId } from '../../domain/ledger';
 import { formatINR } from '../../domain/money';
@@ -29,6 +29,7 @@ export function EntryTab({ notify }: { notify: Notify }) {
   const [mode, setMode] = useState<EntryMode>('drawer');
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState('');
+  const [day, setDay] = useState(() => localDay());
   const [headings, setHeadings] = useState<Record<string, AccountId>>({});
   const info = ENTRY_KINDS[kind];
   const comesIn = info.direction === 'in';
@@ -39,10 +40,11 @@ export function EntryTab({ notify }: { notify: Notify }) {
   const drawer = LIVE ? (desk?.drawers.find((d) => d.deviceId === counter.deviceId)?.cash ?? null) : drawerCash(data);
   const unsorted = LIVE ? (desk?.unsorted ?? []) : unsortedCash(data);
 
+  const older = day === localDay() ? {} : { day };
   const saveLive = () =>
     void run(async () => {
       const how = modeShown === 'drawer' ? 'cash' : modeShown === 'outside' ? 'home' : 'upi';
-      await live.saveEntry({ kind, amount: parseRupees(amount), note, pay: { how, deviceId: counter.deviceId } });
+      await live.saveEntry({ kind, amount: parseRupees(amount), note, pay: { how, deviceId: counter.deviceId }, ...older });
       setAmount('');
       setNote('');
       return `${info.label} saved`;
@@ -53,7 +55,7 @@ export function EntryTab({ notify }: { notify: Notify }) {
   };
   const save = () =>
     attempt(notify, () => {
-      saveEntry({ kind, mode: modeShown, amount: parseRupees(amount), note }, me.id);
+      saveEntry({ kind, mode: modeShown, amount: parseRupees(amount), note, ...older }, me.id);
       setAmount('');
       setNote('');
       return `${info.label} saved`;
@@ -94,9 +96,12 @@ export function EntryTab({ notify }: { notify: Notify }) {
           <Field label="Note">
             <input className={inputClass} value={note} maxLength={120} onChange={(e) => setNote(e.target.value)} placeholder="December rent, bill 4521…" />
           </Field>
+          <Field label="Date" hint={day === localDay() ? undefined : modeShown === 'drawer' ? 'The drawer moves today. For an older day choose another way of paying.' : 'This entry goes into an older day.'}>
+            <input type="date" className={inputClass} value={day} max={localDay()} onChange={(e) => e.target.value && setDay(e.target.value)} />
+          </Field>
           <div className="sm:col-span-2">
             <Button type="submit" tone="primary" disabled={busy}>Save entry</Button>
-            <p className="mt-2 text-xs text-slate-500">The entry gets today's date. A wrong entry is reversed in the Day book, never deleted. Salary, karigar and vendor payments have their own pages.</p>
+            <p className="mt-2 text-xs text-slate-500">A wrong entry is reversed in the Day book, never deleted. A bill with GST goes under Expense bills. Salary, karigar and vendor payments have their own pages.</p>
           </div>
         </form>
       </Card>

@@ -12,7 +12,7 @@ import type { AccountId } from '../../domain/ledger';
 import { formatINR, type Paise } from '../../domain/money';
 import { theEngine } from '../account';
 import { ServerError, type Api } from '../api';
-import { useLive } from '../engine';
+import { OLD_DATABASE, useLive } from '../engine';
 import { booksOf, bounds, canShow, papersOf, type BooksAnswer, type PapersAnswer } from '../papers';
 import { noteNo } from '../modules/money';
 
@@ -22,16 +22,17 @@ import { noteNo } from '../modules/money';
 export interface OfficePay extends Pay {
   deviceId: string;
 }
-const payOf = (pay: OfficePay) => ({
+export const payOf = (pay: OfficePay) => ({
   how: pay.how, reference: pay.reference?.trim() || null, shift_id: pay.how === 'cash' ? (theEngine().openShift(pay.deviceId) ?? null) : null,
 });
 
 /** kind starts the name of the try: the same amount may honestly be paid twice (see Engine.direct). */
-const saveMoney = (kind: string, input: { amount: Paise | null; pay: OfficePay; [more: string]: unknown }, check?: (id: string) => void) =>
-  theEngine().post(`money ${kind}`, input, (api, id, s) => {
+const saveMoney = (kind: string, input: { amount: Paise | null; pay: OfficePay; [more: string]: unknown }, check?: (id: string) => void, day?: string) =>
+  theEngine().post(`money ${kind}`, day ? { ...input, day } : input, (api, id, s) => {
     check?.(id);
     const { pay, ...rest } = input;
-    return api.call('save_money', { p: { ...rest, id, business_id: s.business.id, kind, pay: payOf(pay) } });
+    const p = { ...rest, id, business_id: s.business.id, kind, pay: payOf(pay) };
+    return day ? api.call('save_money_on', { p, p_day: day }) : api.call('save_money', { p });
   });
 
 // ------------------------------------------------------------------------------- vendors
@@ -73,12 +74,15 @@ export async function returnToVendor(input: { purchaseId: string; lines: { batch
 
 // ------------------------------------------------------------------------------- accounts
 
-export const saveEntry = async (input: { kind: EntryKind; amount: Paise | null; pay: OfficePay; note: string }): Promise<void> =>
-  void (await saveMoney(input.kind, { amount: input.amount, pay: input.pay, note: input.note.trim() || null }));
+/** day: only for an older day than today. */
+export const saveEntry = async (input: { kind: EntryKind; amount: Paise | null; pay: OfficePay; note: string; day?: string }): Promise<void> =>
+  void (await saveMoney(input.kind, { amount: input.amount, pay: input.pay, note: input.note.trim() || null }, undefined, input.day).catch((e: unknown) => {
+    throw input.day && e instanceof ServerError && e.code === 'PGRST202' ? new Error(OLD_DATABASE) : e;
+  }));
 
 /** Work whose answer was lost. Doing it again is refused as "already", which then means that it was saved. */
 const lost = new Set<string>();
-async function onlyOnce(key: string, already: string, typed: object, send: (api: Api) => Promise<unknown>): Promise<void> {
+export async function onlyOnce(key: string, already: string, typed: object, send: (api: Api) => Promise<unknown>): Promise<void> {
   await theEngine().post(key, typed, async (api) => {
     try {
       await send(api);
@@ -116,11 +120,11 @@ const placeRow = (p: Place) => {
   return { address: p.address.trim() || null, city: p.city.trim() || null, pin_code: p.pin || null };
 };
 
-/** Addresses for the next e-invoice. shop goes to our own firm. */
-export async function savePlaces(shop: Place | null, buyer: { id: string; place: Place } | null): Promise<void> {
+/** Addresses for the next e-invoice. shop goes to our own firm; without firmId, that of the place chosen in Settings. */
+export async function savePlaces(shop: Place | null, buyer: { id: string; place: Place } | null, firmId?: string): Promise<void> {
   const [ours, theirs] = [shop && placeRow(shop), buyer && placeRow(buyer.place)];
   await theEngine().change(async (api, s) => {
-    const firm = s.locations.find((l) => l.id === useData.getState().settings.locationId)?.firm_id;
+    const firm = firmId ?? s.locations.find((l) => l.id === useData.getState().settings.locationId)?.firm_id;
     if (ours && firm) await api.update('firms', firm, ours);
     if (theirs && buyer) await api.update('parties', buyer.id, theirs);
   });
