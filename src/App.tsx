@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Footprints, LayoutDashboard, RefreshCw, RotateCcw, Wifi, WifiOff } from 'lucide-react';
+import { LookPicker } from './components/LookPicker';
 import { PinPad } from './components/PinPad';
 import { StaffBadge, Toast } from './components/ui';
 import { CAN_LEAVE_DEMO, LIVE, openMode } from './data/mode';
@@ -26,6 +27,9 @@ import { StockPage } from './features/stock/StockPage';
 import { BillsPage } from './features/bills/BillsPage';
 
 const NAV = PINNED.flatMap((route) => MODULES.filter((m) => m.route === route));
+
+const railItem = (on: boolean) =>
+  `relative flex min-w-17 shrink-0 flex-col items-center gap-1 rounded-xl px-1.5 py-2 text-center text-[11px] leading-tight font-medium transition ${on ? 'bg-brand-700 text-white [&>svg]:text-accent' : 'text-brand-100 hover:bg-brand-800'}`;
 
 type ToastState = { message: string; tone: 'info' | 'warn' | 'error'; key: number } | null;
 
@@ -135,57 +139,50 @@ export function App() {
   if (route === 'catalog') return <CatalogPage />;
 
   return (
-    <div className="flex h-full flex-col">
-      <header className="flex h-14 shrink-0 items-center gap-3 border-b border-slate-200 bg-white px-3">
-        <div className="flex items-center gap-2 pr-2">
-          <div className="rounded-lg bg-indigo-600 p-1.5 text-white">
-            <Footprints size={18} />
-          </div>
-          <div className="hidden leading-tight md:block">
-            <div className="text-sm font-semibold">{settings.businessName}</div>
-            <div className="text-[11px] text-slate-500">
+    <div className="flex h-full flex-col sm:flex-row">
+      {/* One menu: a rail on a computer, a bar under the thumb on a phone. */}
+      <nav className="order-last flex shrink-0 gap-1 overflow-x-auto bg-brand-900 p-1.5 sm:order-first sm:w-24 sm:flex-col sm:overflow-x-hidden sm:overflow-y-auto sm:p-2">
+        <div className="mb-2 hidden justify-center py-1.5 sm:flex">
+          <span className="rounded-2xl bg-accent p-2.5 text-brand-950"><Footprints size={22} /></span>
+        </div>
+        {NAV.filter((m) => (!LIVE || liveRoutes(counter).includes(m.route)) && (!active || m.roles.includes(active.role)) && !(live && active && !isSenior && m.route === 'owner')).map(({ route: r, label, icon: Icon }) => (
+          <button
+            key={r}
+            type="button"
+            onClick={() => {
+              setTagLot(null);
+              go(r);
+            }}
+            {...(route === r || (r === 'stock' && route === 'count') ? { 'aria-current': 'page' as const } : {})}
+            className={railItem(route === r || (r === 'stock' && route === 'count'))}
+          >
+            <Icon size={20} />
+            <span>{label}</span>
+            {r === 'owner' && pendingApprovals > 0 ? (
+              <span className="num absolute top-1 right-2 rounded-full bg-rose-600 px-1.5 text-[11px] font-bold text-white">
+                {pendingApprovals}
+              </span>
+            ) : null}
+          </button>
+        ))}
+        <button type="button" onClick={() => go('menu')} className={railItem(route === 'menu' || Boolean(current?.Component && !PINNED.includes(route)))}>
+          <LayoutDashboard size={20} />
+          <span>All</span>
+        </button>
+      </nav>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <header className="flex h-14 shrink-0 items-center gap-3 border-b border-slate-200 bg-white px-4">
+        <div className="flex min-w-0 flex-1 items-center gap-2 pr-2">
+          <div className="min-w-16 leading-tight">
+            <div className="truncate text-base font-bold">{settings.businessName}</div>
+            <div className="truncate text-xs text-slate-500">
               {settings.storeName}{settings.seriesPrefix ? ` · counter ${settings.seriesPrefix}` : ''}
             </div>
           </div>
         </div>
-        <button type="button" onClick={() => go('menu')} aria-label="All modules" className="rounded-lg bg-slate-100 p-2 text-slate-700 sm:hidden">
-          <LayoutDashboard size={16} />
-        </button>
-        <nav className="flex min-w-0 flex-1 gap-1 overflow-x-auto">
-          {NAV.filter((m) => (!LIVE || liveRoutes(counter).includes(m.route)) && (!active || m.roles.includes(active.role)) && !(live && active && !isSenior && m.route === 'owner')).map(({ route: r, label, icon: Icon }) => (
-            <button
-              key={r}
-              type="button"
-              onClick={() => {
-                setTagLot(null);
-                go(r);
-              }}
-              className={`relative inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-medium ${
-                route === r || (r === 'stock' && route === 'count') ? 'bg-indigo-50 text-indigo-700' : 'text-slate-600 hover:bg-slate-100'
-              }`}
-            >
-              <Icon size={16} />
-              <span className="hidden sm:inline">{label}</span>
-              {r === 'owner' && pendingApprovals > 0 ? (
-                <span className="num absolute -top-0.5 -right-0.5 rounded-full bg-rose-600 px-1.5 text-[10px] font-bold text-white">
-                  {pendingApprovals}
-                </span>
-              ) : null}
-            </button>
-          ))}
-          <button
-            type="button"
-            onClick={() => go('menu')}
-            className={`hidden shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-medium sm:inline-flex ${
-              route === 'menu' || (current?.Component && !PINNED.includes(route)) ? 'bg-indigo-50 text-indigo-700' : 'text-slate-600 hover:bg-slate-100'
-            }`}
-          >
-            <LayoutDashboard size={16} />
-            All
-          </button>
-        </nav>
+        <LookPicker />
         {LIVE ? <SyncBadge /> : null}
-        {CAN_LEAVE_DEMO ? <button type="button" onClick={() => openMode('live')} className="shrink-0 rounded-lg px-2 py-1.5 text-xs font-medium text-indigo-700 hover:bg-indigo-50">Leave demo</button> : null}
+        {CAN_LEAVE_DEMO ? <button type="button" onClick={() => openMode('live')} className="shrink-0 rounded-lg px-2 py-1.5 text-xs font-medium text-brand-700 hover:bg-brand-50">Leave demo</button> : null}
         {live ? null : <button
           type="button"
           onClick={() => setOnline(!online)}
@@ -205,7 +202,7 @@ export function App() {
         {live ? null : <button
           type="button"
           onClick={doReset}
-          className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+          className="rounded-lg p-1.5 text-slate-400 max-sm:hidden hover:bg-slate-100 hover:text-slate-700"
           title="Reset demo data"
           aria-label="Reset demo data"
         >
@@ -243,6 +240,7 @@ export function App() {
         ) : null}
         {route === 'bills' ? <BillsPage notify={notify} /> : null}
       </main>
+      </div>
 
       {needsPin ? (
         <PinPad title="Who is at the counter?" subtitle={LIVE && !staff.some((s) => !s.inactive && pins.includes(s.id)) ? 'Nobody has a PIN yet. The owner sets PINs in Settings on their own phone.' : 'Enter your 4-digit PIN'} onSubmit={onPin} {...(settings.hidePins ? {} : { hintStaff: staff.filter((s) => !s.inactive) })} />

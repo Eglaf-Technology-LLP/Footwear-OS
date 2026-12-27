@@ -43,7 +43,7 @@ export function OffersPage({ notify }: ModuleProps) {
         keyOf={(o) => o.id}
         empty="No offers yet."
         columns={[
-          { head: 'Offer', cell: (o) => <button type="button" className="font-medium text-indigo-700 hover:underline" onClick={() => setEditing(o)}>{o.name}</button> },
+          { head: 'Offer', cell: (o) => <button type="button" className="font-medium text-brand-700 hover:underline" onClick={() => setEditing(o)}>{o.name}</button> },
           { head: 'What', cell: describe },
           { head: 'On', cell: (o) => (o.categories.length ? o.categories.join(', ') : 'Everything') },
           { head: 'Dates', cell: (o) => `${o.from} to ${o.to}` },

@@ -82,8 +82,8 @@ export function BillsPage({ notify }: { notify: Notify }) {
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto max-w-6xl p-4">
-        <h1 className="flex items-center gap-2 text-xl font-semibold">
-          <ReceiptText size={22} /> Bills
+        <h1 className="flex items-center gap-2.5 text-2xl font-bold tracking-tight">
+          <span className="rounded-xl bg-brand-100 p-2 text-brand-700"><ReceiptText size={20} /></span> Bills
         </h1>
         <p className="text-sm text-slate-500">
           Every bill stays on record. Cancelling needs the owner's or a manager's approval from the phone.
@@ -119,7 +119,7 @@ export function BillsPage({ notify }: { notify: Notify }) {
                 return (
                   <tr key={b.id} className={`border-t border-slate-100 ${b.status === 'cancelled' ? 'bg-rose-50/50' : ''}`}>
                     <td className="num px-3 py-2">
-                      <button type="button" className="font-medium text-indigo-700 hover:underline" onClick={() => setViewing(b)}>
+                      <button type="button" className="font-medium text-brand-700 hover:underline" onClick={() => setViewing(b)}>
                         {b.billNo}
                       </button>
                     </td>
@@ -203,7 +203,7 @@ export function BillsPage({ notify }: { notify: Notify }) {
           <input
             id="cancel-reason"
             autoFocus
-            className="mt-1 w-full rounded-xl px-3 py-2 ring-1 ring-slate-300 outline-none focus:ring-indigo-500"
+            className="mt-1 w-full rounded-xl px-3 py-2 ring-1 ring-slate-300 outline-none focus:ring-brand-500"
             placeholder="Wrong size billed, customer returned at the counter…"
             value={reason}
             onChange={(e) => setReason(e.target.value)}

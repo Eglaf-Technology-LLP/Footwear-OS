@@ -196,7 +196,7 @@ function Past({ list }: { list: readonly PriceChange[] }) {
       {list.length === 0 ? <p className="text-sm text-slate-500">None yet.</p> : (
         <ul className="space-y-1 text-sm">
           {list.map((c) => (
-            <li key={c.id}><button type="button" className="text-left text-indigo-700 hover:underline" onClick={() => setOpen(c)}>{formatDateTime(c.at)}, {staff.find((s) => s.id === c.staffId)?.name}: {c.note} ({c.lines.length} sizes)</button></li>
+            <li key={c.id}><button type="button" className="text-left text-brand-700 hover:underline" onClick={() => setOpen(c)}>{formatDateTime(c.at)}, {staff.find((s) => s.id === c.staffId)?.name}: {c.note} ({c.lines.length} sizes)</button></li>
           ))}
         </ul>
       )}

@@ -108,7 +108,7 @@ export function SettingsPage({ notify }: ModuleProps) {
           keyOf={(s) => s.id}
           empty="No staff"
           columns={[
-            { head: 'Name', cell: (s) => <button type="button" className="font-medium text-indigo-700 hover:underline" onClick={() => setPerson(s)}>{s.name}</button> },
+            { head: 'Name', cell: (s) => <button type="button" className="font-medium text-brand-700 hover:underline" onClick={() => setPerson(s)}>{s.name}</button> },
             { head: 'Work', cell: (s) => s.role },
             { head: 'Discount limit', right: true, cell: (s) => `${s.maxDiscountPercent}%` },
             { head: 'Status', cell: (s) => (s.inactive ? 'Left' : 'Working') },

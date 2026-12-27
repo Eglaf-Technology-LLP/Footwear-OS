@@ -84,7 +84,7 @@ function Bar({ sales, target }: { sales: number; target: number }) {
   const pct = Math.max(0, Math.floor((sales * 100) / target));
   return (
     <div>
-      <div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className={`h-full ${pct >= 100 ? 'bg-emerald-500' : 'bg-indigo-500'}`} style={{ width: `${Math.min(100, pct)}%` }} /></div>
+      <div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className={`h-full ${pct >= 100 ? 'bg-emerald-500' : 'bg-brand-500'}`} style={{ width: `${Math.min(100, pct)}%` }} /></div>
       <p className="num mt-1 text-xs text-slate-600">{pct}% of {formatINR(target, true)}{sales < target ? `, ${formatINR(target - sales, true)} to go` : ', target reached'}</p>
     </div>
   );

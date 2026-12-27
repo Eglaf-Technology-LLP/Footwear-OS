@@ -112,7 +112,7 @@ function OrderCard({ view, onOpen }: { view: OrderView; onOpen: () => void }) {
   const { order, stage, money, alert } = view;
   const waiting = stage === 'booked' && !priceSettled(order);
   return (
-    <button type="button" onClick={onOpen} className={`block w-full rounded-xl bg-white p-3 text-left ring-1 hover:ring-indigo-400 ${alert?.level === 'late' ? 'ring-rose-300' : 'ring-slate-200'}`}>
+    <button type="button" onClick={onOpen} className={`block w-full rounded-xl bg-white p-3 text-left ring-1 hover:ring-brand-400 ${alert?.level === 'late' ? 'ring-rose-300' : 'ring-slate-200'}`}>
       <span className="flex items-baseline justify-between gap-2">
         <b className="truncate text-sm">{view.customer}</b>
         <span className="num shrink-0 text-xs text-slate-500">{orderNo(order)}</span>

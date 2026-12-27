@@ -119,8 +119,8 @@ export function CountPage({ notify }: { notify: Notify }) {
     <div className="h-full overflow-y-auto">
       <div className="mx-auto max-w-5xl space-y-3 p-4">
         <div>
-          <h1 className="flex items-center gap-2 text-xl font-semibold">
-            <ClipboardCheck size={22} /> Count stock
+          <h1 className="flex items-center gap-2.5 text-2xl font-bold tracking-tight">
+            <span className="rounded-xl bg-brand-100 p-2 text-brand-700"><ClipboardCheck size={20} /></span> Count stock
           </h1>
           <p className="text-sm text-slate-500">
             Scan each tag, or type the pairs on the shelf. Type 0 when a size has none; a size left empty is not counted and does not change.
@@ -129,7 +129,7 @@ export function CountPage({ notify }: { notify: Notify }) {
         </div>
 
         <div className="sticky top-0 z-10 space-y-2 bg-slate-100 py-2">
-          <div className="flex items-center gap-2 rounded-2xl bg-white px-3 ring-1 ring-slate-200 focus-within:ring-2 focus-within:ring-indigo-500">
+          <div className="flex items-center gap-2 rounded-2xl bg-white px-3 ring-1 ring-slate-200 focus-within:ring-2 focus-within:ring-brand-500">
             <Search size={18} className="text-slate-400" />
             <input
               className="w-full bg-transparent py-3 text-base outline-none"
@@ -154,7 +154,7 @@ export function CountPage({ notify }: { notify: Notify }) {
                 aria-pressed={category === c.id}
                 onClick={() => setCategory(c.id)}
                 className={`rounded-full px-3 py-1 text-sm font-medium ${
-                  category === c.id ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50'
+                  category === c.id ? 'bg-brand-800 text-white' : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50'
                 }`}
               >
                 {c.label}
@@ -214,7 +214,7 @@ export function CountPage({ notify }: { notify: Notify }) {
                             aria-label={`Counted size ${v.size}${v.colour ? ` ${v.colour}` : ''}`}
                             inputMode="numeric"
                             autoComplete="off"
-                            className={`num w-full rounded-lg px-1 py-2 text-center text-base font-semibold ring-1 outline-none focus:ring-2 focus:ring-indigo-500 ${
+                            className={`num w-full rounded-lg px-1 py-2 text-center text-base font-semibold ring-1 outline-none focus:ring-2 focus:ring-brand-500 ${
                               row ? 'bg-emerald-50 ring-emerald-300' : 'bg-white ring-slate-300'
                             }`}
                             value={row ? String(row.count) : ''}

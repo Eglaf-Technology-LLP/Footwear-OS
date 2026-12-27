@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CircleAlert, Gauge } from 'lucide-react';
+import { CircleAlert, Footprints, Gauge } from 'lucide-react';
 import { useMe } from '../../components/kit';
 import { allVouchers } from '../../data/books';
 import { partyBooks, useKarigar } from '../../data/karigarStore';
@@ -21,7 +21,7 @@ import { useLive } from '../../live/engine';
 import { liveRoutes } from '../../live/routes';
 import { ModuleGate } from '../../live/ModuleGate';
 import { useOutbox, waiting } from '../../live/outbox';
-import { MODULES } from '../../modules';
+import { GROUP_LOOK, MODULES } from '../../modules';
 import { MenuLists } from '../menu/MenuPage';
 
 /** The first thing an owner or a manager sees on their own login: how the shop stands, and what waits for them. */
@@ -31,7 +31,7 @@ export function HomePage() {
     <div className="h-full overflow-y-auto">
       <div className="mx-auto max-w-6xl space-y-5 p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="flex items-center gap-2 text-xl font-semibold"><Gauge size={22} /> Shop today, {formatDate(new Date().toISOString())}</h2>
+          <h2 className="flex items-center gap-2.5 text-2xl font-bold tracking-tight"><span className="rounded-xl bg-brand-100 p-2 text-brand-700"><Gauge size={20} /></span> Shop today, {formatDate(new Date().toISOString())}</h2>
           <a href="#everything" onClick={(e) => { e.preventDefault(); document.getElementById('everything')?.scrollIntoView({ behavior: 'smooth' }); }} className="rounded-xl bg-white px-3.5 py-2 text-sm font-medium ring-1 ring-slate-300 hover:bg-slate-50">All screens</a>
         </div>
         {LIVE ? <ModuleGate route="home"><LiveDesk owner={me.role === 'owner'} /></ModuleGate> : <DemoDesk owner={me.role === 'owner'} />}
@@ -96,17 +96,30 @@ function useOpen(): (route: string) => (() => void) | undefined {
   };
 }
 
-function Tile({ label, value, hint, tone, route }: { label: string; value: string; hint?: string | undefined; tone?: 'good' | 'bad' | undefined; route: string }) {
+function Tile({ label, value, hint, tone, route, hero = false, wide = false }: { label: string; value: string; hint?: string | undefined; tone?: 'good' | 'bad' | undefined; route: string; hero?: boolean; wide?: boolean }) {
   const open = useOpen()(route);
-  const inside = (
+  const module = MODULES.find((m) => m.route === route);
+  const inside = hero ? (
     <>
-      <span className="block text-xs font-medium text-slate-500">{label}</span>
-      <span className={`num mt-0.5 block text-xl font-semibold ${tone === 'bad' ? 'text-rose-700' : tone === 'good' ? 'text-emerald-700' : 'text-slate-900'}`}>{value}</span>
+      <span className="block text-sm font-medium text-brand-100">{label}</span>
+      <span className="num mt-1 block text-4xl font-bold tracking-tight">{value}</span>
+      {hint ? <span className="mt-auto block pt-3 text-sm text-brand-100">{hint}</span> : null}
+      <Footprints size={132} strokeWidth={1} aria-hidden className="pointer-events-none absolute -right-4 -bottom-6 -rotate-12 text-brand-600" />
+    </>
+  ) : (
+    <>
+      <span className="flex w-full items-start justify-between gap-2 text-xs font-medium text-slate-500">
+        {label}
+        {module ? <span className={`-mt-0.5 -mr-0.5 shrink-0 rounded-lg p-1.5 ${GROUP_LOOK[module.group]}`}><module.icon size={14} /></span> : null}
+      </span>
+      <span className={`num mt-0.5 block text-xl font-bold ${tone === 'bad' ? 'text-rose-700' : tone === 'good' ? 'text-emerald-700' : 'text-slate-900'}`}>{value}</span>
       {hint ? <span className="mt-0.5 block text-xs text-slate-500">{hint}</span> : null}
     </>
   );
-  const look = 'flex w-full flex-col items-start rounded-2xl bg-white p-3 text-left ring-1 ring-slate-200';
-  return open ? <button type="button" onClick={open} className={`${look} hover:ring-indigo-400`}>{inside}</button> : <div className={look}>{inside}</div>;
+  const look = hero
+    ? 'relative isolate col-span-2 flex w-full flex-col items-start overflow-hidden rounded-3xl bg-brand-800 p-5 text-left text-white lg:row-span-2 [&>span]:relative [&>span]:z-10'
+    : `flex w-full flex-col items-start rounded-2xl bg-white p-3 text-left ring-1 ring-slate-200 ${wide ? 'col-span-2 sm:col-span-1 lg:col-span-2' : ''}`;
+  return open ? <button type="button" onClick={open} className={`${look} transition ${hero ? 'hover:bg-brand-900' : 'hover:shadow-md hover:ring-brand-400'}`}>{inside}</button> : <div className={look}>{inside}</div>;
 }
 
 const against = (now: number, before: number, when: string) => {
@@ -140,10 +153,10 @@ export function DeskView({ d, owner }: { d: Desk; owner: boolean }) {
           </ul>
         </section>
       ) : null}
-      <Group name="Sales">
-        <Tile label="Sold today, less returns" value={money(d.today.sales)} hint={ofSales(d.today)} route="day-end" />
+      <Group name="Sales" five>
+        <Tile label="Sold today, less returns" value={money(d.today.sales)} hint={ofSales(d.today)} route="day-end" hero />
         <Tile label="Against yesterday" value={money(d.yesterday.sales)} hint={`Whole day: ${ofSales(d.yesterday)}`} route="reports" />
-        <Tile label="This month" value={money(d.month.sales)} hint={against(d.month.sales, d.monthBefore.sales, 'on the same days last month')} route="reports" />
+        <Tile label="This month" value={money(d.month.sales)} hint={against(d.month.sales, d.monthBefore.sales, 'on the same days last month')} route="reports" wide={owner} />
         <Tile label="Bills and pairs this month" value={`${d.month.bills} / ${d.month.pairs}`} hint={`Last month, same days: ${d.monthBefore.bills} / ${d.monthBefore.pairs}`} route="reports" />
         {owner ? <Tile label="Profit on pairs today" value={money(d.today.profit ?? 0)} hint="Before rent, salary and other costs" tone={(d.today.profit ?? 0) < 0 ? 'bad' : 'good'} route="reports" /> : null}
         {owner ? <Tile label="Profit on pairs this month" value={money(d.month.profit ?? 0)} hint={against(d.month.profit ?? 0, d.monthBefore.profit ?? 0, 'on the same days last month')} tone={(d.month.profit ?? 0) < 0 ? 'bad' : 'good'} route="reports" /> : null}
@@ -171,11 +184,11 @@ export function DeskView({ d, owner }: { d: Desk; owner: boolean }) {
   );
 }
 
-function Group({ name, children }: { name: string; children: React.ReactNode }) {
+function Group({ name, five = false, children }: { name: string; five?: boolean; children: React.ReactNode }) {
   return (
     <section aria-label={name}>
       <h3 className="mb-2 text-sm font-semibold text-slate-600">{name}</h3>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">{children}</div>
+      <div className={`grid grid-flow-row-dense grid-cols-2 gap-2 sm:grid-cols-3 ${five ? 'lg:grid-cols-5' : 'lg:grid-cols-4'}`}>{children}</div>
     </section>
   );
 }

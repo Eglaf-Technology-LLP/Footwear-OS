@@ -113,7 +113,7 @@ export function OrderDetail({ order, notify, onBack }: { order: SalesOrder; noti
       <div className="mx-auto max-w-5xl space-y-3 p-4">
         <div className="flex flex-wrap items-center gap-2">
           <Button tone="ghost" onClick={onBack}><ArrowLeft size={16} /> Wholesale</Button>
-          <h1 className="text-xl font-semibold">{order.no} · {party?.name}</h1>
+          <h1 className="text-2xl font-bold tracking-tight">{order.no} · {party?.name}</h1>
           <span className="rounded-full bg-slate-200 px-2.5 py-1 text-xs font-semibold text-slate-700">{ORDER_LABEL[status]}</span>
         </div>
         <p className="text-sm text-slate-600">
@@ -153,7 +153,7 @@ export function OrderDetail({ order, notify, onBack }: { order: SalesOrder; noti
                   {packing.cartons.map((_, i) => (
                     <button
                       key={i} type="button" aria-pressed={i === carton} onClick={() => setChosen(i)}
-                      className={`num rounded-full px-3 py-1.5 text-sm font-medium ${i === carton ? 'bg-slate-900 text-white' : 'bg-white ring-1 ring-slate-300'}`}
+                      className={`num rounded-full px-3 py-1.5 text-sm font-medium ${i === carton ? 'bg-brand-800 text-white' : 'bg-white ring-1 ring-slate-300'}`}
                     >
                       Carton {i + 1} ({inCarton(i)})
                     </button>

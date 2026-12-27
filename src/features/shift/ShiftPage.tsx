@@ -38,7 +38,7 @@ export function ShiftPage({ notify }: { notify: Notify }) {
   const [moveKind, setMoveKind] = useState<'in' | 'out'>('out');
   const [moveAmount, setMoveAmount] = useState('');
   const [moveReason, setMoveReason] = useState(OUT_REASONS[0] ?? '');
-  const [result, setResult] = useState<(ShiftCloseResult & { shiftId: string }) | null>(null);
+  const [closing, setResult] = useState<(ShiftCloseResult & { shiftId: string }) | null>(null);
 
   const seesFigures = active?.role === 'owner' || active?.role === 'manager';
   const figures = open ? shiftFigures(open, bills, cash, returns) : null;
@@ -83,7 +83,13 @@ export function ShiftPage({ notify }: { notify: Notify }) {
   };
 
   const closedShifts = shifts.filter((s) => s.closedAt).slice(0, 8);
-  const resultShift = result ? shifts.find((s) => s.id === result.shiftId) : undefined;
+  const resultShift = closing ? shifts.find((s) => s.id === closing.shiftId) : undefined;
+  // Money the office took from this drawer may reach the counter only after the close; the server's answer then puts it right.
+  const difference = resultShift?.difference ?? closing?.difference ?? 0;
+  const result = closing && {
+    ...closing, difference, expected: resultShift?.expected ?? closing.expected, counted: resultShift?.counted ?? closing.counted,
+    status: difference === 0 ? 'match' : difference < 0 ? 'short' : 'excess',
+  };
   const resultBills = resultShift ? bills.filter((b) => b.shiftId === resultShift.id) : [];
   const resultStaff = [...salesByStaff(resultBills).values()];
 
@@ -198,13 +204,13 @@ export function ShiftPage({ notify }: { notify: Notify }) {
                 <div className="mt-3 flex gap-2">
                   <input
                     inputMode="decimal"
-                    className="num w-28 rounded-xl px-3 py-2 ring-1 ring-slate-300 outline-none focus:ring-indigo-500"
+                    className="num w-28 rounded-xl px-3 py-2 ring-1 ring-slate-300 outline-none focus:ring-brand-500"
                     placeholder="₹ amount"
                     value={moveAmount}
                     onChange={(e) => setMoveAmount(e.target.value.replace(/[^\d.]/g, ''))}
                   />
                   <select
-                    className="flex-1 rounded-xl px-3 py-2 ring-1 ring-slate-300 outline-none focus:ring-indigo-500"
+                    className="flex-1 rounded-xl px-3 py-2 ring-1 ring-slate-300 outline-none focus:ring-brand-500"
                     value={moveReason}
                     onChange={(e) => setMoveReason(e.target.value)}
                   >

@@ -102,7 +102,7 @@ export function KarigarPage({ notify }: ModuleProps) {
           keyOf={(p) => p.id}
           empty="No karigar yet. Add one with New karigar."
           columns={[
-            { head: 'Karigar', cell: (p) => <button type="button" className="font-medium text-indigo-700 hover:underline" onClick={() => setOpen({ kind: 'account', id: p.id })}>{p.name}</button> },
+            { head: 'Karigar', cell: (p) => <button type="button" className="font-medium text-brand-700 hover:underline" onClick={() => setOpen({ kind: 'account', id: p.id })}>{p.name}</button> },
             { head: 'Wages owed', right: true, cell: (p) => formatINR(karigarMoney(p.id, vouchers).wages) },
             { head: 'Advance', right: true, cell: (p) => formatINR(karigarMoney(p.id, vouchers).advance) },
             {
@@ -137,7 +137,7 @@ export function KarigarPage({ notify }: ModuleProps) {
             keyOf={(m) => m.id}
             empty="No material yet. Add the usual ones or your own."
             columns={[
-              { head: 'Material', cell: (m) => <><span className="font-medium">{m.name}</span><button type="button" className="block text-xs font-medium text-indigo-700 hover:underline" aria-label={`Count ${m.name}`} onClick={() => setOpen({ kind: 'count', id: m.id })}>Count</button></> },
+              { head: 'Material', cell: (m) => <><span className="font-medium">{m.name}</span><button type="button" className="block text-xs font-medium text-brand-700 hover:underline" aria-label={`Count ${m.name}`} onClick={() => setOpen({ kind: 'count', id: m.id })}>Count</button></> },
               { head: 'In our store', right: true, cell: (m) => <Qty n={store.get(m.id)?.qty ?? 0} unit={m.unit} /> },
               { head: 'With karigars', right: true, cell: (m) => <Qty n={outside.get(m.id) ?? 0} unit={m.unit} /> },
               ...(isOwner ? [{ head: 'Store value', right: true, cell: (m: Material) => formatINR(store.get(m.id)?.value ?? 0) }] : []),
@@ -185,7 +185,7 @@ function JobCard({ job, karigar, mobile, today, onOpen }: { job: Job; karigar: s
         <div className="min-w-0">
           <h2 className="font-semibold">
             Job {job.no} · {karigar}
-            {job.orderNo ? <span className="ml-2 rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700">Order {job.orderNo}</span> : null}
+            {job.orderNo ? <span className="ml-2 rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-700">Order {job.orderNo}</span> : null}
           </h2>
           <p className="text-sm text-slate-600">{title}</p>
           {job.note ? <p className="text-xs text-slate-500">{job.note}</p> : null}

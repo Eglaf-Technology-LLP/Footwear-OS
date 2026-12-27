@@ -11,7 +11,7 @@ export function PeriodPicker({ value, onChange }: { value: Period; onChange: (p:
           const p = quickPeriod(q.id);
           const on = p.from === value.from && p.to === value.to;
           return (
-            <button key={q.id} type="button" aria-pressed={on} onClick={() => onChange(p)} className={`rounded-lg px-2.5 py-1.5 text-xs font-medium ${on ? 'bg-indigo-600 text-white' : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50'}`}>
+            <button key={q.id} type="button" aria-pressed={on} onClick={() => onChange(p)} className={`rounded-lg px-2.5 py-1.5 text-xs font-medium ${on ? 'bg-brand-600 text-white' : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50'}`}>
               {q.label}
             </button>
           );

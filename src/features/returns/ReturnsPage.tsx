@@ -84,7 +84,7 @@ export function ReturnsPage({ notify }: ModuleProps) {
                 key={b.id}
                 type="button"
                 onClick={() => setChosen(b.id)}
-                className="num flex w-full flex-wrap justify-between gap-2 rounded-xl px-3 py-2 text-left text-sm ring-1 ring-slate-200 hover:ring-indigo-400"
+                className="num flex w-full flex-wrap justify-between gap-2 rounded-xl px-3 py-2 text-left text-sm ring-1 ring-slate-200 hover:ring-brand-400"
               >
                 <span className="font-semibold">{b.billNo}</span>
                 <span>{formatDateTime(b.billedAt)}</span>
@@ -106,7 +106,7 @@ export function ReturnsPage({ notify }: ModuleProps) {
         keyOf={(r) => r.id}
         empty="No returns yet."
         columns={[
-          { head: 'Number', cell: (r) => <button type="button" className="num font-medium text-indigo-700 hover:underline" onClick={() => setDone({ ret: r, ...noteOf(notes, r) })}>{r.returnNo}</button> },
+          { head: 'Number', cell: (r) => <button type="button" className="num font-medium text-brand-700 hover:underline" onClick={() => setDone({ ret: r, ...noteOf(notes, r) })}>{r.returnNo}</button> },
           { head: 'Date', cell: (r) => formatDate(r.at) },
           { head: 'Bill', cell: (r) => <span className="num">{r.billNo}</span> },
           { head: 'Reason', cell: (r) => `${r.reason}${r.lines.some((l) => l.damaged) ? ' (damaged)' : ''}` },

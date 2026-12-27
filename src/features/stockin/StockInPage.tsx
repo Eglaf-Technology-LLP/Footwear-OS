@@ -175,8 +175,8 @@ function StockIn({
       <div className="mx-auto max-w-5xl space-y-4 p-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h1 className="flex items-center gap-2 text-xl font-semibold">
-              <PackagePlus size={22} /> Stock in
+            <h1 className="flex items-center gap-2.5 text-2xl font-bold tracking-tight">
+              <span className="rounded-xl bg-brand-100 p-2 text-brand-700"><PackagePlus size={20} /></span> Stock in
             </h1>
             <p className="text-sm text-slate-500">Each delivery becomes one lot, with its own cost and floor price.</p>
           </div>
@@ -214,7 +214,7 @@ function StockIn({
                 aria-pressed={draft.kind === k}
                 onClick={() => setDraft({ kind: k })}
                 className={`rounded-full px-3.5 py-1.5 text-sm font-medium ${
-                  draft.kind === k ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50'
+                  draft.kind === k ? 'bg-brand-800 text-white' : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50'
                 }`}
               >
                 {k === 'purchase' ? 'New delivery' : 'Old stock already in the shop'}
@@ -273,8 +273,8 @@ function StockIn({
         </section>
 
         {waiting.length > 0 ? (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-indigo-50 p-3 ring-1 ring-indigo-200">
-            <span className="text-sm text-indigo-900">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-brand-50 p-3 ring-1 ring-brand-200">
+            <span className="text-sm text-brand-900">
               Ordered from this vendor and not yet received: {waiting.map((s) => `PO-${s.order.no ?? '?'}, ${s.due} pairs`).join('; ')}.
             </span>
             <Button onClick={fillOrders}>Fill in these pairs</Button>
@@ -298,7 +298,7 @@ function StockIn({
 
         <section aria-label="Add a design" className="rounded-2xl border border-dashed border-slate-300 p-3">
           <div className="flex flex-wrap gap-2">
-            <div className="flex min-w-60 flex-1 items-center gap-2 rounded-xl bg-white px-3 ring-1 ring-slate-200 focus-within:ring-2 focus-within:ring-indigo-500">
+            <div className="flex min-w-60 flex-1 items-center gap-2 rounded-xl bg-white px-3 ring-1 ring-slate-200 focus-within:ring-2 focus-within:ring-brand-500">
               <Search size={17} className="text-slate-400" />
               <input
                 className="w-full bg-transparent py-2.5 text-sm outline-none"
@@ -318,7 +318,7 @@ function StockIn({
                   key={d.id}
                   type="button"
                   onClick={() => addDesign(d)}
-                  className="flex items-center gap-3 rounded-xl bg-white p-2 text-left ring-1 ring-slate-200 hover:ring-indigo-400"
+                  className="flex items-center gap-3 rounded-xl bg-white p-2 text-left ring-1 ring-slate-200 hover:ring-brand-400"
                 >
                   <DesignImage design={d} className="h-10 w-16" />
                   <span className="min-w-0">

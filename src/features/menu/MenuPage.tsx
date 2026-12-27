@@ -6,7 +6,7 @@ import { liveRoutes } from '../../live/routes';
 import { useBackup } from '../../data/backupStore';
 import { useData } from '../../data/store';
 import { go } from '../../lib/router';
-import { MODULES } from '../../modules';
+import { GROUP_LOOK, MODULES } from '../../modules';
 
 export function MenuPage() {
   return (
@@ -30,7 +30,7 @@ export function MenuLists() {
   const later = all.filter((m) => !connected(m.route) && ![...liveRoutes(true), ...liveRoutes(false)].includes(m.route));
   return (
     <>
-      <h1 className="text-xl font-semibold">Everything, {me.name}</h1>
+      <h1 className="text-2xl font-bold tracking-tight">Everything, {me.name}</h1>
       {reminder ? (
         <button type="button" onClick={() => go('backup')} className="w-full rounded-2xl bg-amber-50 p-3 text-left text-sm font-medium text-amber-900 ring-1 ring-amber-300">
           {reminder} Open Backup.
@@ -47,9 +47,9 @@ export function MenuLists() {
                   key={m.route}
                   type="button"
                   onClick={() => go(m.route)}
-                  className="flex items-start gap-3 rounded-2xl bg-white p-3 text-left ring-1 ring-slate-200 hover:ring-indigo-400"
+                  className="flex items-center gap-3 rounded-2xl bg-white p-3 text-left ring-1 ring-slate-200 transition hover:shadow-md hover:ring-brand-400"
                 >
-                  <m.icon size={20} className="mt-0.5 shrink-0 text-indigo-600" />
+                  <span className={`shrink-0 rounded-xl p-2.5 ${GROUP_LOOK[m.group]}`}><m.icon size={20} /></span>
                   <span>
                     <span className="block text-sm font-semibold">{m.label}</span>
                     <span className="block text-xs text-slate-500">{m.hint}</span>

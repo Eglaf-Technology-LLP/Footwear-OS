@@ -100,10 +100,10 @@ export function PinPad({
 
   const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9'];
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/70 p-4">
-      <div className="w-full max-w-xs rounded-2xl bg-white p-6 shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-brand-950/80 p-4">
+      <div className="w-full max-w-xs rounded-3xl bg-white p-6 shadow-2xl">
         <div className="flex flex-col items-center text-center">
-          <div className="mb-2 rounded-full bg-indigo-50 p-2.5 text-indigo-600">
+          <div className="mb-2 rounded-2xl bg-brand-800 p-3 text-accent">
             <Lock size={20} />
           </div>
           <h2 className="text-lg font-semibold">{title}</h2>
@@ -113,7 +113,7 @@ export function PinPad({
           {[0, 1, 2, 3].map((i) => (
             <span
               key={i}
-              className={`h-3.5 w-3.5 rounded-full ${i < pin.length ? 'bg-indigo-600' : 'bg-slate-200'}`}
+              className={`h-3.5 w-3.5 rounded-full ${i < pin.length ? 'bg-brand-600' : 'bg-slate-200'}`}
             />
           ))}
         </div>
@@ -124,7 +124,7 @@ export function PinPad({
               key={k}
               type="button"
               onClick={() => void press(k)}
-              className="num h-14 rounded-xl bg-slate-100 text-xl font-semibold hover:bg-slate-200 active:bg-slate-300"
+              className="num h-14 rounded-2xl bg-brand-50 text-xl font-semibold text-brand-900 transition hover:bg-brand-100 active:bg-brand-200"
             >
               {k}
             </button>
@@ -139,7 +139,7 @@ export function PinPad({
           <button
             type="button"
             onClick={() => void press('0')}
-            className="num h-14 rounded-xl bg-slate-100 text-xl font-semibold hover:bg-slate-200 active:bg-slate-300"
+            className="num h-14 rounded-2xl bg-brand-50 text-xl font-semibold text-brand-900 transition hover:bg-brand-100 active:bg-brand-200"
           >
             0
           </button>

@@ -57,7 +57,7 @@ export function NoteCounter({
         <span className="text-slate-400">₹</span>
         <input
           inputMode="decimal"
-          className="num w-28 rounded-xl px-3 py-2 text-base font-semibold ring-1 ring-slate-300 outline-none focus:ring-indigo-500"
+          className="num w-28 rounded-xl px-3 py-2 text-base font-semibold ring-1 ring-slate-300 outline-none focus:ring-brand-500"
           value={coins}
           placeholder="0"
           onChange={(e) => onChange(counts, e.target.value.replace(/[^\d.]/g, ''))}

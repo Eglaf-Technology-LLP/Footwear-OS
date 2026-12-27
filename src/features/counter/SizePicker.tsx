@@ -44,7 +44,7 @@ export function SizePicker({
               disabled={pairs <= 0}
               onClick={() => onPick(v)}
               className={`flex flex-col items-center rounded-xl p-3 ring-1 transition disabled:cursor-not-allowed disabled:opacity-40 ${
-                highlighted ? 'bg-indigo-50 ring-2 ring-indigo-500' : 'bg-white ring-slate-300 hover:bg-indigo-50 hover:ring-indigo-400'
+                highlighted ? 'bg-brand-50 ring-2 ring-brand-500' : 'bg-white ring-slate-300 hover:bg-brand-50 hover:ring-brand-400'
               }`}
             >
               <span className="num text-2xl font-bold">{v.size}</span>

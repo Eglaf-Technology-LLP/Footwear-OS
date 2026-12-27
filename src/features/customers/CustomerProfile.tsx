@@ -71,7 +71,7 @@ export function CustomerProfile({ customer, notify, onGone }: { customer: Party;
         </div>
         <div className="mt-3 flex flex-wrap gap-2">
           {Object.entries(customer.sizes ?? {}).map(([name, size]) => (
-            <span key={name} className="rounded-full bg-indigo-50 px-3 py-1 text-sm text-indigo-900">
+            <span key={name} className="rounded-full bg-brand-50 px-3 py-1 text-sm text-brand-900">
               {name}: size <b>{size}</b>
             </span>
           ))}

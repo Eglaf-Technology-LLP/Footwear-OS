@@ -164,7 +164,7 @@ function PersonDialog({ row, notify, onClose }: { row: Row; notify: ModuleProps[
       <div className="space-y-4">
         <div className="flex flex-wrap items-center gap-2">
           <span className="num mr-auto text-lg font-semibold text-rose-700">Owes {formatINR(row.owed)}{row.overdue ? <span className="block text-xs font-normal text-slate-600">{formatINR(row.overdue)} past its day, {count(row.lateDays, 'day')} late</span> : null}</span>
-          {party.mobile ? <a className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-indigo-700" href={`tel:+91${party.mobile}`}><Phone size={16} /> Call</a> : null}
+          {party.mobile ? <a className="inline-flex items-center gap-1.5 rounded-xl bg-brand-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-brand-700" href={`tel:+91${party.mobile}`}><Phone size={16} /> Call</a> : null}
           <Button onClick={() => setStatement(true)}><FileText size={16} /> Statement</Button>
           <Button disabled={busy} onClick={() => void save({ kind: row.muted ? 'unmute' : 'mute' }, row.muted ? 'Reminders allowed again' : `${party.name} gets no more reminders`)}><BellOff size={16} /> {row.muted ? 'Allow reminders' : 'Do not remind'}</Button>
         </div>

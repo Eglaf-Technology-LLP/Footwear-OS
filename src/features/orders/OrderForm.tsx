@@ -171,7 +171,7 @@ export function OrderForm({ order, notify, onClose, onSaved }: { order?: Order |
                 <Field label="Embroidery, name or changes" className="col-span-2 sm:col-span-3"><input className={inputClass} value={r.details} onChange={(e) => patch(r.id, { details: e.target.value })} /></Field>
                 <div className="col-span-2 flex items-end gap-2 sm:col-span-1">
                   {r.photo ? <img src={r.photo} alt={`Reference for ${label}`} className="h-11 w-14 rounded-lg object-cover ring-1 ring-slate-200" /> : null}
-                  <label className="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-white px-2 py-2 text-sm font-medium whitespace-nowrap ring-1 ring-slate-300 focus-within:ring-2 focus-within:ring-indigo-500 hover:bg-slate-50">
+                  <label className="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-white px-2 py-2 text-sm font-medium whitespace-nowrap ring-1 ring-slate-300 focus-within:ring-2 focus-within:ring-brand-500 hover:bg-slate-50">
                     <Camera size={16} /> {r.photo ? 'Change' : 'Photo'}
                     <input type="file" accept="image/*" className="sr-only" aria-label={`Photo for ${label}`} onChange={(e) => { void onPhoto(r.id, e.target.files?.[0]); e.target.value = ''; }} />
                   </label>

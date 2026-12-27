@@ -160,7 +160,7 @@ function People({ s, notify }: { s: Snapshot; notify: Notify }) {
         keyOf={(x) => x.id}
         empty="No staff"
         columns={[
-          { head: 'Name', cell: (x) => <button type="button" className="font-medium text-indigo-700 hover:underline" onClick={() => setPerson(x)}>{x.name}</button> },
+          { head: 'Name', cell: (x) => <button type="button" className="font-medium text-brand-700 hover:underline" onClick={() => setPerson(x)}>{x.name}</button> },
           { head: 'Work', cell: (x) => x.role },
           { head: 'Discount limit', right: true, cell: (x) => `${x.limit}%` },
           { head: 'PIN', cell: (x) => (x.has_pin ? 'Set' : <span className="text-amber-700">Not set</span>) },

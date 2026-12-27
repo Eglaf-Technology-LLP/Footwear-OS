@@ -75,7 +75,7 @@ export function LineCard({
                 type="button"
                 aria-pressed={on}
                 onClick={() => onChange({ sizes: r.sizes, qty: {} })}
-                className={`rounded-full px-2.5 py-1 font-medium ${on ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50'}`}
+                className={`rounded-full px-2.5 py-1 font-medium ${on ? 'bg-brand-800 text-white' : 'bg-white text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50'}`}
               >
                 {r.label}
               </button>
@@ -93,7 +93,7 @@ export function LineCard({
               inputMode="numeric"
               autoComplete="off"
               placeholder="0"
-              className="num w-full rounded-lg px-1 py-2 text-center text-base font-semibold ring-1 ring-slate-300 outline-none placeholder:font-normal placeholder:text-slate-300 focus:ring-2 focus:ring-indigo-500"
+              className="num w-full rounded-lg px-1 py-2 text-center text-base font-semibold ring-1 ring-slate-300 outline-none placeholder:font-normal placeholder:text-slate-300 focus:ring-2 focus:ring-brand-500"
               value={line.qty[s] ?? ''}
               onChange={(e) => onChange({ qty: { ...line.qty, [s]: e.target.value.replace(/\D/g, '').slice(0, 4) } })}
             />

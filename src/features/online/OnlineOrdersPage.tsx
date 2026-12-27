@@ -18,7 +18,7 @@ import { Field, inputClass } from '../stockin/Field';
 import { useNow } from './CatalogPage';
 
 const STATUS: Record<ShownStatus, { label: string; tone: string }> = {
-  new: { label: 'New', tone: 'bg-indigo-100 text-indigo-900' },
+  new: { label: 'New', tone: 'bg-brand-100 text-brand-900' },
   accepted: { label: 'Pairs kept aside', tone: 'bg-emerald-100 text-emerald-900' },
   expired: { label: 'Time over, pairs are free again', tone: 'bg-amber-100 text-amber-900' },
   out: { label: 'Out for delivery', tone: 'bg-sky-100 text-sky-900' },

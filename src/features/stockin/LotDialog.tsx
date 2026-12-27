@@ -152,7 +152,7 @@ export function LotDialog({
                   <input
                     aria-label={`Pairs received of size ${variant.size}`}
                     inputMode="numeric"
-                    className="num w-full rounded-lg px-1 py-2 text-center font-semibold ring-1 ring-slate-300 outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="num w-full rounded-lg px-1 py-2 text-center font-semibold ring-1 ring-slate-300 outline-none focus:ring-2 focus:ring-brand-500"
                     value={qty[batch.id] ?? ''}
                     onChange={(e) => setQty({ ...qty, [batch.id]: e.target.value.replace(/\D/g, '').slice(0, 4) })}
                   />

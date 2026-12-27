@@ -160,7 +160,7 @@ export function MessagesTab({ notify }: { notify: Notify }) {
                     type="button"
                     aria-expanded={c.id === openId}
                     onClick={() => setOpenId(c.id === openId ? null : c.id)}
-                    className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-sm ring-1 ${c.id === openId ? 'bg-indigo-50 ring-indigo-300' : 'ring-slate-200 hover:bg-slate-50'}`}
+                    className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-sm ring-1 ${c.id === openId ? 'bg-brand-50 ring-brand-300' : 'ring-slate-200 hover:bg-slate-50'}`}
                   >
                     <span>
                       <span className="block font-medium">{c.name}</span>

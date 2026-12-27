@@ -145,7 +145,7 @@ export function QuoteForm({ start, notify, onClose, onSaved }: { start: QuoteInp
         <Field label="Add an item: name, design number or size"><input className={inputClass} value={query} onChange={(e) => setQuery(e.target.value)} /></Field>
         {found.length > 0 ? (
           <div className="flex max-h-40 flex-wrap gap-1.5 overflow-y-auto">
-            {found.map((v) => <button key={v.id} type="button" className="rounded-lg bg-slate-100 px-2 py-1 text-xs font-medium hover:bg-indigo-100" onClick={() => setLines([...lines, { variantId: v.id, qty: '1', rate: String(v.listPrice / 100) }])}>{itemText(v.id, data)} · {formatINR(v.listPrice, true)}</button>)}
+            {found.map((v) => <button key={v.id} type="button" className="rounded-lg bg-slate-100 px-2 py-1 text-xs font-medium hover:bg-brand-100" onClick={() => setLines([...lines, { variantId: v.id, qty: '1', rate: String(v.listPrice / 100) }])}>{itemText(v.id, data)} · {formatINR(v.listPrice, true)}</button>)}
           </div>
         ) : null}
         <ul className="space-y-2">

@@ -100,10 +100,10 @@ function useKeepInStep(ready: boolean) {
 
 function Notice({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) {
   return (
-    <div className="flex h-full items-center justify-center overflow-y-auto p-4">
-      <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200">
+    <div className="flex h-full items-center justify-center overflow-y-auto bg-brand-900 p-4">
+      <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl">
         <h1 className="flex items-center gap-2 text-lg font-semibold">
-          <span className="rounded-lg bg-indigo-600 p-1.5 text-white">{icon}</span> {title}
+          <span className="rounded-xl bg-brand-800 p-2 text-accent">{icon}</span> {title}
         </h1>
         <div className="mt-4 space-y-3 text-sm text-slate-600 [&>button]:mr-2">{children}</div>
       </div>

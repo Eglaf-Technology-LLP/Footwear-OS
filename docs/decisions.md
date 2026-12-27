@@ -306,3 +306,9 @@ A running offer needs no approval at the counter. It is refused on a bill where 
 ## 31. Brand is a list of its own (27 Dec 2026)
 
 **Decision.** `live_brands()` sends the brand of each design as a small list that is always loaded, because `shop_snapshot()` does not carry it and older apps depend on its shape.
+
+## 32. One deep colour, one bright one (27 Dec 2026)
+
+**Decision.** The app has one deep colour (`brand`), a quiet tint of it for everything around (`slate`), and one bright colour (`accent`) only for the button the work ends with and for where you are. Red, amber and green keep their meaning in every look. The four looks in `src/lib/look.ts` differ only in three values in `src/index.css`, and each device keeps its own. A shoe stands on a pale tint of its own colour, and each group of modules has a colour of its own. The font (Figtree) is part of the app, so it works with no internet.
+
+**Cost.** The menu takes 96 pixels at the side. `slate` in the code is not Tailwind's slate. A test measures that text can be read in every look.

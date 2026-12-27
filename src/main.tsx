@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import './index.css';
 import { App } from './App';
 import { LIVE, SUPABASE } from './data/mode';
+import { applyLook } from './lib/look';
 import { useRoute, useRouteParam } from './lib/router';
 import { LiveGate } from './live/LiveGate';
 import { PublicShop } from './live/PublicShop';
@@ -18,6 +19,7 @@ function Root() {
   return LIVE ? <LiveGate><App /></LiveGate> : <App />;
 }
 
+applyLook();
 createRoot(root).render(
   <StrictMode>
     <Root />

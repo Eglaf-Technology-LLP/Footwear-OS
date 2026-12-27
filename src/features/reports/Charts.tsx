@@ -9,8 +9,8 @@ export interface Bar {
   note: string;
 }
 
-const FILL = '#4f46e5';
-const HOVER = '#6366f1';
+const FILL = 'var(--color-brand-600)';
+const HOVER = 'var(--color-brand-400)';
 
 const compact = (paise: number) => {
   const r = Math.abs(paise) / 100;

@@ -45,6 +45,16 @@ const ALL: readonly StaffRole[] = ['owner', 'manager', 'cashier', 'salesperson']
 const SENIOR: readonly StaffRole[] = ['owner', 'manager'];
 const OWNER: readonly StaffRole[] = ['owner'];
 
+/** Each kind of work has its own colour, on the menu and on the owner's first screen. */
+export const GROUP_LOOK: Record<AppModule['group'], string> = {
+  Selling: 'bg-brand-100 text-brand-700',
+  Stock: 'bg-orange-100 text-orange-800',
+  'Orders and wholesale': 'bg-violet-100 text-violet-700',
+  People: 'bg-pink-100 text-pink-700',
+  Money: 'bg-emerald-100 text-emerald-800',
+  Business: 'bg-sky-100 text-sky-800',
+};
+
 export const MODULES: readonly AppModule[] = [
   { route: 'counter', label: 'Counter', hint: 'Make a bill', icon: LayoutGrid, group: 'Selling', roles: ALL },
   { route: 'bills', label: 'Bills', hint: 'Old bills, print again, cancel', icon: ReceiptText, group: 'Selling', roles: ALL },

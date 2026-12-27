@@ -91,7 +91,7 @@ export function OrderDialog({ view, notify, onClose, onEdit }: { view: OrderView
                 <span className="shrink-0 text-right">
                   <b className="num block">{formatINR(i.price, true)}</b>
                   {(stage === 'booked' && i.size && !(batch && !i.batchId)) || (stage === 'ready' && i.batchId) ? (
-                    <button type="button" disabled={busy} className="text-xs font-medium text-indigo-700 hover:underline disabled:opacity-50" onClick={() => void act(i.batchId ? 'Will be made' : `Keep ${i.person}'s pair aside with the order slip`, () => live.takeFromStock(order.id, i.id, me.id), () => takeFromStock(order.id, i.id, me.id))}>
+                    <button type="button" disabled={busy} className="text-xs font-medium text-brand-700 hover:underline disabled:opacity-50" onClick={() => void act(i.batchId ? 'Will be made' : `Keep ${i.person}'s pair aside with the order slip`, () => live.takeFromStock(order.id, i.id, me.id), () => takeFromStock(order.id, i.id, me.id))}>
                       {i.batchId ? 'Make it instead' : 'Take from stock'}
                     </button>
                   ) : null}

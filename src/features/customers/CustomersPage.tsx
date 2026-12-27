@@ -78,7 +78,7 @@ export function CustomersPage({ notify }: ModuleProps) {
               keyOf={(p) => p.id}
               empty="No customer yet"
               columns={[
-                { head: 'Name', cell: (p) => <button type="button" className="font-medium text-indigo-700 hover:underline" onClick={() => setOpenId(p.id)}>{p.name}</button> },
+                { head: 'Name', cell: (p) => <button type="button" className="font-medium text-brand-700 hover:underline" onClick={() => setOpenId(p.id)}>{p.name}</button> },
                 { head: 'Mobile', cell: (p) => <span className="num">{p.mobile ?? ''}</span> },
                 { head: 'Messages allowed', cell: (p) => (p.marketingConsent ? 'Yes' : 'No') },
               ]}

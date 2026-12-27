@@ -27,7 +27,7 @@ export function DesignSearch({ onPick, notify, label = 'Add a design' }: { onPic
   };
   return (
     <div>
-      <div className="flex items-center gap-2 rounded-xl bg-white px-3 ring-1 ring-slate-300 focus-within:ring-2 focus-within:ring-indigo-500">
+      <div className="flex items-center gap-2 rounded-xl bg-white px-3 ring-1 ring-slate-300 focus-within:ring-2 focus-within:ring-brand-500">
         <Search size={16} className="shrink-0 text-slate-400" />
         <input
           aria-label={label}
@@ -90,7 +90,7 @@ export function SizeInputs({
               aria-label={`${label} size ${v.size}`}
               inputMode="numeric"
               autoComplete="off"
-              className={`num w-full rounded-lg px-1 py-2 text-center text-base font-semibold ring-1 outline-none focus:ring-2 focus:ring-indigo-500 ${n ? 'bg-emerald-50 ring-emerald-300' : 'bg-white ring-slate-300'}`}
+              className={`num w-full rounded-lg px-1 py-2 text-center text-base font-semibold ring-1 outline-none focus:ring-2 focus:ring-brand-500 ${n ? 'bg-emerald-50 ring-emerald-300' : 'bg-white ring-slate-300'}`}
               value={n || ''}
               onChange={(e) => onChange(v.id, Number(e.target.value.replace(/\D/g, '').slice(0, 4)))}
             />
@@ -108,7 +108,7 @@ export function ScanBox({ onScan, notify }: { onScan: (batch: Batch, variant: Va
   const batches = useData((s) => s.batches);
   const [code, setCode] = useState('');
   return (
-    <div className="flex items-center gap-2 rounded-xl bg-white px-3 ring-1 ring-slate-300 focus-within:ring-2 focus-within:ring-indigo-500">
+    <div className="flex items-center gap-2 rounded-xl bg-white px-3 ring-1 ring-slate-300 focus-within:ring-2 focus-within:ring-brand-500">
       <ScanBarcode size={18} className="shrink-0 text-slate-400" />
       <input
         aria-label="Scan a tag"

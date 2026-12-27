@@ -45,9 +45,9 @@ export function ProductGrid({
             type="button"
             onClick={() => onPick(d)}
             disabled={pairs <= 0}
-            className="group flex flex-col rounded-2xl bg-white p-3 text-left ring-1 ring-slate-200 transition hover:-translate-y-0.5 hover:shadow-md hover:ring-indigo-300 disabled:opacity-50 disabled:hover:translate-y-0 disabled:hover:shadow-none"
+            className="group flex flex-col rounded-2xl bg-white p-2.5 text-left ring-1 ring-slate-200 transition hover:-translate-y-0.5 hover:shadow-md hover:ring-brand-300 disabled:opacity-50 disabled:hover:translate-y-0 disabled:hover:shadow-none"
           >
-            <div className="flex h-24 items-center justify-center rounded-xl bg-gradient-to-b from-slate-50 to-slate-100">
+            <div className="shoe-tint flex h-28 items-center justify-center rounded-xl" style={{ '--shoe': d.colourHex } as React.CSSProperties}>
               <DesignImage design={d} className="h-20 w-36" />
             </div>
             <div className="mt-2 line-clamp-1 text-sm font-semibold text-slate-900">{d.name}</div>
@@ -57,7 +57,7 @@ export function ProductGrid({
             </div>
             <div className="mt-1.5 flex items-end justify-between">
               <div>
-                <div className="num text-base font-bold text-slate-900">
+                <div className="num text-lg font-bold text-slate-900">
                   {formatINR(min, true)}
                   {max !== min ? `–${formatINR(max, true)}` : ''}
                 </div>

@@ -130,7 +130,7 @@ export function PriceEditor({
       <label className="text-sm font-medium text-slate-700" htmlFor="final-price">
         Final price per pair
       </label>
-      <div className="mt-1 flex items-center rounded-xl px-3 ring-2 ring-indigo-500">
+      <div className="mt-1 flex items-center rounded-xl px-3 ring-2 ring-brand-500">
         <span className="text-2xl text-slate-400">₹</span>
         <input
           id="final-price"
@@ -161,7 +161,7 @@ export function PriceEditor({
       </div>
       <div className={`mt-3 rounded-xl p-3 text-sm ring-1 ${tones[preview.tone]}`}>{preview.text}</div>
       {rateNew !== rateNow ? (
-        <div className="mt-2 rounded-xl bg-indigo-50 p-3 text-sm text-indigo-900 ring-1 ring-indigo-200">
+        <div className="mt-2 rounded-xl bg-brand-50 p-3 text-sm text-brand-900 ring-1 ring-brand-200">
           GST changes from {rateNow}% to {rateNew}% at this price (footwear slab: ₹2,500 per pair before GST).
         </div>
       ) : null}

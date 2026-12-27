@@ -118,7 +118,7 @@ export function DesignDialog({
             <DesignImage design={draft} className="h-32 w-40" />
           </div>
           <div className="mt-2 flex gap-2">
-            <label className="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-white px-3 py-2 text-sm font-medium ring-1 ring-slate-300 focus-within:ring-2 focus-within:ring-indigo-500 hover:bg-slate-50">
+            <label className="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-white px-3 py-2 text-sm font-medium ring-1 ring-slate-300 focus-within:ring-2 focus-within:ring-brand-500 hover:bg-slate-50">
               <Camera size={16} /> {busy ? 'Reading…' : photo ? 'Change photo' : 'Add photo'}
               <input
                 type="file"

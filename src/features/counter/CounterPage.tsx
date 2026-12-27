@@ -477,13 +477,21 @@ export function CounterPage({ notify }: { notify: Notify }) {
   };
 
   const editing = editingKey ? lines.find((l) => l.key === editingKey) : undefined;
+  const billRef = useRef<HTMLElement>(null);
+  const [billSeen, setBillSeen] = useState(false);
+  useEffect(() => {
+    if (!billRef.current) return;
+    const watch = new IntersectionObserver(([e]) => setBillSeen(Boolean(e?.isIntersecting)), { rootMargin: '0px 0px -120px 0px' });
+    watch.observe(billRef.current);
+    return () => watch.disconnect();
+  }, []);
   const editingVariant = editing ? lookups.variants.get(editing.variantId) : undefined;
   const editingDesign = editingVariant ? lookups.designs.get(editingVariant.designId) : undefined;
   const editingSalesperson = editing ? lookups.staff.get(editing.salespersonId) : undefined;
 
   return (
-    <div className="grid h-full min-h-0 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_400px]">
-      <section className="min-h-0 overflow-y-auto p-4">
+    <div className="h-full min-h-0 overflow-y-auto lg:grid lg:grid-cols-[minmax(0,1fr)_400px] lg:overflow-hidden">
+      <section className="p-4 lg:min-h-0 lg:overflow-y-auto">
         {!openShift ? (
           <div className="mb-3 flex items-center justify-between gap-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-200">
             <span className="flex items-center gap-2">
@@ -494,7 +502,7 @@ export function CounterPage({ notify }: { notify: Notify }) {
             </Button>
           </div>
         ) : null}
-        <div className="flex items-center gap-2 rounded-2xl bg-white px-3 ring-1 ring-slate-200 focus-within:ring-2 focus-within:ring-indigo-500">
+        <div className="flex items-center gap-2 rounded-2xl bg-white px-3 ring-1 ring-slate-200 focus-within:ring-2 focus-within:ring-brand-500">
           <Search size={18} className="text-slate-400" />
           <input
             ref={searchRef}
@@ -511,8 +519,10 @@ export function CounterPage({ notify }: { notify: Notify }) {
           />
           <ScanBarcode size={18} className="text-slate-400" />
         </div>
+        <div className="mt-2 flex flex-wrap items-center gap-2 [&>div]:mt-0">
         <HeldBills canHold={lines.length > 0} staffId={active?.id} />
         {active ? <CounterTools empty={lines.length === 0} note={billNote} quote={quote} onRepeat={onRepeat} onNote={() => setDialog('note')} onQuote={onQuote} onKeys={() => setDialog('keys')} /> : null}
+        </div>
         <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
           {CATEGORIES.map((c) => (
             <button
@@ -520,7 +530,7 @@ export function CounterPage({ notify }: { notify: Notify }) {
               type="button"
               onClick={() => setCategory(c.id)}
               className={`shrink-0 rounded-full px-3.5 py-1.5 text-sm font-medium ${
-                category === c.id ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50'
+                category === c.id ? 'bg-brand-800 text-white' : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50'
               }`}
             >
               {c.label}
@@ -532,7 +542,7 @@ export function CounterPage({ notify }: { notify: Notify }) {
         </div>
       </section>
 
-      <aside className="min-h-0 border-t border-slate-200 bg-white lg:border-t-0 lg:border-l">
+      <aside ref={billRef} className="border-t border-slate-200 bg-white lg:min-h-0 lg:border-t-0 lg:border-l">
         <CartPanel
           lines={lines}
           lookups={lookups}
@@ -566,6 +576,15 @@ export function CounterPage({ notify }: { notify: Notify }) {
           showMargin={active?.role === 'owner'}
         />
       </aside>
+      {/* On a phone the bill is below the shoes: this bar shows it is filling, and goes to it. */}
+      {lines.length > 0 && !billSeen ? (
+        <div className="sticky bottom-0 p-3 lg:hidden">
+          <Button tone="accent" className="w-full justify-between py-3 text-base shadow-lg" onClick={() => billRef.current?.scrollIntoView({ behavior: 'smooth' })}>
+            <span>See the bill</span>
+            <span className="num">{lines.reduce((a, l) => a + l.qty, 0)} · {formatINR(result?.total ?? 0)}</span>
+          </Button>
+        </div>
+      ) : null}
 
       {sizeFor ? (
         <SizePicker
@@ -671,7 +690,7 @@ function BillDiscountDialog({
         id="bill-discount"
         autoFocus
         inputMode="decimal"
-        className="num mt-1 w-full rounded-xl px-3 py-3 text-2xl font-bold ring-2 ring-indigo-500 outline-none"
+        className="num mt-1 w-full rounded-xl px-3 py-3 text-2xl font-bold ring-2 ring-brand-500 outline-none"
         value={value}
         onChange={(e) => {
           setValue(e.target.value.replace(/[^\d.]/g, ''));

@@ -64,13 +64,13 @@ export function OwnerPage({ signedIn }: { signedIn?: string }) {
   return (
     <div className="h-full overflow-y-auto bg-slate-200/60 py-6">
       <div className="mx-auto max-w-[420px] overflow-hidden rounded-[2rem] bg-slate-50 shadow-2xl ring-8 ring-slate-900">
-        <div className="bg-indigo-600 px-5 pt-5 pb-4 text-white">
+        <div className="bg-brand-600 px-5 pt-5 pb-4 text-white">
           <div className="flex items-center justify-between gap-2 text-xs">
             <span className="flex items-center gap-2 opacity-80">
               <Smartphone size={14} /> {isOwner ? 'Owner' : 'Manager'} app · {settings.businessName}
             </span>
             <select
-              className="rounded-md bg-indigo-500 px-1.5 py-0.5 text-xs text-white outline-none"
+              className="rounded-md bg-brand-500 px-1.5 py-0.5 text-xs text-white outline-none"
               value={me.id}
               onChange={(e) => setPhoneOfId(e.target.value)}
               aria-label="Whose phone this is"

@@ -109,7 +109,7 @@ export function CountReview({
           <Button tone="ghost" onClick={onBack}>
             <ArrowLeft size={16} /> Back to counting
           </Button>
-          <h1 className="text-xl font-semibold">Review differences</h1>
+          <h1 className="text-2xl font-bold tracking-tight">Review differences</h1>
         </div>
 
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -196,7 +196,7 @@ export function CountReview({
                   {label(v).name}, size {v.size}
                   <button
                     type="button"
-                    className="font-semibold text-indigo-700 hover:underline"
+                    className="font-semibold text-brand-700 hover:underline"
                     onClick={() => setRow(v.id, { count: 0, scans: {}, expected: system.get(v.id) ?? 0 }, staffId)}
                   >
                     None on the shelf

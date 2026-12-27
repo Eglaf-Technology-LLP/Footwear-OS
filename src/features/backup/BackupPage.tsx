@@ -122,7 +122,7 @@ function BrowserBackup({ notify }: ModuleProps) {
         </Card>
 
         <Card title="Space used in this browser">
-          <div className="mb-1 h-2 overflow-hidden rounded-full bg-indigo-100"><div className={`h-full rounded-full ${used > SPACE * 0.8 ? 'bg-rose-600' : 'bg-indigo-600'}`} style={{ width: `${Math.min(100, (used / SPACE) * 100)}%` }} /></div>
+          <div className="mb-1 h-2 overflow-hidden rounded-full bg-brand-100"><div className={`h-full rounded-full ${used > SPACE * 0.8 ? 'bg-rose-600' : 'bg-brand-600'}`} style={{ width: `${Math.min(100, (used / SPACE) * 100)}%` }} /></div>
           <p className="text-sm">{size(used)} of about {size(SPACE)}, photos {size(photos)}</p>
           {used > SPACE * 0.8 ? <p className="mt-1 text-sm font-medium text-rose-700">Almost full. Save a backup and remove some photos, or new bills cannot be saved.</p> : null}
           <ul className="mt-2 divide-y divide-slate-100 text-xs text-slate-600">

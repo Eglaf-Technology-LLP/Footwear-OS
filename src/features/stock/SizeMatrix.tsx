@@ -127,7 +127,7 @@ function CellBox({ cell: c }: { cell: Cell }) {
     <span className={`block rounded-lg py-1 ring-1 ${free <= 0 ? 'bg-rose-50 text-rose-700 ring-rose-200' : free === 1 ? 'bg-amber-50 text-amber-800 ring-amber-200' : 'bg-slate-50 ring-slate-200'}`}>
       <span className="block text-sm leading-tight font-bold">{c.pairs}</span>
       {c.kept > 0 ? <span className="block text-[10px] leading-tight">{c.kept} kept</span> : null}
-      {c.coming > 0 ? <span className="block text-[10px] leading-tight text-indigo-700">{c.coming} coming</span> : null}
+      {c.coming > 0 ? <span className="block text-[10px] leading-tight text-brand-700">{c.coming} coming</span> : null}
     </span>
   );
 }

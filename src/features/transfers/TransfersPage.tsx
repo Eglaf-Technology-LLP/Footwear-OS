@@ -80,7 +80,7 @@ export function TransfersPage({ notify }: ModuleProps) {
             keyOf={(t) => t.id}
             empty={tab === 'open' ? 'Nothing is being moved. Start with New transfer.' : 'Nothing finished yet.'}
             columns={[
-              { head: 'No.', cell: (t) => <button type="button" className="font-medium text-indigo-700 hover:underline" onClick={() => setOpenId(t.id)}>{t.no}</button> },
+              { head: 'No.', cell: (t) => <button type="button" className="font-medium text-brand-700 hover:underline" onClick={() => setOpenId(t.id)}>{t.no}</button> },
               { head: 'From → to', cell: (t) => <span className="block min-w-40">{name(t.from)} → {name(t.to)}</span> },
               { head: 'Pairs', right: true, cell: (t) => (t.dispatch ? pairsOf(t.dispatch.lots) : pairsOf(t.lines)) },
               { head: 'Status', cell: (t) => <span className={transferStatus(t) === 'short' ? 'font-semibold text-rose-700' : ''}>{STATUS_LABEL[transferStatus(t)]}</span> },

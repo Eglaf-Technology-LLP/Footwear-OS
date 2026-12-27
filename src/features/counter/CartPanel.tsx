@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import QRCode from 'qrcode';
-import { CircleAlert, Clock, Percent, RotateCcw, ScanBarcode, Send, Smartphone, Trash2, X } from 'lucide-react';
+import { Banknote, CircleAlert, Clock, CreditCard, NotebookPen, Percent, QrCode, Split, RotateCcw, ScanBarcode, Send, Smartphone, Trash2, X, type LucideIcon } from 'lucide-react';
 import { Button, StaffBadge } from '../../components/ui';
 import { DesignImage } from '../../components/DesignImage';
 import { formatINR, rupees, type Paise } from '../../domain/money';
@@ -13,12 +13,12 @@ import { CustomerBox, useCreditNote, useCustomerAccount } from './CustomerBox';
 import { OfferBox } from './OfferBox';
 import { altKey } from './shortcuts';
 
-const MODES: { id: TenderMode; label: string }[] = [
-  { id: 'cash', label: 'Cash' },
-  { id: 'upi', label: 'UPI' },
-  { id: 'card', label: 'Card' },
-  { id: 'split', label: 'Cash+UPI' },
-  { id: 'credit', label: 'Udhaar' },
+const MODES: { id: TenderMode; label: string; icon: LucideIcon }[] = [
+  { id: 'cash', label: 'Cash', icon: Banknote },
+  { id: 'upi', label: 'UPI', icon: QrCode },
+  { id: 'card', label: 'Card', icon: CreditCard },
+  { id: 'split', label: 'Cash+UPI', icon: Split },
+  { id: 'credit', label: 'Udhaar', icon: NotebookPen },
 ];
 
 export function CartPanel({
@@ -152,7 +152,7 @@ export function CartPanel({
     <div className="flex h-full flex-col">
       <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
         <div>
-          <div className="text-sm font-semibold">Current bill</div>
+          <div className="text-base font-bold">Current bill</div>
           <div className="text-xs text-slate-500">{pairs === 0 ? 'Scan a tag or tap a photo' : `${pairs} item(s)`}</div>
         </div>
         {lines.length > 0 ? (
@@ -164,8 +164,8 @@ export function CartPanel({
 
       <div className="flex-1 space-y-2 overflow-y-auto p-3">
         {lines.length === 0 ? (
-          <div className="flex h-full flex-col items-center justify-center gap-2 text-center text-sm text-slate-400">
-            <ScanBarcode size={36} />
+          <div className="flex h-full flex-col items-center justify-center gap-2 text-center text-sm text-slate-500">
+            <span className="rounded-2xl bg-brand-50 p-4 text-brand-600"><ScanBarcode size={36} /></span>
             <p>Scan the tag, or tap the photo and the size.</p>
           </div>
         ) : null}
@@ -188,7 +188,7 @@ export function CartPanel({
               }`}
             >
               <div className="flex gap-2.5">
-                <div className="flex h-12 w-16 shrink-0 items-center justify-center rounded-lg bg-slate-50">
+                <div className="shoe-tint flex h-12 w-16 shrink-0 items-center justify-center rounded-lg" style={{ '--shoe': design?.colourHex } as React.CSSProperties}>
                   {design ? <DesignImage design={design} className="h-10 w-16" /> : null}
                 </div>
                 <div className="min-w-0 flex-1">
@@ -216,7 +216,7 @@ export function CartPanel({
                     <button
                       type="button"
                       onClick={() => onEditPrice(line)}
-                      className="rounded-lg px-2 py-0.5 text-right hover:bg-indigo-50"
+                      className="rounded-lg px-2 py-0.5 text-right hover:bg-brand-50"
                       title="Change price"
                     >
                       <div className="num text-base font-bold">{line.qty > 1 ? `${line.qty} × ` : ''}{formatINR(line.unitPrice)}</div>
@@ -226,7 +226,7 @@ export function CartPanel({
                           {line.approval?.discountPercent ?? Math.round((discount * 10000) / line.listPrice) / 100}%
                         </div>
                       ) : (
-                        <div className="text-[11px] text-indigo-600">tap to change</div>
+                        <div className="text-[11px] text-brand-600">tap to change</div>
                       )}
                     </button>
                   </div>
@@ -271,7 +271,7 @@ export function CartPanel({
       </div>
 
       <div className="space-y-3 border-t border-slate-200 bg-slate-50 p-3">
-        <div className="flex items-center gap-2 rounded-xl bg-white px-3 ring-1 ring-slate-200 focus-within:ring-indigo-500">
+        <div className="flex items-center gap-2 rounded-xl bg-white px-3 ring-1 ring-slate-200 focus-within:ring-brand-500">
           <Smartphone size={16} className="text-slate-400" />
           <input
             id="bill-mobile"
@@ -295,7 +295,7 @@ export function CartPanel({
                 type="button"
                 onClick={onOpenBillDiscount}
                 disabled={lines.length === 0}
-                className="inline-flex items-center gap-1 text-indigo-700 hover:underline disabled:text-slate-400"
+                className="inline-flex items-center gap-1 text-brand-700 hover:underline disabled:text-slate-400"
               >
                 <Percent size={13} /> Bill discount
               </button>
@@ -338,9 +338,9 @@ export function CartPanel({
                 value={`${formatINR(result.profit)} · ${result.taxable > 0 ? Math.round((result.profit * 100) / result.taxable) : 0}%`}
               />
             ) : null}
-            <div className="flex items-center justify-between pt-1">
-              <span className="text-base font-semibold">Total</span>
-              <span className="num text-2xl font-bold">{formatINR(result.total)}</span>
+            <div className="mt-2 flex items-center justify-between rounded-xl bg-brand-900 px-3.5 py-2.5 text-white">
+              <span className="text-sm font-semibold">Total</span>
+              <span className="num text-3xl font-bold tracking-tight">{formatINR(result.total)}</span>
             </div>
           </div>
         ) : null}
@@ -361,16 +361,17 @@ export function CartPanel({
           </div>
         ) : null}
         <div className="grid grid-cols-5 gap-1.5">
-          {MODES.map(({ id: m, label }) => (
+          {MODES.map(({ id: m, label, icon: Icon }) => (
             <button
               key={m}
               type="button"
               onClick={() => setMode(m)}
               aria-pressed={mode === m}
-              className={`rounded-lg py-2 text-xs font-semibold ring-1 ${
-                mode === m ? 'bg-indigo-600 text-white ring-indigo-600' : 'bg-white text-slate-700 ring-slate-300 hover:bg-slate-50'
+              className={`flex flex-col items-center gap-1 rounded-xl py-2 text-[11px] font-semibold ring-1 transition ${
+                mode === m ? 'bg-brand-600 text-white ring-brand-600' : 'bg-white text-slate-700 ring-slate-300 hover:bg-slate-50'
               }`}
             >
+              <Icon size={17} />
               {label}
             </button>
           ))}
@@ -381,7 +382,7 @@ export function CartPanel({
             <span className="text-slate-500">Received ₹</span>
             <input
               inputMode="decimal"
-              className="num w-24 rounded-lg px-2 py-1 ring-1 ring-slate-300 outline-none focus:ring-indigo-500"
+              className="num w-24 rounded-lg px-2 py-1 ring-1 ring-slate-300 outline-none focus:ring-brand-500"
               value={received}
               onChange={(e) => setReceived(e.target.value.replace(/[^\d.]/g, ''))}
               placeholder={(due / 100).toFixed(0)}
@@ -396,7 +397,7 @@ export function CartPanel({
             <input
               aria-label={mode === 'credit' ? 'Cash paid now' : 'Cash part'}
               inputMode="decimal"
-              className="num w-24 rounded-lg px-2 py-1 ring-1 ring-slate-300 outline-none focus:ring-indigo-500"
+              className="num w-24 rounded-lg px-2 py-1 ring-1 ring-slate-300 outline-none focus:ring-brand-500"
               value={splitCash}
               onChange={(e) => setSplitCash(e.target.value.replace(/[^\d.]/g, ''))}
             />
@@ -420,7 +421,7 @@ export function CartPanel({
           <div className="text-xs font-medium text-amber-800">{allBlockers.join(' · ')}</div>
         ) : null}
         <Button
-          tone="primary"
+          tone="accent"
           className="w-full py-3 text-base"
           disabled={!canSave}
           onClick={() => payments && onSave(payments)}

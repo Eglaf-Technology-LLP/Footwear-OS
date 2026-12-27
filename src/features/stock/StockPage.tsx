@@ -79,8 +79,8 @@ export function StockPage({ notify }: { notify: Notify }) {
     <div className="h-full overflow-y-auto">
       <div className="mx-auto max-w-6xl p-4">
         <div className="flex items-center justify-between gap-3">
-          <h1 className="flex items-center gap-2 text-xl font-semibold">
-            <Boxes size={22} /> Stock by size
+          <h1 className="flex items-center gap-2.5 text-2xl font-bold tracking-tight">
+            <span className="rounded-xl bg-brand-100 p-2 text-brand-700"><Boxes size={20} /></span> Stock by size
           </h1>
           {LIVE && counter ? null : <Button onClick={() => go('count')}>
             <ClipboardCheck size={16} /> Count stock
@@ -119,7 +119,7 @@ export function StockPage({ notify }: { notify: Notify }) {
                   {r.design.designNo}
                   {r.oldest ? ` · oldest lot ${daysSince(r.oldest)} days` : ''}
                 </div>
-                {shelves[shelfKey(r.design.id, locationId)] ? <div className="flex items-center gap-1 text-xs font-medium text-indigo-700"><MapPin size={12} /> Shelf {shelves[shelfKey(r.design.id, locationId)]}</div> : null}
+                {shelves[shelfKey(r.design.id, locationId)] ? <div className="flex items-center gap-1 text-xs font-medium text-brand-700"><MapPin size={12} /> Shelf {shelves[shelfKey(r.design.id, locationId)]}</div> : null}
               </div>
               <div className="flex flex-1 flex-wrap gap-1.5">
                 {r.sizes.map((s) => (

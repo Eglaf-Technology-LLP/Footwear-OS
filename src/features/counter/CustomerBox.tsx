@@ -84,7 +84,7 @@ export function CustomerBox({
           {party.sizes ? <span className="text-slate-500">Sizes: {Object.entries(party.sizes).map(([n, s]) => `${n} ${s}`).join(', ')}</span> : null}
           {account.points > 0 && offline ? <span className="text-slate-500">{account.points} points, usable when the internet is back</span> : null}
           {account.points > 0 && (!offline || points > 0) ? (
-            <button type="button" className="font-semibold text-indigo-700 hover:underline" onClick={() => onPoints(points ? 0 : account.points)}>
+            <button type="button" className="font-semibold text-brand-700 hover:underline" onClick={() => onPoints(points ? 0 : account.points)}>
               {points ? 'Do not use points' : `Use ${account.points} points (₹${account.points})`}
             </button>
           ) : null}
@@ -154,7 +154,7 @@ function LastPairs({ party, onAdd }: { party: Party; onAdd: (variantId: string) 
         {known.slice(0, 3).map((b, i) => (
           <li key={i} className="flex items-center justify-between gap-2">
             <span className="truncate">{itemText(b.variantId, { designs, variants })}</span>
-            <span className="num shrink-0">{formatDate(b.at)}, {formatINR(b.price, true)} <button type="button" className="font-semibold text-indigo-700 hover:underline" aria-label={`Add ${itemText(b.variantId, { designs, variants })} again`} onClick={() => onAdd(b.variantId)}>Add</button></span>
+            <span className="num shrink-0">{formatDate(b.at)}, {formatINR(b.price, true)} <button type="button" className="font-semibold text-brand-700 hover:underline" aria-label={`Add ${itemText(b.variantId, { designs, variants })} again`} onClick={() => onAdd(b.variantId)}>Add</button></span>
           </li>
         ))}
       </ul>

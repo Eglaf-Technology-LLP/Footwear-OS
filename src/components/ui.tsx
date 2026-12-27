@@ -27,7 +27,7 @@ export function Modal({
   const width = { sm: 'max-w-sm', md: 'max-w-md', lg: 'max-w-2xl', xl: 'max-w-4xl' }[size];
   return (
     <div
-      className="fixed inset-0 z-40 flex items-end justify-center bg-slate-900/50 sm:items-center sm:p-4"
+      className="fixed inset-0 z-40 flex items-end justify-center bg-brand-950/50 sm:items-center sm:p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -61,7 +61,7 @@ export function PrintPortal({ children }: { children: ReactNode }) {
   return createPortal(<div className="print-only">{children}</div>, document.body);
 }
 
-type ButtonTone = 'primary' | 'secondary' | 'danger' | 'success' | 'ghost' | 'warning';
+type ButtonTone = 'accent' | 'primary' | 'secondary' | 'danger' | 'success' | 'ghost' | 'warning';
 
 export function Button({
   tone = 'secondary',
@@ -70,7 +70,9 @@ export function Button({
   ...rest
 }: React.ButtonHTMLAttributes<HTMLButtonElement> & { tone?: ButtonTone }) {
   const tones: Record<ButtonTone, string> = {
-    primary: 'bg-indigo-600 text-white hover:bg-indigo-700 disabled:bg-indigo-300',
+    /** One on a screen at most: the button the work ends with. */
+    accent: 'bg-accent text-brand-950 font-bold! shadow-sm hover:brightness-95 disabled:bg-slate-200 disabled:text-slate-500 disabled:shadow-none',
+    primary: 'bg-brand-600 text-white hover:bg-brand-700 disabled:bg-brand-300',
     secondary: 'bg-white text-slate-800 ring-1 ring-slate-300 hover:bg-slate-50 disabled:text-slate-400',
     danger: 'bg-rose-600 text-white hover:bg-rose-700 disabled:bg-rose-300',
     success: 'bg-emerald-600 text-white hover:bg-emerald-700 disabled:bg-emerald-300',
@@ -112,7 +114,7 @@ export function Toast({ message, tone, onDone }: { message: string; tone: 'info'
     const t = window.setTimeout(onDone, 3200);
     return () => window.clearTimeout(t);
   }, [message, onDone]);
-  const tones = { info: 'bg-slate-900', warn: 'bg-amber-600', error: 'bg-rose-600' };
+  const tones = { info: 'bg-brand-900', warn: 'bg-amber-600', error: 'bg-rose-600' };
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-6 z-50 flex justify-center px-4">
       <div className={`rounded-xl px-4 py-2.5 text-sm font-medium text-white shadow-lg ${tones[tone]}`}>{message}</div>
@@ -125,7 +127,7 @@ export function Stat({ label, value, hint, tone }: { label: string; value: strin
   return (
     <div className="rounded-xl bg-white p-3 ring-1 ring-slate-200">
       <div className="text-xs font-medium text-slate-500">{label}</div>
-      <div className={`num mt-0.5 text-lg font-semibold ${color}`}>{value}</div>
+      <div className={`num mt-0.5 text-xl font-bold ${color}`}>{value}</div>
       {hint ? <div className="mt-0.5 text-xs text-slate-500">{hint}</div> : null}
     </div>
   );

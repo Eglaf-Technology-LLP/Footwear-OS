@@ -103,7 +103,7 @@ export function PartiesPage({ notify }: ModuleProps) {
         keyOf={(a) => a.party.id}
         empty={search && 'message' in search ? search.message : 'No one found.'}
         columns={[
-          { head: 'Name', cell: (a) => <button type="button" className="font-medium text-indigo-700 hover:underline" onClick={() => setOpen(a.party.id)}>{a.party.name}</button> },
+          { head: 'Name', cell: (a) => <button type="button" className="font-medium text-brand-700 hover:underline" onClick={() => setOpen(a.party.id)}>{a.party.name}</button> },
           { head: 'Mobile', cell: (a) => <span className="num">{a.party.mobile ?? ''}</span> },
           { head: 'Balance', right: true, cell: (a) => <Balance value={a.balance} /> },
           { head: 'Oldest', right: true, cell: (a) => (a.balance > 0 && (senior || !LIVE) ? <span className={a.late ? 'font-semibold text-rose-700' : ''}>{a.age.oldestDays} days</span> : '') },

@@ -1,8 +1,75 @@
 @import "tailwindcss";
 
+@font-face {
+  font-family: "Figtree";
+  src: url("./assets/fonts/figtree-latin-wght-normal.woff2") format("woff2");
+  font-weight: 300 900;
+  font-display: swap;
+}
+/* The rupee sign is in this part. */
+@font-face {
+  font-family: "Figtree";
+  src: url("./assets/fonts/figtree-latin-ext-wght-normal.woff2") format("woff2");
+  font-weight: 300 900;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+1E00-1E9F, U+20A0-20C0;
+}
+
 @theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans",
+  --font-sans: "Figtree", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans",
     "Noto Sans Devanagari", sans-serif;
+  /* Names only: the values are set below, for each look. */
+  --color-brand-50: #0f766e;
+  --color-brand-100: #0f766e;
+  --color-brand-200: #0f766e;
+  --color-brand-300: #0f766e;
+  --color-brand-400: #0f766e;
+  --color-brand-500: #0f766e;
+  --color-brand-600: #0f766e;
+  --color-brand-700: #0f766e;
+  --color-brand-800: #0f766e;
+  --color-brand-900: #0f766e;
+  --color-brand-950: #0f766e;
+  --color-accent: #f5b041;
+}
+
+/*
+ * Colours. "brand" is the one deep colour of the shop, "accent" the one bright colour, used only for the
+ * button that matters and for where you are. "slate" is a quiet tint of the brand. Red, amber and green keep
+ * their meaning (wrong, wait, good) in every look. The looks are listed in src/lib/look.ts.
+ */
+:root,
+[data-look="mor"] { --look-h: 203; --look-c: 0.088; --look-accent: oklch(0.81 0.155 76); }
+[data-look="jamun"] { --look-h: 328; --look-c: 0.145; --look-accent: oklch(0.88 0.15 118); }
+[data-look="neel"] { --look-h: 264; --look-c: 0.185; --look-accent: oklch(0.82 0.115 48); }
+[data-look="mehendi"] { --look-h: 137; --look-c: 0.105; --look-accent: oklch(0.84 0.095 5); }
+
+/* Again on every element with a look of its own, so that a sample can show other colours than the page. */
+:root,
+[data-look] {
+  --color-brand-50: oklch(0.975 calc(var(--look-c) * 0.13) var(--look-h));
+  --color-brand-100: oklch(0.945 calc(var(--look-c) * 0.26) var(--look-h));
+  --color-brand-200: oklch(0.89 calc(var(--look-c) * 0.45) var(--look-h));
+  --color-brand-300: oklch(0.81 calc(var(--look-c) * 0.68) var(--look-h));
+  --color-brand-400: oklch(0.7 calc(var(--look-c) * 0.9) var(--look-h));
+  --color-brand-500: oklch(0.59 calc(var(--look-c) * 1) var(--look-h));
+  --color-brand-600: oklch(0.49 calc(var(--look-c) * 1) var(--look-h));
+  --color-brand-700: oklch(0.4 calc(var(--look-c) * 0.94) var(--look-h));
+  --color-brand-800: oklch(0.35 calc(var(--look-c) * 0.82) var(--look-h));
+  --color-brand-900: oklch(0.285 calc(var(--look-c) * 0.68) var(--look-h));
+  --color-brand-950: oklch(0.215 calc(var(--look-c) * 0.5) var(--look-h));
+  --color-slate-50: oklch(0.984 calc(0.012 * 0.35) var(--look-h));
+  --color-slate-100: oklch(0.962 calc(0.012 * 0.7) var(--look-h));
+  --color-slate-200: oklch(0.915 calc(0.012 * 0.9) var(--look-h));
+  --color-slate-300: oklch(0.855 calc(0.012 * 1.1) var(--look-h));
+  --color-slate-400: oklch(0.64 calc(0.012 * 1.6) var(--look-h));
+  --color-slate-500: oklch(0.5 calc(0.012 * 1.8) var(--look-h));
+  --color-slate-600: oklch(0.43 calc(0.012 * 1.8) var(--look-h));
+  --color-slate-700: oklch(0.36 calc(0.012 * 1.7) var(--look-h));
+  --color-slate-800: oklch(0.27 calc(0.012 * 1.5) var(--look-h));
+  --color-slate-900: oklch(0.21 calc(0.012 * 1.3) var(--look-h));
+  --color-slate-950: oklch(0.15 calc(0.012 * 1) var(--look-h));
+  --color-accent: var(--look-accent);
 }
 
 html,
@@ -13,6 +80,26 @@ body,
 
 body {
   @apply bg-slate-100 text-slate-900 antialiased;
+}
+
+/* A shoe stands on a pale tint of its own colour, so a design is found by colour. */
+.shoe-tint {
+  background: color-mix(in oklab, var(--shoe, var(--color-slate-300)) 15%, white);
+}
+
+button:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--color-brand-500);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
 }
 
 /* Tabular figures keep rupee columns aligned. */

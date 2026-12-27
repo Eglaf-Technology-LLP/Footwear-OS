@@ -103,7 +103,7 @@ function NewBill({ p, notify }: { p: GstPapers; notify: Notify }) {
         <div>
           <span className="mb-1 block text-xs font-medium text-slate-600">Bill from</span>
           {fresh ? <Button onClick={() => set({ partyId: '' })}>Choose from the list</Button> : <PartySelect label="Bill from" kinds={EXPENSE_VENDORS} value={f.partyId} onChange={(id) => set({ partyId: id, inter: null })} />}
-          {fresh ? null : <button type="button" className="mt-1 text-xs font-medium text-indigo-700" onClick={() => set({ partyId: 'new', inter: null })}>New vendor</button>}
+          {fresh ? null : <button type="button" className="mt-1 text-xs font-medium text-brand-700" onClick={() => set({ partyId: 'new', inter: null })}>New vendor</button>}
         </div>
         {fresh ? (
           <>

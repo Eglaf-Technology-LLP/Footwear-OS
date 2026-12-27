@@ -24,6 +24,8 @@ Every module below works in the demo, with all data in one browser, and live on 
 - **GST**: works for each GST number, with carried credit, registers, GSTR-2B matching and a CA pack in Excel. Expense bills carry their GST into the books. A filed month can be closed.
 - **Stock**: every pair's history, sizes across all places, and stock with its value on any past day beside the books. Damaged, lost or gifted pairs are adjusted without a count. Vendor orders show what is pending or late.
 
+- **Look**: a side menu, a bar at the bottom on phones, and four sets of colours (Mor pankh, Jamun, Neel, Mehendi) chosen with the palette button for each device.
+
 The app opens and makes bills with no internet once it has been opened online (production build only).
 
 Not done:

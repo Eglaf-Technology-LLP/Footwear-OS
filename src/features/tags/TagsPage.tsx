@@ -90,8 +90,8 @@ export function TagsPage({ notify, initialLot }: { notify: Notify; initialLot: n
       <div className="mx-auto max-w-6xl p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="flex items-center gap-2 text-xl font-semibold">
-              <Tags size={22} /> Tags for handmade stock
+            <h1 className="flex items-center gap-2.5 text-2xl font-bold tracking-tight">
+              <span className="rounded-xl bg-brand-100 p-2 text-brand-700"><Tags size={20} /></span> Tags for handmade stock
             </h1>
             <p className="text-sm text-slate-500">
               50 × 25 mm thermal tags. The letters on each tag are the floor price in the shop's secret code{isOwner ? ` (code word ${settings.codeWord})` : ''}.
@@ -113,7 +113,7 @@ export function TagsPage({ notify, initialLot }: { notify: Notify; initialLot: n
           </div>
         </div>
         <input
-          className="mt-4 w-full rounded-xl bg-white px-3 py-2.5 ring-1 ring-slate-200 outline-none focus:ring-indigo-500"
+          className="mt-4 w-full rounded-xl bg-white px-3 py-2.5 ring-1 ring-slate-200 outline-none focus:ring-brand-500"
           placeholder="Filter by design, size or colour"
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
@@ -175,7 +175,7 @@ export function TagsPage({ notify, initialLot }: { notify: Notify; initialLot: n
                     <button
                       type="button"
                       onClick={() => void copyCode(r.code)}
-                      className="num inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-indigo-700 hover:bg-indigo-50"
+                      className="num inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-brand-700 hover:bg-brand-50"
                       title="Copy, then paste in the counter search to simulate a scan"
                     >
                       {r.code} <Copy size={12} />
@@ -184,7 +184,7 @@ export function TagsPage({ notify, initialLot }: { notify: Notify; initialLot: n
                   <td className="px-3 py-2 text-right">
                     <input
                       inputMode="numeric"
-                      className="num w-14 rounded-lg px-2 py-1 text-right ring-1 ring-slate-300 outline-none focus:ring-indigo-500"
+                      className="num w-14 rounded-lg px-2 py-1 text-right ring-1 ring-slate-300 outline-none focus:ring-brand-500"
                       value={copies[r.batch.id] ? String(copies[r.batch.id]) : ''}
                       placeholder="0"
                       onChange={(e) =>

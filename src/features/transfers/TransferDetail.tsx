@@ -80,7 +80,7 @@ export function TransferDetail({ transfer: t, notify, onBack }: { transfer: Tran
       <div className="mx-auto max-w-5xl space-y-3 p-4">
         <div className="flex flex-wrap items-center gap-2">
           <Button tone="ghost" onClick={onBack}><ArrowLeft size={16} /> Transfers</Button>
-          <h1 className="text-xl font-semibold">{t.no}</h1>
+          <h1 className="text-2xl font-bold tracking-tight">{t.no}</h1>
           <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${status === 'short' ? 'bg-rose-100 text-rose-800' : status === 'done' ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-700'}`}>{STATUS_LABEL[status]}</span>
           {t.dispatch ? <Button className="ml-auto" onClick={() => setPrinting(true)}><Printer size={16} /> Delivery challan</Button> : null}
         </div>

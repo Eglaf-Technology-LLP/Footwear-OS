@@ -154,7 +154,7 @@ function WhatToBuy({ all, minimums, notify }: { all: ReadonlyMap<string, Suggest
   const groups = useMemo(() => designColours(designs, variants), [designs, variants]);
   const buy = (id: string) => typed[id] ?? all.get(id)?.suggested ?? 0;
   const shown = groups.filter((g) => !onlyBuy || g.variants.some((v) => buy(v.id) > 0));
-  const small = 'num w-14 rounded-lg px-1 py-1.5 text-center ring-1 ring-slate-300 outline-none focus:ring-2 focus:ring-indigo-500';
+  const small = 'num w-14 rounded-lg px-1 py-1.5 text-center ring-1 ring-slate-300 outline-none focus:ring-2 focus:ring-brand-500';
   return (
     <>
       <Card title="How the suggestion is made">
@@ -221,7 +221,7 @@ function WhatToBuy({ all, minimums, notify }: { all: ReadonlyMap<string, Suggest
                         <td className="min-w-64 px-2 py-1 text-left text-xs text-slate-600">
                           {s.how}
                           {typed[v.id] !== undefined && typed[v.id] !== s.suggested ? (
-                            <button type="button" className="ml-1 text-indigo-700 underline" onClick={() => attempt(notify, () => setTyped(v.id, null, me.id))}>You typed {typed[v.id]}. Use {s.suggested}</button>
+                            <button type="button" className="ml-1 text-brand-700 underline" onClick={() => attempt(notify, () => setTyped(v.id, null, me.id))}>You typed {typed[v.id]}. Use {s.suggested}</button>
                           ) : null}
                         </td>
                       </tr>

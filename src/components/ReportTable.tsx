@@ -131,7 +131,7 @@ export function ReportTable<T>({ title, subtitle, file, rows, columns, keyOf, em
                   const text = c.show ? c.show(r) : showCell(c.value(r), c.kind);
                   return (
                     <td key={c.head} className={`px-3 py-2 ${right(c)} ${c.kind === 'date' ? 'whitespace-nowrap' : ''} ${c.kind === 'money' && Number(c.value(r)) < 0 ? 'text-rose-700' : ''}`}>
-                      {i === 0 && onOpen ? <button type="button" className="text-left font-medium text-indigo-700 hover:underline" onClick={() => onOpen(r)}>{text}</button> : text}
+                      {i === 0 && onOpen ? <button type="button" className="text-left font-medium text-brand-700 hover:underline" onClick={() => onOpen(r)}>{text}</button> : text}
                     </td>
                   );
                 })}
@@ -150,7 +150,7 @@ export function ReportTable<T>({ title, subtitle, file, rows, columns, keyOf, em
       </div>
       <p className="text-xs text-slate-500">
         {shown.length} {shown.length === 1 ? 'row' : 'rows'}{shown.length < rows.length ? ` of ${rows.length}` : ''}.{totals ? ' The total counts all of them.' : ''}
-        {shown.length > limit ? <button type="button" className="ml-2 font-medium text-indigo-700" onClick={() => setLimit(limit + PAGE * 5)}>Show more ({shown.length - limit} left)</button> : null}
+        {shown.length > limit ? <button type="button" className="ml-2 font-medium text-brand-700" onClick={() => setLimit(limit + PAGE * 5)}>Show more ({shown.length - limit} left)</button> : null}
       </p>
       {printing ? (
         <PrintDialog title={title} onClose={() => setPrinting(false)}>

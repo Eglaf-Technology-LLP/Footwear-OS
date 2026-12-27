@@ -75,7 +75,7 @@ export function PayablesPage({ notify }: ModuleProps) {
           keyOf={(b) => `${b.party.id}-${b.key}`}
           empty="Nothing is owed. Lots entered before the books started count as paid."
           columns={[
-            { head: 'Vendor and bill', cell: (b) => <button type="button" className="font-medium text-indigo-700 hover:underline" onClick={() => setVendorId(b.party.id)}>{b.party.name}<span className="block text-xs font-normal text-slate-600">{b.text}</span></button> },
+            { head: 'Vendor and bill', cell: (b) => <button type="button" className="font-medium text-brand-700 hover:underline" onClick={() => setVendorId(b.party.id)}>{b.party.name}<span className="block text-xs font-normal text-slate-600">{b.text}</span></button> },
             { head: 'Left to pay', right: true, cell: (b) => <b>{formatINR(b.left)}</b> },
             { head: 'Due', cell: (b) => <><DueText bill={b} /><span className="block text-xs text-slate-500">{countOf(b.age, 'day')} old</span></> },
           ]}
@@ -87,7 +87,7 @@ export function PayablesPage({ notify }: ModuleProps) {
           keyOf={(r) => r.party.id}
           empty="No vendors yet. Add them in Stock in."
           columns={[
-            { head: 'Vendor or karigar', cell: (r) => <button type="button" className="font-medium text-indigo-700 hover:underline" onClick={() => setVendorId(r.party.id)}>{r.party.name}</button> },
+            { head: 'Vendor or karigar', cell: (r) => <button type="button" className="font-medium text-brand-700 hover:underline" onClick={() => setVendorId(r.party.id)}>{r.party.name}</button> },
             { head: 'Balance', right: true, cell: (r) => <span className={r.owed < 0 ? 'text-emerald-700' : ''}>{r.owed < 0 ? `Owes us ${formatINR(-r.owed)}` : formatINR(r.owed)}</span> },
             { head: 'Open bills', right: true, cell: (r) => r.bills.filter((b) => b.left > 0).length },
             { head: 'Credit days', right: true, cell: (r) => r.party.creditDays ?? DEFAULT_CREDIT_DAYS },

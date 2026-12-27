@@ -69,8 +69,8 @@ export function Page({ icon: Icon, title, hint, actions, children }: { icon: Luc
       <div className="mx-auto max-w-6xl space-y-4 p-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h1 className="flex items-center gap-2 text-xl font-semibold">
-              <Icon size={22} /> {title}
+            <h1 className="flex items-center gap-2.5 text-2xl font-bold tracking-tight">
+              <span className="rounded-xl bg-brand-100 p-2 text-brand-700"><Icon size={20} /></span> {title}
             </h1>
             {hint ? <p className="text-sm text-slate-500">{hint}</p> : null}
           </div>
@@ -102,7 +102,7 @@ export function Tabs<T extends string>({ value, options, onChange }: { value: T;
           aria-selected={value === o.id}
           onClick={() => onChange(o.id)}
           className={`rounded-full px-3.5 py-1.5 text-sm font-medium ${
-            value === o.id ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50'
+            value === o.id ? 'bg-brand-800 text-white' : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50'
           }`}
         >
           {o.label}
