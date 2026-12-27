@@ -1,9 +1,8 @@
 import { useMemo, useState } from 'react';
 import { MessageCircle, Printer } from 'lucide-react';
-import { attempt, waLink, type Notify } from '../../components/kit';
+import { attempt, useChange, waLink, type Notify } from '../../components/kit';
 import { Button, Modal, PrintPortal } from '../../components/ui';
-import { allVouchers } from '../../data/books';
-import { partyBooks, useKarigar } from '../../data/karigarStore';
+import { LIVE } from '../../data/mode';
 import type { Pay } from '../../data/moneyRules';
 import { DEFAULT_CREDIT_DAYS, debitNoteText, type BillDue, type DebitNote, type OpenBill } from '../../data/payables';
 import { payCharges, payVendor, previewReturn, receiveFromVendor, returnToVendor, saveTerms, usePayables } from '../../data/payablesStore';
@@ -14,9 +13,12 @@ import { ageing, statement } from '../../domain/ageing';
 import { formatINR, type Paise } from '../../domain/money';
 import { compareSizes } from '../../domain/sizes';
 import { formatDate, printWithPage } from '../../lib/util';
+import * as live from '../../live/actions/money';
+import { useDrawer } from '../../live/useDrawer';
 import { wholeNumber } from '../karigar/JobDialogs';
 import { Field, RupeeInput, inputClass } from '../stockin/Field';
 import { PayPicker, StatementTable, amountOf, balanceText, countOf, rupeeText } from './MoneyParts';
+import { useVendorBooks } from './useVendorBooks';
 
 export interface DueBill extends OpenBill, BillDue {}
 export interface VendorRow {
@@ -34,10 +36,9 @@ export function DueText({ bill }: { bill: DueBill }) {
 
 export function VendorAccount({ row, staffId, notify, onClose }: { row: VendorRow; staffId: string; notify: Notify; onClose: () => void }) {
   const { party } = row;
-  const data = useData();
-  const receipts = useKarigar((s) => s.receipts);
+  const { joined } = useVendorBooks();
   const saved = usePayables((s) => s.terms[party.id]);
-  const rows = useMemo(() => statement(partyBooks(allVouchers(data), receipts), party.id), [data, receipts, party.id]);
+  const rows = useMemo(() => statement(joined, party.id), [joined, party.id]);
   // Ageing counts what a party owes us; for a vendor the two sides change places.
   const age = ageing(rows.map((r) => ({ ...r, debit: r.credit, credit: r.debit })));
   const open = row.bills.filter((b) => b.left > 0);
@@ -50,15 +51,35 @@ export function VendorAccount({ row, staffId, notify, onClose }: { row: VendorRo
   const [msme, setMsme] = useState(saved?.msme ?? false);
   const [agreement, setAgreement] = useState(saved?.agreement ?? false);
 
+  const { busy, run } = useChange(notify);
+  const drawer = useDrawer(pay.how === 'cash', theyOwe && !asAdvance ? 'Into the drawer of' : 'From the drawer of');
+
+  const clear = () => {
+    setAmount('');
+    setBillKey('');
+    setAsAdvance(false);
+    setPay({ how: pay.how });
+  };
+  const saveLive = () =>
+    void run(async () => {
+      const paise = amountOf(amount, 'Amount');
+      const back = theyOwe && !asAdvance;
+      if (back) await live.receiveFromVendor(party.id, paise, { ...pay, deviceId: drawer.deviceId });
+      else await live.payVendor({ partyId: party.id, amount: paise, pay: { ...pay, deviceId: drawer.deviceId }, asAdvance, ...(billKey ? { billKey } : {}) });
+      clear();
+      return back ? `${formatINR(paise)} received from ${party.name}` : `${formatINR(paise)} paid to ${party.name}`;
+    });
+  const termsOf = () => {
+    if (!/^\d{1,3}$/.test(days.trim())) throw new Error('Credit days must be 0 to 365');
+    return [party.id, { msme, agreement: msme && agreement }, Number(days)] as const;
+  };
+
   const save = () =>
     attempt(notify, () => {
       const paise = amountOf(amount, 'Amount');
       if (theyOwe && !asAdvance) receiveFromVendor(party.id, paise, pay, staffId);
       else payVendor({ partyId: party.id, amount: paise, pay, asAdvance, staffId, ...(billKey ? { billKey } : {}) });
-      setAmount('');
-      setBillKey('');
-      setAsAdvance(false);
-      setPay({ how: pay.how });
+      clear();
       return theyOwe && !asAdvance ? `${formatINR(paise)} received from ${party.name}` : `${formatINR(paise)} paid to ${party.name}`;
     });
 
@@ -94,10 +115,11 @@ export function VendorAccount({ row, staffId, notify, onClose }: { row: VendorRo
             )}
           </div>
           <PayPicker value={pay} onChange={setPay} label={theyOwe && !asAdvance ? 'Received by' : 'Paid by'} />
+          {drawer.field}
           {party.kind === 'karigar' ? <p className="text-xs text-slate-500">Advances and final settlement of a karigar are on the Karigar page.</p> : (
             <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5 h-4 w-4" checked={asAdvance} onChange={(e) => setAsAdvance(e.target.checked)} /> This is an advance: pay more than we owe</label>
           )}
-          <Button tone="primary" onClick={save}>{theyOwe && !asAdvance ? 'Save money received' : 'Save payment'}</Button>
+          <Button tone="primary" disabled={busy} onClick={LIVE ? saveLive : save}>{theyOwe && !asAdvance ? 'Save money received' : 'Save payment'}</Button>
         </section>
         <details className="rounded-xl p-3 ring-1 ring-slate-200">
           <summary className="cursor-pointer text-sm font-semibold text-slate-700">Payment terms</summary>
@@ -105,7 +127,7 @@ export function VendorAccount({ row, staffId, notify, onClose }: { row: VendorRo
             <Field label="Credit days"><input className={`num ${inputClass}`} inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value)} /></Field>
             <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5 h-4 w-4" checked={msme} onChange={(e) => setMsme(e.target.checked)} /> Registered as a micro or small business (Udyam)</label>
             {msme ? <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-0.5 h-4 w-4" checked={agreement} onChange={(e) => setAgreement(e.target.checked)} /> Payment days are agreed in writing (at most 45 days; without it, 15 days)</label> : null}
-            <Button onClick={() => attempt(notify, () => { if (!/^\d{1,3}$/.test(days.trim())) throw new Error('Credit days must be 0 to 365'); saveTerms(party.id, { msme, agreement: msme && agreement }, Number(days), staffId); return 'Terms saved'; })}>Save terms</Button>
+            <Button disabled={busy} onClick={() => void (LIVE ? run(async () => { await live.saveTerms(...termsOf()); return 'Terms saved'; }) : attempt(notify, () => { saveTerms(...termsOf(), staffId); return 'Terms saved'; }))}>Save terms</Button>
           </div>
         </details>
         <StatementTable rows={rows} name={party.name} />
@@ -118,20 +140,30 @@ export function ChargesDialog({ bill, staffId, notify, onClose }: { bill: OpenBi
   const [amount, setAmount] = useState(rupeeText(bill.left));
   const [paidTo, setPaidTo] = useState('');
   const [pay, setPay] = useState<Pay>({ how: 'cash' });
+  const { busy, run } = useChange(notify);
+  const drawer = useDrawer(pay.how === 'cash', 'From the drawer of');
+  const saveLive = async () => {
+    const ok = await run(async () => {
+      await live.payCharges({ billKey: bill.key, amount: amountOf(amount, 'Amount'), pay: { ...pay, deviceId: drawer.deviceId }, paidTo });
+      return 'Freight and packing paid';
+    });
+    if (ok) onClose();
+  };
   const save = () => attempt(notify, () => { payCharges({ billKey: bill.key, amount: amountOf(amount, 'Amount'), pay, paidTo, staffId }); return 'Freight and packing paid'; }) && onClose();
   return (
-    <Modal title={`Freight and packing: ${bill.text}`} onClose={onClose} footer={<div className="flex justify-end"><Button tone="primary" onClick={save}>Save payment</Button></div>}>
+    <Modal title={`Freight and packing: ${bill.text}`} onClose={onClose} footer={<div className="flex justify-end"><Button tone="primary" disabled={busy} onClick={() => void (LIVE ? saveLive() : save())}>Save payment</Button></div>}>
       <div className="space-y-3">
         <Field label="Amount"><RupeeInput value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
         <Field label="Paid to"><input className={inputClass} value={paidTo} onChange={(e) => setPaidTo(e.target.value)} placeholder="Transporter or packer" /></Field>
         <PayPicker value={pay} onChange={setPay} />
+        {drawer.field}
       </div>
     </Modal>
   );
 }
 
 export function ReturnDialog({ staffId, notify, onClose, onSaved }: { staffId: string; notify: Notify; onClose: () => void; onSaved: (n: DebitNote) => void }) {
-  const { purchases, batches, variants, designs, movements, parties, settings } = useData();
+  const { purchases, batches, variants, designs, movements, parties, settings, locations } = useData();
   const [purchaseId, setPurchaseId] = useState('');
   const [qty, setQty] = useState<Record<string, string>>({});
   const [reason, setReason] = useState('');
@@ -140,7 +172,7 @@ export function ReturnDialog({ staffId, notify, onClose, onSaved }: { staffId: s
   const purchase = purchases.find((p) => p.id === purchaseId);
   const lot = batches
     .filter((b) => b.lotNo === purchase?.lotNo && (stock.get(b.id) ?? 0) > 0)
-    .map((b) => ({ b, v: variants.find((v) => v.id === b.variantId)! }))
+    .flatMap((b) => variants.filter((v) => v.id === b.variantId).map((v) => ({ b, v })))
     .sort((a, c) => a.v.designId.localeCompare(c.v.designId) || compareSizes(a.v.size, c.v.size));
   const lines = () => lot.map(({ b, v }) => ({ batchId: b.id, qty: wholeNumber(qty[b.id] ?? '', `Size ${v.size}`) }));
   let plan: ReturnType<typeof previewReturn> | null = null;
@@ -149,6 +181,17 @@ export function ReturnDialog({ staffId, notify, onClose, onSaved }: { staffId: s
   } catch {
     plan = null;
   }
+  const { busy, run } = useChange(notify);
+  const saveLive = async () => {
+    let note: DebitNote | undefined;
+    await run(async () => {
+      if (!purchaseId) throw new Error('Choose the lot');
+      previewReturn(purchaseId, lines()); // says at once when a number is not possible
+      note = await live.returnToVendor({ purchaseId, lines: lines(), reason });
+      return `Debit note ${note.no} saved, pairs are out of stock`;
+    });
+    if (note) onSaved(note);
+  };
   const save = () => {
     let note: DebitNote | undefined;
     const ok = attempt(notify, () => {
@@ -159,8 +202,9 @@ export function ReturnDialog({ staffId, notify, onClose, onSaved }: { staffId: s
     if (ok && note) onSaved(note);
   };
   return (
-    <Modal title="Send pairs back to the vendor" size="lg" onClose={onClose} footer={<div className="flex justify-end"><Button tone="primary" onClick={save}>Save debit note</Button></div>}>
+    <Modal title="Send pairs back to the vendor" size="lg" onClose={onClose} footer={<div className="flex justify-end"><Button tone="primary" disabled={busy} onClick={() => void (LIVE ? saveLive() : save())}>Save debit note</Button></div>}>
       <div className="space-y-4">
+        {LIVE && locations.length > 1 ? <p className="text-sm text-slate-600">From the stock of <b>{settings.storeName}</b>. Choose another place in Settings.</p> : null}
         <Field label="Lot">
           <select className={inputClass} value={purchaseId} onChange={(e) => { setPurchaseId(e.target.value); setQty({}); }}>
             <option value="">Choose…</option>

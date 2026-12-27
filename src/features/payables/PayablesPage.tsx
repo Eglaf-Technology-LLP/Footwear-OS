@@ -2,8 +2,6 @@ import { useMemo, useState } from 'react';
 import { Landmark, Printer, TriangleAlert } from 'lucide-react';
 import { Page, Table, Tabs, useMe, type ModuleProps } from '../../components/kit';
 import { Button, Stat } from '../../components/ui';
-import { allVouchers } from '../../data/books';
-import { partyBooks, useKarigar } from '../../data/karigarStore';
 import { sideBalance } from '../../data/moneyRules';
 import { DEFAULT_CREDIT_DAYS, billDue, openBills, type DebitNote, type OpenBill } from '../../data/payables';
 import { usePayables } from '../../data/payablesStore';
@@ -12,13 +10,14 @@ import { useData } from '../../data/store';
 import { formatINR } from '../../domain/money';
 import { formatDate } from '../../lib/util';
 import { countOf } from './MoneyParts';
+import { useVendorBooks } from './useVendorBooks';
 import { ChargesDialog, DueText, NoteDialog, ReturnDialog, VendorAccount, type VendorRow } from './PayableDialogs';
 
 /** What the shop owes, to whom, and by when. */
 export function PayablesPage({ notify }: ModuleProps) {
   const me = useMe();
   const data = useData();
-  const receipts = useKarigar((s) => s.receipts);
+  const { all, joined } = useVendorBooks();
   const { terms, notes } = usePayables();
   const [tab, setTab] = useState<'due' | 'vendors' | 'charges' | 'returns'>('due');
   const [vendorId, setVendorId] = useState<string | null>(null);
@@ -28,8 +27,6 @@ export function PayablesPage({ notify }: ModuleProps) {
   const today = localDay();
 
   const { rows, charges } = useMemo(() => {
-    const all = allVouchers(data);
-    const joined = partyBooks(all, receipts);
     const received = new Map(data.purchases.map((p) => [p.id, p.receivedOn]));
     const list = data.parties
       .map((party): VendorRow => {
@@ -43,7 +40,7 @@ export function PayablesPage({ notify }: ModuleProps) {
       })
       .filter((r) => r.party.kind === 'vendor' || r.party.kind === 'karigar' || r.owed !== 0);
     return { rows: list, charges: openBills(all, 'charges_payable', undefined).bills.filter((b) => b.left > 0) };
-  }, [data, receipts, terms, today]);
+  }, [data, all, joined, terms, today]);
 
   const due = rows.flatMap((r) => r.bills.filter((b) => b.left > 0).map((b) => ({ ...b, party: r.party }))).sort((a, b) => a.dueOn.localeCompare(b.dueOn));
   const total = rows.reduce((a, r) => a + Math.max(0, r.owed), 0);

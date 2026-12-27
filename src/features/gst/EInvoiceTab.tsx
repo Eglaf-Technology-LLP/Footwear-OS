@@ -1,11 +1,15 @@
 import { useState } from 'react';
 import { Button } from '../../components/ui';
-import { Card, PartySelect, downloadFile, toCsv, type Notify } from '../../components/kit';
+import { Card, PartySelect, downloadFile, toCsv, useChange, type Notify } from '../../components/kit';
 import { EWAY_LIMIT, eInvoice, pinIn, transportErrors, type Place, type Transport } from '../../data/einvoice';
 import type { GstDoc, GstMonth } from '../../data/gst';
 import { useGst } from '../../data/gstStore';
+import { LIVE } from '../../data/mode';
 import { useData } from '../../data/store';
+import type { Bill } from '../../data/types';
 import { formatINR } from '../../domain/money';
+import { savePlaces } from '../../live/actions/money';
+import { useLive } from '../../live/engine';
 import { Field, inputClass } from '../stockin/Field';
 
 const NO_TRANSPORT: Transport = { mode: '1', km: '', vehicle: '', docNo: '', docDay: '', name: '', gstin: '' };
@@ -21,11 +25,18 @@ function PlaceFields({ who, value, onChange }: { who: string; value: Place; onCh
   );
 }
 
-export function EInvoiceTab({ g, notify }: { g: GstMonth; notify: Notify }) {
-  const settings = useData((s) => s.settings);
-  const bills = useData((s) => s.bills);
+export function EInvoiceTab({ g, bills, notify }: { g: GstMonth; bills: readonly Bill[]; notify: Notify }) {
+  const shopSettings = useData((s) => s.settings);
+  const snapshot = useLive((s) => s.snapshot);
+  const firmId = snapshot?.locations.find((l) => l.id === shopSettings.locationId)?.firm_id;
+  const firm = snapshot?.firms.find((f) => f.id === firmId);
+  // The portal wants the name on the GST certificate, which may differ from the name on the board.
+  const settings = firm ? { ...shopSettings, businessName: firm.legal_name } : shopSettings;
   const parties = useData((s) => s.parties);
   const { places, savePlace } = useGst();
+  // Live, what is typed stays here until it is saved for everyone.
+  const [typed, setTyped] = useState<Record<string, Place>>({});
+  const { busy, run } = useChange(notify);
   const [billId, setBillId] = useState('');
   const [withTransport, setWithTransport] = useState(false);
   const [t, setT] = useState(NO_TRANSPORT);
@@ -34,9 +45,17 @@ export function EInvoiceTab({ g, notify }: { g: GstMonth; notify: Notify }) {
 
   const doc = g.b2b.find((x) => x.id === billId);
   const bill = bills.find((b) => b.id === billId);
-  const placeOf = (id: string, address: string | undefined): Place => places[id] ?? { address: address ?? '', city: '', pin: pinIn(address) };
+  const placeOf = (id: string, address: string | undefined): Place => typed[id] ?? places[id] ?? { address: address ?? '', city: '', pin: pinIn(address) };
   const shop = placeOf('shop', settings.address);
   const buyer = placeOf(doc?.party?.id ?? '', doc?.party?.address);
+  const setPlace = (id: string, p: Place) => (LIVE ? setTyped({ ...typed, [id]: p }) : savePlace(id, p));
+  const buyerId = doc?.party?.id ?? '';
+  const keepPlaces = () =>
+    void run(async () => {
+      await savePlaces(typed.shop ?? null, typed[buyerId] ? { id: buyerId, place: typed[buyerId] } : null);
+      setTyped(({ shop: _shop, [buyerId]: _buyer, ...others }) => others);
+      return 'Addresses saved';
+    });
   const set = (patch: Partial<Transport>) => setT({ ...t, ...patch });
 
   const save = () => {
@@ -80,8 +99,9 @@ export function EInvoiceTab({ g, notify }: { g: GstMonth; notify: Notify }) {
         </Field>
         {doc && bill ? (
           <>
-            <PlaceFields who="Shop" value={shop} onChange={(p) => savePlace('shop', p)} />
-            <PlaceFields who="Customer" value={buyer} onChange={(p) => savePlace(doc.party!.id, p)} />
+            <PlaceFields who="Shop" value={shop} onChange={(p) => setPlace('shop', p)} />
+            <PlaceFields who="Customer" value={buyer} onChange={(p) => setPlace(buyerId, p)} />
+            {typed.shop || typed[buyerId] ? <Button disabled={busy} onClick={keepPlaces}>Save the addresses for next time</Button> : null}
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" checked={withTransport} onChange={(e) => setWithTransport(e.target.checked)} />
               Add transport details for the e-way bill{doc.value > EWAY_LIMIT ? ' (this bill is over the limit)' : ''}

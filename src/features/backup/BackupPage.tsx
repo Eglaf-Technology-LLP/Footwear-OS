@@ -7,11 +7,13 @@ import {
 } from '../../data/backup';
 import { useBackup } from '../../data/backupStore';
 import { exportLists } from '../../data/exportLists';
+import { LIVE } from '../../data/mode';
 import { localDay } from '../../data/purchase';
 import { dropSafetyCopy, readSafetyCopy, saveSafetyCopy } from '../../data/safetyCopy';
 import { useData } from '../../data/store';
 import { formatDateTime, nowIso } from '../../lib/util';
 import { Field, inputClass } from '../stockin/Field';
+import { LiveBackup } from './LiveBackup';
 
 /** Chrome, Edge and Firefox give a site about five million characters. */
 const SPACE = 5_000_000;
@@ -36,7 +38,11 @@ const PARTS: Record<string, string> = {
 const partName = (key: string) => PARTS[key] ?? key.replace(/^fos-|-v\d+$/g, '').replaceAll('-', ' ').replace(/^./, (c) => c.toUpperCase());
 const size = (chars: number) => (chars >= 100_000 ? `${(chars / 1_000_000).toFixed(1)} MB` : `${Math.ceil(chars / 1000)} KB`);
 
-export function BackupPage({ notify }: ModuleProps) {
+export function BackupPage(props: ModuleProps) {
+  return LIVE ? <LiveBackup {...props} /> : <BrowserBackup {...props} />;
+}
+
+function BrowserBackup({ notify }: ModuleProps) {
   const me = useMe();
   const data = useData();
   const { lastBackupAt, setLastBackup } = useBackup();

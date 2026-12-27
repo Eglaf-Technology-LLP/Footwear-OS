@@ -1,3 +1,4 @@
+import type { Voucher } from '../domain/ledger';
 import { formatINR, type Paise } from '../domain/money';
 import { nowIso, uid } from '../lib/util';
 import { karigarMoney, partyBooks, receiptOfPurchase } from './karigarStore';
@@ -12,6 +13,8 @@ import type { Batch } from './types';
 interface PayablesState {
   terms: Record<string, VendorTerms>;
   notes: DebitNote[];
+  /** Live only: the accounts of vendors since the start, and the karigar's wage for a pair of his lots. */
+  live?: { books: Voucher[]; corrections: ReadonlySet<string>; wages: Record<string, Paise> };
 }
 
 export const usePayables = createModuleStore<PayablesState>('payables', () => ({ terms: {}, notes: [] }));
@@ -88,7 +91,11 @@ export function previewReturn(purchaseId: string, lines: PurchaseReturnInput['li
   const purchase = s.purchases.find((p) => p.id === purchaseId);
   if (!purchase) throw new Error('Choose the lot');
   const made = receiptOfPurchase(purchaseId);
-  const wageOf = made
+  const lot = s.batches.filter((b) => b.lotNo === purchase.lotNo);
+  const wages = usePayables.getState().live?.wages;
+  const wageOf = wages
+    ? lot.some((b) => b.id in wages) ? (b: Batch): Paise => wages[b.id] ?? b.landedCost : undefined
+    : made
     ? (b: Batch): Paise => {
         const v = s.variants.find((x) => x.id === b.variantId);
         const line = made.job.lines.find((l) => l.designId === v?.designId && l.size.toLowerCase() === v.size.toLowerCase() && l.colour.toLowerCase() === v.colour.toLowerCase());
@@ -96,7 +103,7 @@ export function previewReturn(purchaseId: string, lines: PurchaseReturnInput['li
       }
     : undefined;
   return planPurchaseReturn({
-    purchase, lines, lot: s.batches.filter((b) => b.lotNo === purchase.lotNo), stock: freeByBatch(s.movements, useOnline.getState().orders, s.settings.locationId, Date.now()),
+    purchase, lines, lot, stock: freeByBatch(s.movements, useOnline.getState().orders, s.settings.locationId, Date.now()),
     earlier: usePayables.getState().notes, ...(wageOf ? { wageOf } : {}),
   });
 }

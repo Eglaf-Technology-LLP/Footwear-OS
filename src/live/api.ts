@@ -37,7 +37,7 @@ interface Answer {
 
 /** The database writes money in paise: "owes only 50000" is ₹500. */
 const inRupees = (message: string) =>
-  message.replace(/(^Credit limit exceeded:|, limit|owes only|owes us only|drawer has only|credit note has only) (\d+)/g, (_, before: string, paise: string) => `${before} ${formatINR(Number(paise))}`);
+  message.replace(/(^Credit limit exceeded:|, limit|owes only|owes us only|drawer has only|credit note has only|^We owe .+ only|^Only(?= \d+ is left to pay)|already has(?= \d+ of advance)) (\d+)/g, (_, before: string, paise: string) => `${before} ${formatINR(Number(paise))}`);
 
 /** 401 is an old login (it is renewed by itself), 408, 429 and 5xx are passing troubles. */
 export function readAnswer({ data, error, status }: Answer): unknown {

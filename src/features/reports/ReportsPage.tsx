@@ -4,6 +4,8 @@ import { Button, Stat } from '../../components/ui';
 import { Card, Page, Table, Tabs, downloadFile, toCsv, useMe, type Column, type ModuleProps } from '../../components/kit';
 import { PeriodPicker } from '../../components/PeriodPicker';
 import { findAlerts } from '../../data/alerts';
+import { LIVE } from '../../data/mode';
+import type { Papers } from '../../data/papers';
 import { eachDay, daysBetween, periodError, previousPeriod, quickPeriod, type Period } from '../../data/period';
 import {
   MODE_NAMES, change, count, groupFacts, namesOf, paymentModes, percent, saleFacts, stockAge, totalFacts, type GroupBy, type GroupRow, type SaleFact,
@@ -12,6 +14,8 @@ import { useData } from '../../data/store';
 import { inTransitByBatch, inTransitValue, useTransfers } from '../../data/transfersStore';
 import { formatINR } from '../../domain/money';
 import { formatDate } from '../../lib/util';
+import { useOnTheWay } from '../../live/modules/money';
+import { Loaded, usePapers } from '../../live/period';
 import { Field, inputClass } from '../stockin/Field';
 import { AskBox } from './AskBox';
 import { Columns, LyingBars } from './Charts';
@@ -46,13 +50,14 @@ function Choices({ value, options, onChange }: { value: GroupBy; options: readon
 export function ReportsPage({ notify }: ModuleProps) {
   const me = useMe();
   const isOwner = me.role === 'owner';
-  const data = useData();
+  const locations = useData((s) => s.locations);
   const [tab, setTab] = useState<TabId>('sales');
   const [period, setPeriod] = useState(() => quickPeriod('month'));
   const [store, setStore] = useState('');
   const ok = periodError(period) === null;
-  const view = useMemo(() => (ok ? { now: saleFacts(data, period, store), before: saleFacts(data, previousPeriod(period), store) } : null), [data, period, store, ok]);
-  const alerts = useMemo(() => (ok ? findAlerts(data, period, me.role) : []), [data, period, me.role, ok]);
+  const dated = tab === 'sales' || tab === 'profit' || tab === 'people' || tab === 'alerts';
+  const papers = usePapers(ok && dated ? { from: previousPeriod(period).from, to: period.to } : null);
+  const alerts = useMemo(() => (ok && papers.data ? findAlerts(papers.data, period, me.role) : []), [papers.data, period, me.role, ok]);
 
   const tabs: { id: TabId; label: string }[] = [
     { id: 'sales', label: 'Sales' },
@@ -63,46 +68,55 @@ export function ReportsPage({ notify }: ModuleProps) {
     { id: 'ask', label: 'Ask a question' },
     { id: 'closing', label: 'Closing message' },
   ];
-  const dated = tab === 'sales' || tab === 'profit' || tab === 'people' || tab === 'alerts';
   const stored = dated && tab !== 'alerts';
 
   return (
     <Page icon={ChartColumn} title="Reports">
       <Tabs value={tab} options={tabs} onChange={setTab} />
       {dated ? <PeriodPicker value={period} onChange={setPeriod} /> : null}
-      {(stored || tab === 'stock') && data.locations.length > 1 ? (
+      {(stored || tab === 'stock') && locations.length > 1 ? (
         <Field label="Store" className="max-w-60">
           <select className={inputClass} value={store} onChange={(e) => setStore(e.target.value)}>
             <option value="">All stores</option>
-            {data.locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+            {locations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
           </select>
         </Field>
       ) : null}
-      {view && tab === 'sales' ? <SalesTab {...view} period={period} store={store} /> : null}
-      {view && tab === 'profit' && isOwner ? <ProfitTab {...view} period={period} /> : null}
-      {view && tab === 'people' ? <PeopleTab facts={view.now} period={period} /> : null}
+      {stored && ok ? <Loaded view={papers}>{(d) => <Sold papers={d} tab={tab} period={period} store={store} isOwner={isOwner} />}</Loaded> : null}
       {tab === 'stock' ? <StockTab store={store} showCost={isOwner} /> : null}
       {tab === 'alerts' && ok ? (
-        <>
-          {alerts.length === 0 ? <Card><p className="py-4 text-center text-sm text-slate-500">Nothing unusual in this period.</p></Card> : null}
-          <ul className="space-y-2">
-            {alerts.map((a) => (
-              <li key={a.id} className={`rounded-xl border-l-4 bg-white p-3 ring-1 ring-slate-200 ${a.level === 'high' ? 'border-rose-500' : 'border-amber-400'}`}>
-                <div className="text-sm font-semibold">{a.title}<span className="ml-2 text-xs font-normal text-slate-500">{a.level === 'high' ? 'Check now' : 'Keep an eye on it'}</span></div>
-                <div className="text-sm text-slate-600">{a.why}</div>
-              </li>
-            ))}
-          </ul>
-          <p className="text-xs text-slate-500">
-            A person is shown when their rate is at least twice that of the others and there are enough cases. It is a reason to ask, not proof. Stock, udhaar and credit notes are as they are now.
-            {isOwner ? '' : ' Alerts about the owner, managers and cost are shown to the owner only.'}
-          </p>
-        </>
+        <Loaded view={papers}>
+          {() => (
+            <>
+              {alerts.length === 0 ? <Card><p className="py-4 text-center text-sm text-slate-500">Nothing unusual in this period.</p></Card> : null}
+              <ul className="space-y-2">
+                {alerts.map((a) => (
+                  <li key={a.id} className={`rounded-xl border-l-4 bg-white p-3 ring-1 ring-slate-200 ${a.level === 'high' ? 'border-rose-500' : 'border-amber-400'}`}>
+                    <div className="text-sm font-semibold">{a.title}<span className="ml-2 text-xs font-normal text-slate-500">{a.level === 'high' ? 'Check now' : 'Keep an eye on it'}</span></div>
+                    <div className="text-sm text-slate-600">{a.why}</div>
+                  </li>
+                ))}
+              </ul>
+              <p className="text-xs text-slate-500">
+                A person is shown when their rate is at least twice that of the others and there are enough cases. It is a reason to ask, not proof. Stock, udhaar and credit notes are as they are now.
+                {isOwner ? '' : ' Alerts about the owner, managers and cost are shown to the owner only.'}
+                {LIVE ? ' Items taken off a bill before it was saved are known only on the counter, so they are not checked here.' : ''}
+              </p>
+            </>
+          )}
+        </Loaded>
       ) : null}
       {tab === 'ask' ? <AskBox role={me.role} /> : null}
       {tab === 'closing' ? <ClosingCard notify={notify} /> : null}
     </Page>
   );
+}
+
+function Sold({ papers, tab, period, store, isOwner }: { papers: Papers; tab: TabId; period: Period; store: string; isOwner: boolean }) {
+  const view = useMemo(() => ({ now: saleFacts(papers, period, store), before: saleFacts(papers, previousPeriod(period), store) }), [papers, period, store]);
+  if (tab === 'sales') return <SalesTab {...view} papers={papers} period={period} store={store} />;
+  if (tab === 'profit' && isOwner) return <ProfitTab {...view} period={period} />;
+  return tab === 'people' ? <PeopleTab facts={view.now} period={period} /> : null;
 }
 
 function Versus({ label, now, before, show }: { label: string; now: number; before: number; show: (n: number) => string }) {
@@ -111,18 +125,17 @@ function Versus({ label, now, before, show }: { label: string; now: number; befo
   return <Stat label={label} value={show(now)} hint={c === null ? 'Nothing to compare with' : `${c > 0 ? '+' : ''}${c}%, was ${show(before)}`} {...tone} />;
 }
 
-function SalesTab({ now, before, period, store }: { now: SaleFact[]; before: SaleFact[]; period: Period; store: string }) {
-  const data = useData();
+function SalesTab({ papers, now, before, period, store }: { papers: Papers; now: SaleFact[]; before: SaleFact[]; period: Period; store: string }) {
   const [by, setBy] = useState<GroupBy>('day');
   const [t, b] = [totalFacts(now), totalFacts(before)];
-  const names = namesOf(data);
+  const names = namesOf(papers);
   const label = (r: GroupRow) => (by === 'day' ? day(r.key) : r.label);
   const found = groupFacts(now, by, names);
   // Days without a sale must show as a gap, or a closed week would look like no time passed.
   const rows = by === 'day' && daysBetween(period.from, period.to) <= 92
     ? eachDay(period).map((d) => found.find((r) => r.key === d) ?? { key: d, label: d, bills: 0, pairs: 0, returned: 0, sales: 0, discount: 0, listValue: 0, taxable: 0, profit: 0 })
     : found;
-  const modes = paymentModes(data, period, store);
+  const modes = paymentModes(papers, period, store);
   const bars = rows.map((r) => ({ key: r.key, label: by === 'day' ? day(r.key).slice(0, 6) : by === 'hour' ? r.label.split(' to ')[0]! : label(r), value: r.sales, note: `${count(r.pairs, 'pair')} on ${count(r.bills, 'bill')}` }));
   const columns: Column<GroupRow>[] = [
     { head: GROUPS.find((g) => g.id === by)!.label, cell: (r) => <span className="block min-w-24 first-letter:uppercase">{label(r)}</span> },
@@ -236,7 +249,9 @@ function PeopleTab({ facts, period }: { facts: SaleFact[]; period: Period }) {
 function StockTab({ store, showCost }: { store: string; showCost: boolean }) {
   const data = useData();
   const transfers = useTransfers((s) => s.transfers);
-  const onWay = [...inTransitByBatch(transfers).values()].reduce((a, n) => a + n, 0);
+  const server = useOnTheWay();
+  const onWay = LIVE ? server.pairs : [...inTransitByBatch(transfers).values()].reduce((a, n) => a + n, 0);
+  const onWayCost = LIVE ? (server.cost ?? 0) : inTransitValue(transfers, data.batches);
   const { bands, lots } = useMemo(() => stockAge(data, store), [data, store]);
   const sum = (pick: (r: (typeof bands)[number]) => number) => bands.reduce((a, r) => a + pick(r), 0);
   const costColumn = <T extends { cost: number }>(): Column<T>[] => (showCost ? [{ head: 'At cost', right: true, cell: (r) => formatINR(r.cost) }] : []);
@@ -247,7 +262,7 @@ function StockTab({ store, showCost }: { store: string; showCost: boolean }) {
         {showCost ? <Stat label="Value at cost" value={money(sum((r) => r.cost))} /> : null}
         <Stat label="Value at selling price" value={money(sum((r) => r.selling))} />
       </div>
-      {onWay > 0 && !store ? <p className="text-sm text-slate-600">Not in these figures: {count(onWay, 'pair')} on the way between stores{showCost ? `, ${money(inTransitValue(transfers, data.batches))} at cost` : ''}.</p> : null}
+      {onWay > 0 && !store ? <p className="text-sm text-slate-600">Not in these figures: {count(onWay, 'pair')} on the way between stores{showCost ? `, ${money(onWayCost)} at cost` : ''}.</p> : null}
       <Table
         rows={bands}
         keyOf={(r) => r.label}

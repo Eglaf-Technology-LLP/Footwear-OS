@@ -170,6 +170,11 @@ function toReturn(r: SnapReturn, batches: Map<string, Snapshot['batches'][number
   });
 }
 
+export const toShift = (x: Snapshot['shifts'][number]): Shift => filled<Shift>({
+  id: x.id, openedBy: x.opened_by, openedAt: iso(x.opened_at), openingFloat: x.opening_float, closedBy: x.closed_by, closedAt: isoOr(x.closed_at),
+  noteCounts: x.note_counts, coins: x.coins, expected: x.expected, counted: x.counted, difference: x.difference,
+});
+
 export function readFound(found: FoundBills, s: Snapshot): { bills: Bill[]; returns: SalesReturn[] } {
   const batches = new Map(s.batches.map((b) => [b.id, b]));
   return { bills: found.bills.map((b) => toBill(b, s, batches)), returns: found.returns.map((r) => toReturn(r, batches)) };
@@ -226,10 +231,7 @@ export function buildState(s: Snapshot, photos: Photos, queue: readonly Queued[]
     }
   }
 
-  let shifts: Shift[] = s.shifts.map((x) => filled<Shift>({
-    id: x.id, openedBy: x.opened_by, openedAt: iso(x.opened_at), openingFloat: x.opening_float, closedBy: x.closed_by, closedAt: isoOr(x.closed_at),
-    noteCounts: x.note_counts, coins: x.coins, expected: x.expected, counted: x.counted, difference: x.difference,
-  }));
+  let shifts = s.shifts.map(toShift);
   for (const q of queue) {
     if (q.kind === 'shift_open' && !known.has(q.shift.id)) shifts = over(shifts, [q.shift]);
     if (q.kind === 'shift_close' && !shifts.find((x) => x.id === q.shift.id)?.closedAt) shifts = shifts.map((x) => (x.id === q.shift.id ? q.shift : x));
