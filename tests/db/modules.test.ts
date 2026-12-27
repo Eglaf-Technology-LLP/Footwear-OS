@@ -286,7 +286,7 @@ describe('orders', () => {
     expect(await count('sales_orders')).toBe(0);
   });
 
-  it('bills a wedding order once, and only the owner can allow its price', async () => {
+  it('bills a wedding order once, and a manager can allow its price only within their limit', async () => {
     await as(null);
     const o = await insert('custom_orders', { id: uuid(), customer_id: id.customer, booked_by: id.priya, occasion: 'Wedding', function_on: '2027-02-10', ready_by: '2027-02-05' });
     const item = { order_id: o, item_no: 1, person: 'Papa', design_id: id.design, list_price: 300_000, price: 250_000, floor_price: 240_000 };
@@ -302,9 +302,11 @@ describe('orders', () => {
     await insert('approval_requests', { id: ask, location_id: id.store, requested_by: id.priya, approver_role: 'owner', reason: 'order_price', custom_order_id: o, asked_price: 50_000, list_price: 1 });
     expect(await value('select list_price::int as v from public.approval_requests where id = $1', [ask])).toBe(300_000);
     await as(MANAGER);
-    await expect(db.query(`select public.decide_approval($1, 'approved')`, [ask])).rejects.toThrow(/Only the owner/);
+    await expect(db.query(`select public.decide_approval($1, 'approved')`, [ask])).rejects.toThrow(/above your own limit/);
     await as(OWNER);
     await db.query(`select public.decide_approval($1, 'approved')`, [ask]);
+    await as(null);
+    expect(await value('select approval_id as v from public.custom_orders where id = $1', [o])).toBe(ask);
   });
 
   it('keeps aside pairs only for accepted online orders', async () => {

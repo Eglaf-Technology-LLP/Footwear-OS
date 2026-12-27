@@ -372,11 +372,11 @@ describe('post_bill', () => {
     ).rejects.toThrow(/financial year/);
   });
 
-  it('refuses a payment by credit note until credit notes can be checked', async () => {
+  it('refuses a credit note that does not exist', async () => {
     await as(DEVICE_A);
     const bill = makeBill([{ unitPrice: 300_000 }]);
     await expect(postBill({ ...bill, payments: [{ mode: 'credit_note', amount: bill.total }] })).rejects.toThrow(
-      /not accepted/,
+      /Credit note not found/,
     );
   });
 });

@@ -9,9 +9,13 @@ export interface PostBillContext {
   deviceId: string;
   /** Maps the device's local approval ids to database approval ids (the same ids once synced). */
   approvalId?: (localId: string) => string;
+  /** A bill keeps only the name of its offer; the database wants the offer's id. */
+  offerId?: (name: string) => string;
 }
 
 export function toPostBillPayload(bill: Bill, ctx: PostBillContext) {
+  // What is not paid is udhaar for the database, so it is not sent as a payment.
+  const paid = bill.payments.filter((p) => p.mode !== 'credit');
   const mapApproval = (id: string | undefined) => (id ? (ctx.approvalId ? ctx.approvalId(id) : id) : null);
   return {
     id: bill.id,
@@ -21,7 +25,9 @@ export function toPostBillPayload(bill: Bill, ctx: PostBillContext) {
     bill_no: bill.billNo,
     fy: bill.fy,
     billed_at: bill.billedAt,
+    customer_id: bill.customerId ?? null,
     customer_mobile: bill.customerMobile ?? null,
+    offer_id: (bill.offerName && ctx.offerId?.(bill.offerName)) || null,
     doc_type: bill.docType,
     price_mode: bill.priceMode,
     inter_state: bill.interState ?? false,
@@ -36,7 +42,7 @@ export function toPostBillPayload(bill: Bill, ctx: PostBillContext) {
     round_off: bill.roundOff,
     total: bill.total,
     approval_id: mapApproval(bill.billApprovalId),
-    status: 'paid',
+    status: paid.length < bill.payments.length ? 'credit' : 'paid',
     created_by: bill.createdBy,
     lines: bill.lines.map((l) => ({
       batch_id: l.batchId,
@@ -51,6 +57,6 @@ export function toPostBillPayload(bill: Bill, ctx: PostBillContext) {
       salesperson_id: l.salespersonId,
       approval_id: mapApproval(l.approvalId),
     })),
-    payments: bill.payments.map((p) => ({ mode: p.mode, amount: p.amount, reference: p.reference ?? null })),
+    payments: paid.map((p) => ({ mode: p.mode, amount: p.amount, reference: p.reference ?? null })),
   };
 }

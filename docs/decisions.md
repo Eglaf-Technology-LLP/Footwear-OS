@@ -189,11 +189,28 @@ A running offer needs no approval at the counter. It is refused on a bill where 
 **Cost.**
 - A salesperson cannot see their own pay or target on a shared counter, only from their own login.
 - A manager or accountant who reads the accounts sees the amounts of staff payments, though not whose they are. Staff advances do carry the person.
-- Managers cannot approve a wedding order's price; only the owner can, until `decide_approval` knows that reason.
 
-**Open.** Server functions still to write:
-- returns, credit notes, udhaar, advances, points and offers in `post_bill`; cash refunds in `close_shift`;
-- vouchers and drawer cash together; receiving a lot; stock count; lot correction; transfers; vendor returns;
-- wholesale rates, orders and invoices; wedding orders; karigar jobs, receipts and material; salary;
-- online catalog, placing and tracking an order for a visitor with no login; deleting a customer.
+**Open.** The server functions followed in entry 23.
 - The audit log keeps the old name and mobile of a customer who asked to be deleted. That needs a rule before real customers are deleted.
+
+## 23. Server functions of the newer modules (27 Dec 2026)
+
+**Decision.**
+- Four migrations, `20261227000400` to `20261227000700`: counter and money; stock and wholesale; wedding orders, karigar and online; salary and customer deletion. Shared code sits in the schema `app`, which no login can reach.
+- The server works out every figure itself: GST, totals, stock value, wages, attendance cuts. Where a person agreed to an amount on the screen (an online bill, a salary) the function takes it as `expected` and refuses when it has changed.
+- The caller makes the id of a new paper. Sending the same paper again returns the first one, so a bad network cannot save it twice.
+- The view `book_lines` is the whole of the accounts, by the same rules as `src/data/books.ts`. The tests check after every step that it balances and that its stock equals the pairs on the shelf and on the way.
+- Receiving, counting, wholesale, karigar, vendor and refund work needs the owner's or manager's own login. A counter with a manager's PIN is not enough, because the server cannot check that the PIN was really typed.
+- Bills made from a person's own login take their number from an office series. A counter's series belongs to that counter, which also numbers bills offline.
+- Retail bills from a counter are accepted even if a pair was kept for someone, because the sale may already have happened offline. The view `stock_short` lists those customers. All other bills refuse a kept pair.
+- A manager may allow a wedding order's discount within their limit and not below a floor price. The rest is the owner's.
+- A visitor with no login can call four functions (catalog, place, track, cancel) and read no table. One mobile number can have 3 orders waiting, and the shop takes at most 60 new orders an hour.
+
+**Cost.**
+- `src/data` and the database now hold the same rules twice. A change to one must be made in both.
+- Any manager may send and receive for any store; staff are not tied to a place yet.
+- Someone could fill the 60 orders an hour with made-up ones. A mobile OTP would stop that, and needs an SMS service.
+
+**Open.**
+- Tested on PGlite with one connection. Two people acting at the same moment, and a real Supabase project, are not tested.
+- The audit log and the text of old entries keep the name of a customer who was deleted. That needs a rule before real customers are deleted.

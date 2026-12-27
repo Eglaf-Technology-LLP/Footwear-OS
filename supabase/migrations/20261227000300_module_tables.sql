@@ -153,7 +153,12 @@ alter table public.firms
   add column pin_code text check (pin_code is null or pin_code ~ '^[1-9][0-9]{5}$');
 
 -- Shown in the public catalog. Nothing is shown until the shop says so.
-alter table public.designs add column online boolean not null default false;
+alter table public.designs
+  add column online boolean not null default false,
+  -- The drawing shown until there is a photo.
+  add column style text not null default 'mojdi' check (style in ('mojdi', 'juti', 'kolhapuri', 'sandal', 'kids', 'accessory')),
+  add column colour_hex text not null default '#7f1d1d' check (colour_hex ~ '^#[0-9A-Fa-f]{6}$'),
+  add column accent_hex text not null default '#d4a017' check (accent_hex ~ '^#[0-9A-Fa-f]{6}$');
 
 alter table public.purchases
   -- GST on the vendor's bill, claimed back; not part of the landed cost.
@@ -1139,8 +1144,7 @@ create table public.custom_order_events (
 
 create index custom_order_events_order on public.custom_order_events (order_id);
 
--- An order's price is approved for the order as a whole: asked_price is the discount in all. Only
--- the owner can decide it, because decide_approval() leaves reasons it does not know to the owner.
+-- An order's price is approved for the order as a whole: asked_price is the discount in all.
 alter table public.approval_requests add column custom_order_id uuid;
 alter table public.approval_requests
   add foreign key (business_id, custom_order_id) references public.custom_orders (business_id, id);
@@ -1175,6 +1179,8 @@ begin
   end if;
   new.batch_id := null;
   new.bill_id := null;
+  -- The customer is choosing for an occasion, not waiting at the till.
+  new.expires_at := now() + interval '60 minutes';
   return new;
 end;
 $$;
@@ -1236,7 +1242,9 @@ create table public.karigar_job_lines (
   colour text not null default '',
   size text not null,
   qty integer not null check (qty > 0),
-  rate bigint not null check (rate >= 0), -- wage per good pair
+  rate bigint not null check (rate > 0), -- wage per good pair
+  -- The person of a wedding order this pair is made for.
+  order_item_id uuid,
   -- Known already for a customer's order; a normal job gets its prices when the pairs arrive.
   list_price bigint,
   mrp bigint,
@@ -1244,7 +1252,9 @@ create table public.karigar_job_lines (
   unique (business_id, id),
   check (num_nulls(list_price, mrp, floor_price) in (0, 3)),
   check (floor_price <= list_price and list_price <= mrp),
+  check (order_item_id is null or qty = 1),
   foreign key (business_id, job_id) references public.karigar_jobs (business_id, id),
+  foreign key (business_id, order_item_id) references public.custom_order_items (business_id, id),
   foreign key (business_id, design_id) references public.designs (business_id, id)
 );
 

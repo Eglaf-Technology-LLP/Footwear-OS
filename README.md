@@ -23,7 +23,7 @@ The app opens and makes bills with no internet once it has been opened online (p
 
 Not done:
 
-- **Supabase**: every module has its tables, tested on PGlite and not deployed. Server functions exist only for the counter, shifts and approvals. The tables of the newer modules that move stock or money are read-only until their functions are written, and no screen reads or writes the database yet.
+- **Supabase**: every module has its tables and server functions, tested on PGlite and not deployed. Tables that move stock or money are read-only; only the server functions write them. No screen reads or writes the database yet.
 - **Outside accounts**: WhatsApp messages open in WhatsApp for a person to send; e-way bill numbers are typed in; there is no payment gateway.
 - **Government and Tally files**: the GSTR-1 JSON, e-invoice JSON and Tally XML are built from the published field lists but have not been tried in the GST offline tool, the e-invoice portal or Tally. GST on expenses and credit carried from last month are not counted. The CA must check every file.
 - **Smaller gaps**: a saved wholesale order cannot be edited (close it and make a new one); a wedding order is delivered in one go; account entries always get today's date; TDS is not handled; the backup file is not encrypted.
@@ -80,8 +80,9 @@ In **Settings**, fill in the shop details and change your own PIN, then use **St
 1. Create a Supabase project in the Mumbai region.
 2. `npx supabase link`, then `npx supabase db push` to apply the migrations.
 3. Copy `.env.example` to `.env` and fill in the project URL and anon key.
-4. Write the server functions for the newer modules (list in [docs/decisions.md](docs/decisions.md), entry 22), then move each store that uses `createModuleStore` to its tables.
-5. Replace the simulated sync in `src/App.tsx` with `supabase.rpc('post_bill', { p_bill: toPostBillPayload(...) })` from `src/data/sync.ts`. Replace the shared localStorage approvals with a Realtime subscription on `approval_requests`.
+4. Add one office invoice series: a row in `devices` with `approved = true` and no `auth_user_id`. Wholesale invoices, and bills made from a manager's own login, take their numbers from it.
+5. Move each store that uses `createModuleStore` to its tables and functions (what the functions expect: [docs/decisions.md](docs/decisions.md), entry 23).
+6. Replace the simulated sync in `src/App.tsx` with `supabase.rpc('post_bill', { p_bill: toPostBillPayload(...) })` from `src/data/sync.ts`. Replace the shared localStorage approvals with a Realtime subscription on `approval_requests`.
 
 ## Questions for the client's CA
 
