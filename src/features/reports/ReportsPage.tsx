@@ -20,8 +20,9 @@ import { Field, inputClass } from '../stockin/Field';
 import { AskBox } from './AskBox';
 import { Columns, LyingBars } from './Charts';
 import { ClosingCard } from './ClosingCard';
+import { ReportCentre } from './ReportCentre';
 
-type TabId = 'sales' | 'profit' | 'people' | 'stock' | 'alerts' | 'ask' | 'closing';
+type TabId = 'all' | 'sales' | 'profit' | 'people' | 'stock' | 'alerts' | 'ask' | 'closing';
 
 const GROUPS: { id: GroupBy; label: string }[] = [
   { id: 'day', label: 'Day' }, { id: 'store', label: 'Store' }, { id: 'staff', label: 'Salesperson' }, { id: 'category', label: 'Category' },
@@ -51,7 +52,7 @@ export function ReportsPage({ notify }: ModuleProps) {
   const me = useMe();
   const isOwner = me.role === 'owner';
   const locations = useData((s) => s.locations);
-  const [tab, setTab] = useState<TabId>('sales');
+  const [tab, setTab] = useState<TabId>('all');
   const [period, setPeriod] = useState(() => quickPeriod('month'));
   const [store, setStore] = useState('');
   const ok = periodError(period) === null;
@@ -60,6 +61,7 @@ export function ReportsPage({ notify }: ModuleProps) {
   const alerts = useMemo(() => (ok && papers.data ? findAlerts(papers.data, period, me.role) : []), [papers.data, period, me.role, ok]);
 
   const tabs: { id: TabId; label: string }[] = [
+    { id: 'all', label: 'All reports' },
     { id: 'sales', label: 'Sales' },
     ...(isOwner ? [{ id: 'profit' as const, label: 'Profit' }] : []),
     { id: 'people', label: 'Discount and returns' },
@@ -73,6 +75,7 @@ export function ReportsPage({ notify }: ModuleProps) {
   return (
     <Page icon={ChartColumn} title="Reports">
       <Tabs value={tab} options={tabs} onChange={setTab} />
+      {tab === 'all' ? <ReportCentre isOwner={isOwner} /> : null}
       {dated ? <PeriodPicker value={period} onChange={setPeriod} /> : null}
       {(stored || tab === 'stock') && locations.length > 1 ? (
         <Field label="Store" className="max-w-60">
@@ -133,7 +136,7 @@ function SalesTab({ papers, now, before, period, store }: { papers: Papers; now:
   const found = groupFacts(now, by, names);
   // Days without a sale must show as a gap, or a closed week would look like no time passed.
   const rows = by === 'day' && daysBetween(period.from, period.to) <= 92
-    ? eachDay(period).map((d) => found.find((r) => r.key === d) ?? { key: d, label: d, bills: 0, pairs: 0, returned: 0, sales: 0, discount: 0, listValue: 0, taxable: 0, profit: 0 })
+    ? eachDay(period).map((d) => found.find((r) => r.key === d) ?? { key: d, label: d, bills: 0, pairs: 0, returned: 0, sales: 0, discount: 0, listValue: 0, taxable: 0, tax: 0, profit: 0 })
     : found;
   const modes = paymentModes(papers, period, store);
   const bars = rows.map((r) => ({ key: r.key, label: by === 'day' ? day(r.key).slice(0, 6) : by === 'hour' ? r.label.split(' to ')[0]! : label(r), value: r.sales, note: `${count(r.pairs, 'pair')} on ${count(r.bills, 'bill')}` }));
