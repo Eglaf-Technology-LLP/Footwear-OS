@@ -179,7 +179,7 @@ function Login({ note: first }: { note: string }) {
         <Failed>{error}</Failed>
         <Button type="submit" tone="primary" className="w-full py-3" disabled={busy}><LogIn size={16} /> {busy ? 'Logging in…' : 'Log in'}</Button>
       </form>
-      <Button className="w-full" onClick={() => setSignUp(true)}>I have a code from the owner</Button>
+      <Button className="w-full" disabled={busy} onClick={() => setSignUp(true)}>I have a code from the owner</Button>
       <p>To make this device a counter, log in as the owner, then open Settings.</p>
       <Button tone="ghost" className="w-full" onClick={() => openMode('demo')}>Try the demo without a login</Button>
     </Notice>

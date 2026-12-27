@@ -1,15 +1,18 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { UserPlus } from 'lucide-react';
 import { attempt } from '../../components/kit';
 import { Button } from '../../components/ui';
 import { allVouchers } from '../../data/books';
 import { LIVE } from '../../data/mode';
 import { useCounter, useData } from '../../data/store';
+import { usualSize } from '../../data/fillCart';
+import { itemText } from '../../data/quotes';
 import type { CreditNote, Party } from '../../data/types';
 import { partyBalance } from '../../domain/ledger';
 import { hasServerPoints, loyaltyPoints } from '../../domain/loyalty';
 import { formatINR, type Paise } from '../../domain/money';
-import { isValidMobile } from '../../lib/util';
+import { formatDate, isValidMobile } from '../../lib/util';
+import { lastBought, type Bought } from '../../live/actions/selling';
 import { useLive } from '../../live/engine';
 import { inputClass } from '../stockin/Field';
 
@@ -52,11 +55,13 @@ export function CustomerBox({
   account,
   points,
   onPoints,
+  onAdd,
 }: {
   mobile: string;
   account: CustomerAccount;
   points: number;
   onPoints: (n: number) => void;
+  onAdd: (variantId: string) => void;
 }) {
   const notes = useData((s) => s.creditNotes);
   const saveParty = useData((s) => s.saveParty);
@@ -106,6 +111,7 @@ export function CustomerBox({
           </Button>
         </div>
       ) : null}
+      {party ? <LastPairs key={party.id} party={party} onAdd={onAdd} /> : null}
       {error ? <p className="text-xs font-medium text-rose-700">{error}</p> : null}
       {notes.some((n) => n.amount > n.used) || noteNo ? (
         <div className="flex items-center gap-2">
@@ -127,3 +133,31 @@ export function CustomerBox({
   );
 }
 
+
+/** What this customer bought last, and the usual size. It comes when it comes; billing does not wait for it. */
+function LastPairs({ party, onAdd }: { party: Party; onAdd: (variantId: string) => void }) {
+  const designs = useData((s) => s.designs);
+  const variants = useData((s) => s.variants);
+  const [bought, setBought] = useState<Bought[]>([]);
+  useEffect(() => {
+    let gone = false;
+    void lastBought(party.id).then((b) => !gone && setBought(b));
+    return () => void (gone = true);
+  }, [party.id]);
+  const known = bought.filter((b) => variants.some((v) => v.id === b.variantId));
+  if (known.length === 0) return null;
+  const size = usualSize(known, variants);
+  return (
+    <div className="text-xs text-slate-600">
+      <span className="font-semibold">Bought last{size ? `, mostly size ${size}` : ''}:</span>
+      <ul>
+        {known.slice(0, 3).map((b, i) => (
+          <li key={i} className="flex items-center justify-between gap-2">
+            <span className="truncate">{itemText(b.variantId, { designs, variants })}</span>
+            <span className="num shrink-0">{formatDate(b.at)}, {formatINR(b.price, true)} <button type="button" className="font-semibold text-indigo-700 hover:underline" aria-label={`Add ${itemText(b.variantId, { designs, variants })} again`} onClick={() => onAdd(b.variantId)}>Add</button></span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}

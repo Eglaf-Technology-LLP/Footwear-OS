@@ -126,7 +126,7 @@ function restart(): void {
   useLive.setState({ phase: 'starting' });
   useCounter.getState().setActiveStaff(null);
   useCounter.getState().clearCart();
-  useCounter.setState({ held: [] });
+  useCounter.setState({ held: [], quoteToBill: null });
   useApprovals.setState({ requests: [] });
   window.location.hash = '';
   window.location.reload();

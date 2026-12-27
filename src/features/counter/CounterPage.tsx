@@ -17,7 +17,7 @@ import { freeByBatch } from '../../data/online';
 import { useOnline } from '../../data/onlineStore';
 import { cartQtyByBatch, findOpenShift, keptByBatch } from '../../data/selectors';
 import { APPROVAL_MINUTES, useApprovals, useCounter, useData } from '../../data/store';
-import type { ApprovalRequest, Bill, CartLine, Design, Payment, SavedLine, Staff, Variant } from '../../data/types';
+import type { ApprovalRequest, Bill, CartLine, Design, Party, Payment, SavedLine, Staff, Variant } from '../../data/types';
 import { formatTime, isValidMobile, printWithPage, uid } from '../../lib/util';
 import { compareSizes } from '../../domain/sizes';
 import { matchesWords, parseQuery, searchText } from '../../lib/search';
@@ -29,6 +29,15 @@ import { CartPanel } from './CartPanel';
 import { findCustomer } from './CustomerBox';
 import { HeldBills } from './HeldBills';
 import { Receipt, whatsAppLink } from './Receipt';
+import { BillNoteDialog, CounterTools, KeysDialog } from './CounterTools';
+import { altKey, dialogOpen } from './shortcuts';
+import { fillCart, type Wanted } from '../../data/fillCart';
+import { localDay } from '../../data/purchase';
+import { goodUntil, itemText, quoteFor, quoteLines, quoteStatus } from '../../data/quotes';
+import { noteBill, useSendExtras } from '../../live/actions/selling';
+import { InvoiceDialog } from '../bills/InvoiceDialog';
+import { QuotePaper } from '../quotes/QuotePaper';
+import { QuoteForm, useQuotes } from '../quotes/QuotesPage';
 
 type Notify = (message: string, tone?: 'info' | 'warn' | 'error') => void;
 
@@ -93,6 +102,13 @@ export function CounterPage({ notify }: { notify: Notify }) {
   const [editingKey, setEditingKey] = useState<string | null>(null);
   const [discountOpen, setDiscountOpen] = useState(false);
   const [receipt, setReceipt] = useState<Bill | null>(null);
+  const [dialog, setDialog] = useState<'keys' | 'note' | 'quote' | null>(null);
+  const [quotePaper, setQuotePaper] = useState<string | null>(null);
+  const billNote = useCounter((s) => s.billNote);
+  const quote = useCounter((s) => s.quote);
+  const quoteToBill = useCounter((s) => s.quoteToBill);
+  const quotes = useQuotes();
+  useSendExtras();
   const searchRef = useRef<HTMLInputElement>(null);
 
   const variantsByDesign = useMemo(() => {
@@ -181,19 +197,6 @@ export function CounterPage({ notify }: { notify: Notify }) {
     }
   }, [requests, lines, billApproval, billDiscount, lookups, updateLine, setBillDiscount, setBillApproval, notify]);
 
-  // Keyboard: "/" jumps to search (a scanner types into it and presses Enter).
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
-      if (e.key === '/' && !typing) {
-        e.preventDefault();
-        searchRef.current?.focus();
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
-
   const requireStaff = useCallback((): Staff | null => {
     if (!active) {
       notify('Enter your PIN first', 'warn');
@@ -201,6 +204,57 @@ export function CounterPage({ notify }: { notify: Notify }) {
     }
     return active;
   }, [active, notify]);
+
+  /** Puts many pairs in an empty bill and says what is missing. */
+  const fill = (wanted: Wanted[], staff: Staff, from: string): boolean => {
+    // A bill just put aside gives its pairs back, so the count is made afresh.
+    const free = availableByBatch(stock, cartQtyByBatch(useCounter.getState().lines));
+    const filled = fillCart(wanted, { variants, batches, available: free, salesperson: staff });
+    if (filled.lines.length === 0) {
+      notify(`${from}: no pair of it is in stock`, 'error');
+      return false;
+    }
+    for (const l of filled.lines) addLine(l);
+    const missing = filled.missing.map((m) => `${itemText(m.variantId, { designs, variants })} × ${m.qty}`).join('; ');
+    notify(missing ? `${from}. Not in stock: ${missing}` : from, missing ? 'warn' : 'info');
+    return true;
+  };
+
+  // A quotation chosen under Quotations. The bill being made is put aside first.
+  useEffect(() => {
+    if (!quoteToBill || !active) return;
+    useCounter.setState({ quoteToBill: null });
+    const q = quotes.find((x) => x.id === quoteToBill);
+    const status = q && quoteStatus(q, localDay());
+    if (!q || status === 'billed' || status === 'cancelled') return notify('This quotation cannot be billed any more', 'error');
+    if (lines.length > 0) useCounter.getState().holdBill(active.id);
+    // A price without GST says nothing about a price with GST.
+    const same = q.priceMode === settings.priceMode;
+    if (!fill(q.lines.map((l) => ({ variantId: l.variantId, qty: l.qty, ...(same ? { rate: l.rate } : {}) })), active, `Quotation ${q.no}`)) return;
+    useCounter.getState().setQuote({ id: q.id, no: q.no });
+    setCustomerMobile(quoteFor(q, parties).mobile ?? '');
+  }, [quoteToBill, active]);
+
+  const onRepeat = () => {
+    const staff = requireStaff();
+    if (!staff) return;
+    if (lines.length > 0) return notify('Save or hold this bill first', 'warn');
+    const last = useData.getState().bills.find((b) => b.channel === 'retail' && b.status !== 'cancelled' && (b.locationId ?? settings.locationId) === settings.locationId);
+    if (!last) return notify('No bill was made here yet', 'warn');
+    fill(last.lines.map((l) => ({ variantId: l.variantId, qty: l.qty })), staff, `Same pairs as bill ${last.billNo}, at the price of today`);
+  };
+
+  const onQuote = () => {
+    if (!requireStaff()) return;
+    if (billDiscount > 0) return notify('Take off the bill discount first. In a quotation the price of each pair is lowered.', 'warn');
+    setDialog('quote');
+  };
+
+  const onFewer = (line: CartLine) => {
+    const salesperson = lookups.staff.get(line.salespersonId);
+    // An approval counts for its number of pairs, so the price is checked again.
+    if (salesperson) applyPrice(line, line.unitPrice, salesperson, { qty: line.qty - 1 });
+  };
 
   const addVariant = (variant: Variant) => {
     const staff = requireStaff();
@@ -327,6 +381,30 @@ export function CounterPage({ notify }: { notify: Notify }) {
     return null;
   };
 
+  const keys = useRef<Record<string, () => void>>({});
+  keys.current = {
+    KeyC: () => document.getElementById('bill-mobile')?.focus(),
+    KeyH: () => active && useCounter.getState().holdBill(active.id),
+    KeyR: onRepeat,
+    KeyB: () => lines.length > 0 && setDiscountOpen(true),
+    KeyN: () => lines.length > 0 && setDialog('note'),
+    KeyQ: onQuote,
+  };
+  // "/" jumps to search (a scanner types into it and presses Enter). Nothing happens behind an open window.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (dialogOpen()) return;
+      const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement;
+      const alt = altKey(e);
+      const action = alt ? keys.current[alt] : typing ? undefined : e.key === '/' ? () => searchRef.current?.focus() : e.key === '?' ? () => setDialog('keys') : undefined;
+      if (!action) return;
+      e.preventDefault();
+      action();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
   const blockers: string[] = [];
   if (!active) blockers.push('Enter your PIN');
   if (!openShift) blockers.push('Open the shift first');
@@ -392,6 +470,7 @@ export function CounterPage({ notify }: { notify: Notify }) {
       notify(e instanceof Error ? e.message : 'The bill was not saved', 'error');
       return;
     }
+    if (billNote.trim() || quote) noteBill(bill.id, { ...(billNote.trim() ? { note: billNote.trim() } : {}), ...(quote ? { quoteId: quote.id } : {}) }, active.id);
     clearCart();
     setReceipt(bill);
     notify(`Bill ${bill.billNo} saved at ${formatTime(bill.billedAt)}`);
@@ -433,6 +512,7 @@ export function CounterPage({ notify }: { notify: Notify }) {
           <ScanBarcode size={18} className="text-slate-400" />
         </div>
         <HeldBills canHold={lines.length > 0} staffId={active?.id} />
+        {active ? <CounterTools empty={lines.length === 0} note={billNote} quote={quote} onRepeat={onRepeat} onNote={() => setDialog('note')} onQuote={onQuote} onKeys={() => setDialog('keys')} /> : null}
         <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
           {CATEGORIES.map((c) => (
             <button
@@ -465,6 +545,11 @@ export function CounterPage({ notify }: { notify: Notify }) {
           onCustomerMobile={setCustomerMobile}
           onEditPrice={(l) => setEditingKey(l.key)}
           onRemove={onRemove}
+          onFewer={onFewer}
+          onAdd={(id) => {
+            const variant = lookups.variants.get(id);
+            if (variant) addVariant(variant);
+          }}
           onCycleSalesperson={onCycleSalesperson}
           onAskApproval={onAskApproval}
           onResetPrice={(l) => {
@@ -520,9 +605,30 @@ export function CounterPage({ notify }: { notify: Notify }) {
         />
       ) : null}
 
+      {dialog === 'keys' ? <KeysDialog onClose={() => setDialog(null)} /> : null}
+      {dialog === 'note' ? <BillNoteDialog onClose={() => setDialog(null)} /> : null}
+      {dialog === 'quote' ? (
+        <QuoteForm
+          start={{ validUntil: goodUntil(localDay()), lines: quoteLines(lines), ...quoteBuyer(parties, customerMobile), ...(billNote ? { note: billNote } : {}) }}
+          notify={notify} onClose={() => setDialog(null)}
+          onSaved={(q) => {
+            setDialog(null);
+            // If this bill is saved after all, the quotation is done.
+            useCounter.getState().setQuote({ id: q.id, no: q.no });
+            setQuotePaper(q.id);
+          }}
+        />
+      ) : null}
+      {quotePaper && quotes.some((q) => q.id === quotePaper) ? <QuotePaper quote={quotes.find((q) => q.id === quotePaper)!} onClose={() => setQuotePaper(null)} /> : null}
+
       {receipt ? <ReceiptDialog bill={receipt} onClose={() => setReceipt(null)} /> : null}
     </div>
   );
+}
+
+function quoteBuyer(parties: readonly Party[], mobile: string): { partyId?: string; mobile?: string } {
+  const party = findCustomer(parties, mobile);
+  return party ? { partyId: party.id } : mobile ? { mobile } : {};
 }
 
 function BillDiscountDialog({
@@ -587,6 +693,8 @@ function BillDiscountDialog({
 export function ReceiptDialog({ bill, onClose }: { bill: Bill; onClose: () => void }) {
   const settings = useData((s) => s.settings);
   const wa = whatsAppLink(bill, settings);
+  const [a4, setA4] = useState(false);
+  if (a4) return <InvoiceDialog bill={bill} onClose={() => setA4(false)} />;
   return (
     <Modal
       title={`Bill ${bill.billNo}`}
@@ -596,6 +704,7 @@ export function ReceiptDialog({ bill, onClose }: { bill: Bill; onClose: () => vo
           <Button onClick={() => printWithPage('margin: 0')}>
             <Printer size={16} /> Print
           </Button>
+          <Button onClick={() => setA4(true)}>A4 / A5 invoice</Button>
           {wa ? (
             <a
               href={wa}

@@ -1,21 +1,24 @@
 import { useEffect, useMemo, useState } from 'react';
-import { HandCoins, MessageCircle, Plus } from 'lucide-react';
+import { FileText, HandCoins, MessageCircle, PhoneCall, Plus } from 'lucide-react';
 import { Page, PartySelect, Table, Tabs, attempt, downloadFile, toCsv, useChange, useMe, useSenior, waLink, type ModuleProps } from '../../components/kit';
 import { Button, Modal, Stat } from '../../components/ui';
 import { isErased, searchCustomers } from '../../data/customers';
 import { allVouchers } from '../../data/books';
 import { LIVE } from '../../data/mode';
 import { parseRupees } from '../../data/purchase';
+import { useSelling } from '../../data/sellingStore';
 import { useData } from '../../data/store';
 import type { Party, PartyKind, PriceListId } from '../../data/types';
 import { ageing, statement, type StatementRow } from '../../domain/ageing';
 import { STATES } from '../../domain/gstin';
 import { formatINR } from '../../domain/money';
 import { formatDate, isValidMobile } from '../../lib/util';
+import { go } from '../../lib/router';
 import { theEngine } from '../../live/account';
 import { useLive } from '../../live/engine';
 import { CounterSelect, OldDatabaseNote, useOfficeCounters } from '../../live/OfficeCounter';
 import { Field, RupeeInput, inputClass } from '../stockin/Field';
+import { StatementDialog } from './StatementDialog';
 
 const KINDS: { id: PartyKind; label: string }[] = [
   { id: 'customer', label: 'Customers' },
@@ -67,6 +70,7 @@ export function PartiesPage({ notify }: ModuleProps) {
       title="Parties and udhaar"
       actions={
         <>
+          {senior ? <Button onClick={() => go('collections')}><PhoneCall size={16} /> Collections</Button> : null}
           {senior ? (
             <Button
               onClick={() =>
@@ -89,7 +93,7 @@ export function PartiesPage({ notify }: ModuleProps) {
       {senior ? (
         <div className="grid grid-cols-2 gap-2">
           <Stat label="Customers owe us" value={formatINR(owedToUs, true)} />
-          <Stat label="Past the agreed days" value={formatINR(lateSum, true)} tone={lateSum ? 'bad' : undefined} />
+          <Stat label="Owed by people who are late" value={formatINR(lateSum, true)} tone={lateSum ? 'bad' : undefined} />
         </div>
       ) : null}
       <Tabs value={kind} onChange={setKind} options={senior ? KINDS : KINDS.slice(0, 1)} />
@@ -119,15 +123,25 @@ function Balance({ value }: { value: number }) {
 
 type Account = { party: Party; rows: ReturnType<typeof statement>; balance: number; age: ReturnType<typeof ageing> };
 
+/** Asked for no reminders, under Collections. */
+function useMuted(partyId: string): boolean {
+  const live = useSelling((s) => s.debts);
+  const notes = useSelling((s) => s.notes);
+  const all = LIVE ? (live?.find((d) => d.partyId === partyId)?.notes ?? []) : notes.filter((n) => n.partyId === partyId);
+  return [...all].sort((a, b) => b.at.localeCompare(a.at)).find((n) => n.kind === 'mute' || n.kind === 'unmute')?.kind === 'mute';
+}
+
 function AccountDialog({ account, notify, onEdit, onClose }: { account: Account; notify: ModuleProps['notify']; onEdit: () => void; onClose: () => void }) {
   const me = useMe();
   const settings = useData((s) => s.settings);
   const recordMoney = useData((s) => s.recordMoney);
   const { party, balance, age } = account;
   const senior = useSenior();
+  const muted = useMuted(party.id);
   const [amount, setAmount] = useState('');
   const [mode, setMode] = useState<'cash' | 'home' | 'upi' | 'bank' | 'card'>('cash');
   const [note, setNote] = useState('');
+  const [paper, setPaper] = useState(false);
   const buyer = party.kind === 'customer' || party.kind === 'retailer';
 
   // Live, the full account is on the server; until it comes, or with no internet, the recent papers are shown.
@@ -181,12 +195,14 @@ function AccountDialog({ account, notify, onEdit, onClose }: { account: Account;
       return `${formatINR(paise)} received from ${party.name}`;
     });
 
+  if (paper) return <StatementDialog party={party} onClose={() => setPaper(false)} />;
   return (
     <Modal title={party.name} size="lg" onClose={onClose} {...(LIVE && !senior ? {} : { footer: <div className="flex justify-end gap-2"><Button onClick={onEdit}>Change details</Button></div> })}>
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Balance value={balance} />
-          {balance > 0 && party.mobile ? (
+          {senior || buyer ? <Button className="ml-auto" onClick={() => setPaper(true)}><FileText size={16} /> Statement to print or send</Button> : null}
+          {balance > 0 && party.mobile && !muted ? (
             <a
               className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-emerald-700"
               target="_blank"

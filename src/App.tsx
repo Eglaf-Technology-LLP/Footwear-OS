@@ -16,6 +16,7 @@ import { LiveSettingsPage } from './live/LiveSettingsPage';
 import { MenuPage } from './features/menu/MenuPage';
 import { CatalogPage } from './features/online/CatalogPage';
 import { CounterPage } from './features/counter/CounterPage';
+import { HomePage } from './features/owner/HomePage';
 import { OwnerPage } from './features/owner/OwnerPage';
 import { ShiftPage } from './features/shift/ShiftPage';
 import { TagsPage } from './features/tags/TagsPage';
@@ -31,7 +32,7 @@ type ToastState = { message: string; tone: 'info' | 'warn' | 'error'; key: numbe
 export function App() {
   const asked = useRoute();
   const counter = useLive(isCounter);
-  // An owner's login has no counter, so it opens on the list of screens.
+  // An owner's login has no counter, so it opens on the day of the shop, with the list of screens below it.
   const route = LIVE && asked === 'counter' ? homeRoute(counter) : asked;
   const connected = !LIVE || liveRoutes(counter).includes(route);
   const [toast, setToast] = useState<ToastState>(null);
@@ -216,7 +217,7 @@ export function App() {
         {route === 'counter' || !known ? <CounterPage notify={notify} /> : null}
         {connected && route === 'owner' && !live ? <OwnerPage /> : null}
         {connected && route === 'owner' && live && active && isSenior ? <OwnerPage key={active.id} signedIn={active.id} /> : null}
-        {connected && route === 'owner' && live && active && !isSenior ? (
+        {connected && ((route === 'owner' && live) || route === 'home') && active && !isSenior ? (
           <p className="p-10 text-center text-slate-600">{active.name} cannot open this page. Ask the owner.</p>
         ) : null}
         {connected && route === 'shift' ? <ShiftPage notify={notify} /> : null}
@@ -232,6 +233,7 @@ export function App() {
         ) : null}
         {route === 'stock' ? <StockPage notify={notify} /> : null}
         {connected && route === 'count' ? (LIVE ? <ModuleGate route="count"><CountPage notify={notify} /></ModuleGate> : <CountPage notify={notify} />) : null}
+        {connected && route === 'home' && active && isSenior ? <HomePage /> : null}
         {route === 'menu' && active ? <MenuPage /> : null}
         {connected ? null : <NotConnected label={current?.label ?? 'This screen'} counter={counter} />}
         {LIVE && route === 'settings' && active ? <LiveSettingsPage notify={notify} /> : null}
