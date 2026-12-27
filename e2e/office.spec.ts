@@ -118,6 +118,7 @@ test('reports: sales, a question, the closing message, and no profit for a manag
   await openShift(page);
   await sell(page, /Kolhapuri chappal/, /^8/);
   await page.goto('/#/reports');
+  await tab(page, 'Sales');
   await expect(page.getByText('Sales, less returns').locator('..')).toContainText('₹1,099');
   await page.getByLabel('Show by').selectOption('category');
   await expect(page.getByRole('row', { name: /kolhapuri/i })).toContainText('₹1,099.00');

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { CATEGORY_DEFAULTS, colourHex } from '../features/stockin/catalog';
 import { adjustHere, gstNote, lotsFor, takeBackHere, useAdjust } from './adjust';
-import { brandOf, brandsOf } from './brand';
+import { brandsOf } from './brands';
 import { allVouchers } from './books';
 import { demoWay, paperNames } from './demoPapers';
 import { importPartiesHere, importStockHere } from './importHere';
@@ -175,11 +175,12 @@ describe('stock from a file', () => {
     const c = check([head, a, [...b.slice(0, 11), ' Desi  Walk '], [...row({ 4: '10' }).slice(0, 11), 'Other']]);
     expect(c.rows.map((r) => r.errors)).toEqual([[], [], ['MJ-201 has another brand in row 2']]);
     const plan = planImport(c.rows, new Set([4]), d(), CATEGORY_DEFAULTS, d().settings, colourHex);
-    expect(brandOf(plan.designs[0])).toBe('Desi Walk');
+    expect(plan.designs[0]!.brand).toBe('Desi Walk');
     importStockHere({ kind: 'opening', receivedOn: localDay(), freight: 0, packing: 0, otherCharges: 0, lines: plan.lines }, plan.designs, 'st-owner');
     const items = priceItems(d(), stockByBatch(d().movements));
-    expect(items.filter((i) => matchesFilter(i, { ...NO_FILTER, brand: 'desi walk' })).map((i) => i.variant.size)).toEqual(['8', '9']);
+    expect(items.filter((i) => matchesFilter(i, { ...NO_FILTER, brand: 'Desi Walk' })).map((i) => i.variant.size)).toEqual(['8', '9']);
     expect(brandsOf(d().designs)).toEqual(['Desi Walk']);
+    expect(check([head, row({ 0: 'X-1', 11: 'DESI walk' })]).rows[0]!.brand).toBe('Desi Walk');
     expect(check([head, [...a.slice(0, 11), 'Bata']]).rows[0]!.warnings.join()).toMatch(/that brand stays/);
   });
   it('does not compare with rows that are left out', () => {

@@ -1,6 +1,5 @@
 import { compareSizes } from '../domain/sizes';
 import { matchesWords, parseQuery, searchText } from '../lib/search';
-import { brandOf } from './brand';
 import type { Batch, Design, Variant } from './types';
 
 /* One design as colour by size, for one place, all together, or place by place. Pairs only, never a cost. */
@@ -88,7 +87,7 @@ export function findDesigns(designs: readonly Design[], variants: readonly Varia
     designs: designs.filter((d) => {
       const vs = own.get(d.id) ?? [];
       return vs.length > 0 && (!q.size || vs.some((v) => v.size.toUpperCase() === q.size))
-        && matchesWords(q, searchText([d.name, d.designNo, d.category, d.occasion, d.searchTerms, brandOf(d), ...new Set(vs.map((v) => v.colour))]));
+        && matchesWords(q, searchText([d.name, d.designNo, d.category, d.occasion, d.searchTerms, d.brand ?? '', ...new Set(vs.map((v) => v.colour))]));
     }),
     ...(q.size ? { size: q.size } : {}),
   };

@@ -1,5 +1,5 @@
 import { ReportTable } from '../../components/ReportTable';
-import { brandOf, brandsOf } from '../../data/brand';
+import { brandsOf } from '../../data/brands';
 import { localDay } from '../../data/purchase';
 import type { Suggestion } from '../../data/reorder';
 import { useData } from '../../data/store';
@@ -21,7 +21,7 @@ export function LowStock({ all }: { all: ReadonlyMap<string, Suggestion> }) {
       title="Low stock" file={`low-stock-${localDay()}`} rows={rows} keyOf={(r) => r.v.id} subtitle="All places together"
       empty={some ? 'No size is below its minimum.' : 'No minimum is set yet. Set it in What to buy, for every size or one by one.'}
       columns={[
-        { head: 'Design', value: (r) => r.design.name }, { head: 'Design no.', value: (r) => r.design.designNo }, ...(brandsOf(designs).length > 0 ? [{ head: 'Brand', value: (r: (typeof rows)[number]) => brandOf(r.design) }] : []), { head: 'Colour', value: (r) => r.v.colour }, { head: 'Size', value: (r) => r.v.size },
+        { head: 'Design', value: (r) => r.design.name }, { head: 'Design no.', value: (r) => r.design.designNo }, ...(brandsOf(designs).length > 0 ? [{ head: 'Brand', value: (r: (typeof rows)[number]) => r.design.brand ?? '' }] : []), { head: 'Colour', value: (r) => r.v.colour }, { head: 'Size', value: (r) => r.v.size },
         { head: 'In stock', kind: 'number', value: (r) => r.s.inStock, total: true }, { head: 'Minimum', kind: 'number', value: (r) => r.s.min, total: true }, { head: 'Short', kind: 'number', value: (r) => r.short, total: true },
         { head: 'Between places', kind: 'number', value: (r) => r.s.onWay, total: true }, { head: 'Ordered', kind: 'number', value: (r) => r.s.ordered, total: true }, { head: 'Last vendor', value: (r) => r.vendor },
       ]}

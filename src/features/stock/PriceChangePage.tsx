@@ -3,7 +3,7 @@ import { IndianRupee, Tags } from 'lucide-react';
 import { Card, Page, useChange, useMe, type ModuleProps } from '../../components/kit';
 import { ReportTable, showCell, type ReportColumn } from '../../components/ReportTable';
 import { Button, Modal } from '../../components/ui';
-import { brandOf, brandsOf } from '../../data/brand';
+import { brandsOf } from '../../data/brands';
 import { nPairs, variantLabel } from '../../data/lots';
 import { LIVE } from '../../data/mode';
 import {
@@ -96,7 +96,7 @@ export function PriceChangePage({ notify }: ModuleProps) {
     },
     { head: 'Design', value: (r) => r.item.design.name },
     { head: 'Design no.', value: (r) => r.item.design.designNo },
-    ...(brands.length > 0 ? [{ head: 'Brand', value: (r: PreviewRow) => brandOf(r.item.design) }] : []),
+    ...(brands.length > 0 ? [{ head: 'Brand', value: (r: PreviewRow) => r.item.design.brand ?? '' }] : []),
     { head: 'Colour', value: (r) => r.item.variant.colour },
     { head: 'Size', value: (r) => r.item.variant.size },
     { head: 'Pairs', kind: 'number', value: (r) => r.item.pairs },

@@ -2,7 +2,7 @@ import { formatINR, type Paise } from '../domain/money';
 import { normaliseSize } from '../domain/sizes';
 import { uid } from '../lib/util';
 import { parseRupees, type ReceiveLine, type StockData } from './purchase';
-import { brandOf, type Branded } from './brand';
+import { sameBrand } from './brands';
 import type { Design, Settings, ShoeStyle, Variant } from './types';
 
 /*
@@ -110,6 +110,13 @@ export function checkImport(rows: readonly (readonly string[])[], data: Pick<Sto
   }
   const fresh = new Map<string, { row: number; name: string; category: string; brand: string }>();
   const seen = new Map<string, number>();
+  // One spelling of a brand: the one in the shop, else the first in the file.
+  const spelled = new Map<string, string>();
+  const spelling = (typed: string): string => {
+    const key = typed.toLowerCase().replace(/\s+/g, ' ');
+    if (!spelled.has(key)) spelled.set(key, sameBrand(typed, data.designs));
+    return spelled.get(key)!;
+  };
   const out = filled.map(({ r, row }): Read => {
     const errors: string[] = [];
     const warnings: string[] = [];
@@ -122,7 +129,7 @@ export function checkImport(rows: readonly (readonly string[])[], data: Pick<Sto
     const word = plain(cell(r, 'category'));
     const category = categories.find((c) => plain(c.id) === word || plain(c.label) === word || (word !== '' && plain(c.label).split(' ')[0] === word));
     const hsn = cell(r, 'hsn');
-    const brand = cell(r, 'brand').replace(/\s+/g, ' ');
+    const brand = spelling(cell(r, 'brand'));
     const amount = (c: Column, label: string): Paise | null => {
       const text = cell(r, c);
       const n = parseRupees(text);
@@ -149,7 +156,7 @@ export function checkImport(rows: readonly (readonly string[])[], data: Pick<Sto
 
     if (design) {
       if (name && plain(name) !== plain(design.name)) warnings.push(`${designNo} is "${design.name}" in the shop; that name stays`);
-      if (brand && plain(brand) !== plain(brandOf(design))) warnings.push(brandOf(design) ? `${designNo} is of the brand "${brandOf(design)}" in the shop; that brand stays` : `${designNo} has no brand in the shop. Add it in Stock, under Change.`);
+      if (brand && plain(brand) !== plain(design.brand ?? '')) warnings.push(design.brand?.trim() ? `${designNo} is of the brand "${design.brand.trim()}" in the shop; that brand stays` : `${designNo} has no brand in the shop. Add it in Stock, under Change.`);
       const v = variants.get(`${design.id}|${size.toLowerCase()}|${colour.toLowerCase()}`);
       if (v && list && v.listPrice !== list) warnings.push(`Selling price changes from ${formatINR(v.listPrice)}, for older lots too`);
     } else if (designNo && !left.has(row)) {
@@ -172,7 +179,7 @@ export function checkImport(rows: readonly (readonly string[])[], data: Pick<Sto
       if (before) errors.push(`The same design, colour and size is in row ${before}`);
       else seen.set(key, row);
     }
-    return { row, designNo, name: design?.name ?? (name || (fresh.get(designNo)?.name ?? '')), brand: brandOf(design) || brand, colour, size, pairs, cost, list, mrp, floor, isNew: !design, errors, warnings, category: category?.id ?? '', hsn };
+    return { row, designNo, name: design?.name ?? (name || (fresh.get(designNo)?.name ?? '')), brand: design ? design.brand?.trim() || '' : brand, colour, size, pairs, cost, list, mrp, floor, isNew: !design, errors, warnings, category: category?.id ?? '', hsn };
   });
   return { error: null, rows: out };
 }
@@ -196,7 +203,7 @@ export function planImport(rows: readonly ImportRow[], left: ReadonlySet<number>
       designId = uid();
       ids.set(r.designNo.toLowerCase(), designId);
       const brand = brands.get(r.designNo);
-      const design: Branded = {
+      const design: Design = {
         id: designId, designNo: r.designNo, name: r.name, category: c.id, occasion: 'daily', style: c.id, colourHex: colourHex(r.colour), accentHex: '#fde68a',
         taxClass: settings.taxClasses[c.taxClass] ? c.taxClass : 'footwear', hsn: r.hsn || c.hsn, searchTerms: '', ...(brand ? { brand } : {}),
       };

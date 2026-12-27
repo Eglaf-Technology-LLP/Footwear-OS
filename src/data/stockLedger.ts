@@ -1,5 +1,5 @@
 import type { Paise } from '../domain/money';
-import { brandOf } from './brand';
+import { NO_BRAND } from './brands';
 import { inPeriod, dayOf, type Period } from './period';
 import { MAIN_LOCATION } from './selectors';
 import type { Batch, Design, StockMovement, Variant } from './types';
@@ -181,7 +181,7 @@ export function groupStock(
       case 'category':
         return [x?.category ?? '?', x ? x.category[0]!.toUpperCase() + x.category.slice(1) : 'Removed design', ''];
       case 'brand':
-        return [brandOf(x).toLowerCase(), brandOf(x) || 'No brand', ''];
+        return [x?.brand?.trim() || NO_BRAND, x?.brand?.trim() || NO_BRAND, ''];
       case 'place':
         return [r.locationId, place.get(r.locationId) ?? 'Removed place', ''];
       case 'lot':
@@ -192,7 +192,7 @@ export function groupStock(
   for (const r of rows) {
     const [key, name, detail] = label(r);
     let l = out.get(key);
-    if (!l) out.set(key, (l = { key, name, detail, brand: by === 'design' || by === 'size' ? brandOf(design.get(variant.get(batch.get(r.batchId)?.variantId ?? '')?.designId ?? '')) : '', opening: 0, received: 0, returned: 0, sold: 0, sentBack: 0, moved: 0, adjusted: 0, closing: 0, openingValue: 0, closingValue: 0 }));
+    if (!l) out.set(key, (l = { key, name, detail, brand: by === 'design' || by === 'size' ? design.get(variant.get(batch.get(r.batchId)?.variantId ?? '')?.designId ?? '')?.brand?.trim() ?? '' : '', opening: 0, received: 0, returned: 0, sold: 0, sentBack: 0, moved: 0, adjusted: 0, closing: 0, openingValue: 0, closingValue: 0 }));
     const cost = costs?.get(r.batchId) ?? 0;
     l.opening += r.opening;
     l.received += net(r.moved, 'opening', 'purchase');

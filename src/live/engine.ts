@@ -303,7 +303,9 @@ export class Engine {
       const photosMissing = !d.photos && this.snap.designs.some((x) => x.id === d.id && x.photo_key && this.photos[d.id]?.key !== x.photo_key);
       const row = {
         design_no: d.designNo, name: d.name, category: d.category, occasion: d.occasion || null, style: d.style, colour_hex: d.colourHex, accent_hex: d.accentHex,
-        tax_class: d.taxClass, hsn: d.hsn, search_terms: d.searchTerms, ...(photosMissing ? {} : { photos: d.photos ?? [] }),
+        tax_class: d.taxClass, hsn: d.hsn, search_terms: d.searchTerms,
+        // Missing means not known here, so the brand on the server stays.
+        ...(d.brand === undefined ? {} : { brand: d.brand.trim() || null }), ...(photosMissing ? {} : { photos: d.photos ?? [] }),
       };
       try {
         await this.api.insert('designs', { id: d.id, business_id, ...row });

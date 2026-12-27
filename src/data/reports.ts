@@ -1,3 +1,4 @@
+import { NO_BRAND } from './brands';
 import type { Paise } from '../domain/money';
 import { compareSizes } from '../domain/sizes';
 import { formatINR } from '../domain/money';
@@ -16,13 +17,25 @@ export interface SaleFact {
   kind: 'sale' | 'return';
   day: string;
   hour: number;
+  at: string;
+  /** The return, for a pair that came back. */
+  returnId?: string;
+  channel: NonNullable<Bill['channel']>;
+  customerId?: string;
+  customerMobile?: string;
+  /** The offer that gave the bill discount. */
+  offer?: string;
+  /** Its place among the lines of the bill. */
+  line: number;
   billId: string;
   billNo: string;
   locationId: string;
   staffId: string;
+  batchId: string;
   designId: string;
   design: string;
   category: string;
+  brand: string;
   size: string;
   colour: string;
   vendor: string;
@@ -32,8 +45,11 @@ export interface SaleFact {
   /** What the customer paid, GST included, before the bill is rounded to a rupee. */
   sales: Paise;
   taxable: Paise;
+  tax: Paise;
   listValue: Paise;
   discount: Paise;
+  /** The part of the discount that was given on the whole bill. */
+  billShare: Paise;
   profit: Paise;
 }
 
@@ -47,18 +63,23 @@ export function saleFacts(d: ReportData, p: Period, locationId = ''): SaleFact[]
   const what = (variantId: string, batchId: string) => {
     const [design, variant, batch] = [designOf(variantId), variants.get(variantId), batches.get(batchId)];
     return {
-      designId: design?.id ?? '', design: design ? `${design.designNo} ${design.name}` : 'Unknown', category: design?.category ?? 'unknown',
+      batchId, designId: design?.id ?? '', design: design ? `${design.designNo} ${design.name}` : 'Unknown', category: design?.category ?? 'unknown', brand: design?.brand?.trim() || NO_BRAND,
       size: variant?.size ?? '', colour: variant?.colour || 'No colour', vendor: batch?.vendor || 'Not known', lotNo: batch?.lotNo ?? 0,
     };
   };
+  const who = (b: Bill | undefined) => ({
+    channel: b?.channel ?? ('retail' as const), ...(b?.customerId ? { customerId: b.customerId } : {}), ...(b?.customerMobile ? { customerMobile: b.customerMobile } : {}),
+    ...(b?.offerName ? { offer: b.offerName } : {}),
+  });
   const facts: SaleFact[] = [];
   for (const b of d.bills) {
     if (b.status === 'cancelled' || !inPeriod(b.billedAt, p)) continue;
-    for (const l of b.lines) {
+    const day = dayOf(b.billedAt);
+    for (const [line, l] of b.lines.entries()) {
       facts.push({
-        kind: 'sale', day: dayOf(b.billedAt), hour: new Date(b.billedAt).getHours(), billId: b.id, billNo: b.billNo,
+        kind: 'sale', day, hour: new Date(b.billedAt).getHours(), at: b.billedAt, line, ...who(b), billId: b.id, billNo: b.billNo,
         locationId: b.locationId ?? MAIN_LOCATION, staffId: l.salespersonId, ...what(l.variantId, l.batchId),
-        qty: l.qty, sales: l.gross, taxable: l.taxable, listValue: l.listPrice * l.qty,
+        qty: l.qty, sales: l.gross, taxable: l.taxable, tax: l.tax, billShare: l.billDiscountShare, listValue: l.listPrice * l.qty,
         discount: Math.max(0, l.listPrice - l.unitPrice) * l.qty + l.billDiscountShare, profit: l.taxable - l.landedCost * l.qty,
       });
     }
@@ -69,9 +90,9 @@ export function saleFacts(d: ReportData, p: Period, locationId = ''): SaleFact[]
     for (const l of r.lines) {
       const line = bill?.lines[l.billLine];
       facts.push({
-        kind: 'return', day: dayOf(r.at), hour: new Date(r.at).getHours(), billId: r.billId, billNo: r.billNo,
+        kind: 'return', day: dayOf(r.at), hour: new Date(r.at).getHours(), at: r.at, returnId: r.id, line: l.billLine, ...who(bill), billId: r.billId, billNo: r.billNo,
         locationId: r.locationId ?? MAIN_LOCATION, staffId: line?.salespersonId ?? r.createdBy, ...what(l.variantId, l.batchId),
-        qty: -l.qty, sales: -l.gross, taxable: -l.taxable, listValue: 0, discount: 0,
+        qty: -l.qty, sales: -l.gross, taxable: -l.taxable, tax: -l.tax, listValue: 0, discount: 0, billShare: 0,
         // A damaged pair cannot be sold again, so its cost is lost as well.
         profit: -l.taxable + (l.damaged ? 0 : l.landedCost * l.qty),
       });
@@ -91,10 +112,11 @@ export interface GroupRow {
   discount: Paise;
   listValue: Paise;
   taxable: Paise;
+  tax: Paise;
   profit: Paise;
 }
 
-export type GroupBy = 'day' | 'store' | 'staff' | 'category' | 'design' | 'size' | 'colour' | 'vendor' | 'hour' | 'bill' | 'lot';
+export type GroupBy = 'day' | 'store' | 'staff' | 'category' | 'brand' | 'design' | 'size' | 'colour' | 'vendor' | 'hour' | 'bill' | 'lot';
 
 export interface Names {
   staff: (id: string) => string;
@@ -119,6 +141,7 @@ export function groupFacts(facts: readonly SaleFact[], by: GroupBy, names: Names
     store: (f) => [f.locationId, names.location(f.locationId)],
     staff: (f) => [f.staffId, names.staff(f.staffId)],
     category: (f) => [f.category, f.category],
+    brand: (f) => [f.brand, f.brand],
     design: (f) => [f.designId, f.design],
     size: (f) => [f.size, f.size],
     colour: (f) => [f.colour, f.colour],
@@ -127,10 +150,18 @@ export function groupFacts(facts: readonly SaleFact[], by: GroupBy, names: Names
     bill: (f) => [f.billId, f.billNo],
     lot: (f) => [String(f.lotNo), `Lot ${f.lotNo}, ${f.vendor}`],
   };
+  const rows = gatherFacts(facts, keyOf[by]);
+  if (by === 'day' || by === 'hour') return rows.sort((a, b) => a.key.localeCompare(b.key));
+  if (by === 'size') return rows.sort((a, b) => compareSizes(a.key, b.key));
+  return rows.sort((a, b) => b.sales - a.sales);
+}
+
+/** Adds the facts up under any key. Every report of sales is one of these, so all of them give one total. */
+export function gatherFacts(facts: readonly SaleFact[], keyOf: (f: SaleFact) => readonly [key: string, label: string]): GroupRow[] {
   const map = new Map<string, GroupRow & { ids: Set<string> }>();
   for (const f of facts) {
-    const [key, label] = keyOf[by](f);
-    const row = map.get(key) ?? { key, label, bills: 0, pairs: 0, returned: 0, sales: 0, discount: 0, listValue: 0, taxable: 0, profit: 0, ids: new Set<string>() };
+    const [key, label] = keyOf(f);
+    const row = map.get(key) ?? { key, label, bills: 0, pairs: 0, returned: 0, sales: 0, discount: 0, listValue: 0, taxable: 0, tax: 0, profit: 0, ids: new Set<string>() };
     if (f.kind === 'sale') row.ids.add(f.billId);
     else row.returned -= f.qty;
     row.pairs += f.qty;
@@ -138,13 +169,11 @@ export function groupFacts(facts: readonly SaleFact[], by: GroupBy, names: Names
     row.discount += f.discount;
     row.listValue += f.listValue;
     row.taxable += f.taxable;
+    row.tax += f.tax;
     row.profit += f.profit;
     map.set(key, row);
   }
-  const rows = [...map.values()].map(({ ids, ...r }) => ({ ...r, bills: ids.size }));
-  if (by === 'day' || by === 'hour') return rows.sort((a, b) => a.key.localeCompare(b.key));
-  if (by === 'size') return rows.sort((a, b) => compareSizes(a.key, b.key));
-  return rows.sort((a, b) => b.sales - a.sales);
+  return [...map.values()].map(({ ids, ...r }) => ({ ...r, bills: ids.size }));
 }
 
 export function totalFacts(facts: readonly SaleFact[]): Omit<GroupRow, 'key' | 'label'> {
@@ -152,7 +181,7 @@ export function totalFacts(facts: readonly SaleFact[]): Omit<GroupRow, 'key' | '
   const sum = (pick: (f: SaleFact) => number) => facts.reduce((a, f) => a + pick(f), 0);
   return {
     bills: ids.size, pairs: sum((f) => f.qty), returned: sum((f) => (f.kind === 'return' ? -f.qty : 0)), sales: sum((f) => f.sales),
-    discount: sum((f) => f.discount), listValue: sum((f) => f.listValue), taxable: sum((f) => f.taxable), profit: sum((f) => f.profit),
+    discount: sum((f) => f.discount), listValue: sum((f) => f.listValue), taxable: sum((f) => f.taxable), tax: sum((f) => f.tax), profit: sum((f) => f.profit),
   };
 }
 

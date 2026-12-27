@@ -56,7 +56,7 @@ export function CountPage({ notify }: { notify: Notify }) {
         .filter((v) => v.designId === d.id)
         .sort((a, b) => a.colour.localeCompare(b.colour) || compareSizes(a.size, b.size));
       if (vs.length === 0) return [];
-      const text = searchText([d.name, d.designNo, d.category, d.occasion, d.searchTerms, ...new Set(vs.map((v) => v.colour))]);
+      const text = searchText([d.name, d.designNo, d.category, d.occasion, d.searchTerms, d.brand ?? '', ...new Set(vs.map((v) => v.colour))]);
       if (!/^\d+$/.test(query.trim()) && !matchesWords(q, text)) return [];
       return [{ design: d, variants: vs, colours: [...new Set(vs.map((v) => v.colour))] }];
     });

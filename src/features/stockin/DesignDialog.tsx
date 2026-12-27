@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Camera, Trash2 } from 'lucide-react';
 import { DesignImage } from '../../components/DesignImage';
 import { Button, Modal } from '../../components/ui';
+import { brandsOf, sameBrand } from '../../data/brands';
 import { useData } from '../../data/store';
 import type { Design, ShoeStyle } from '../../data/types';
 import { shrinkPhoto } from '../../lib/photo';
@@ -34,6 +35,7 @@ export function DesignDialog({
   const [hsn, setHsn] = useState(design?.hsn ?? first.hsn);
   const [taxClass, setTaxClass] = useState(design?.taxClass ?? first.taxClass);
   const [searchTerms, setSearchTerms] = useState(design?.searchTerms ?? '');
+  const [brand, setBrand] = useState(design?.brand ?? '');
   const [photo, setPhoto] = useState<string | undefined>(design?.photos?.[0]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -74,6 +76,7 @@ export function DesignDialog({
     taxClass,
     hsn: hsn.trim(),
     searchTerms: searchTerms.trim(),
+    ...(brand.trim() || design?.brand ? { brand: sameBrand(brand, designs.filter((d) => d.id !== design?.id)) } : {}),
     ...(photo ? { photos: [photo] } : {}),
   };
 
@@ -147,6 +150,10 @@ export function DesignDialog({
                 </option>
               ))}
             </select>
+          </Field>
+          <Field label="Brand" hint="Leave empty for handmade pairs">
+            <input className={inputClass} list="brands-in-use" maxLength={60} value={brand} onChange={(e) => setBrand(e.target.value)} />
+            <datalist id="brands-in-use">{brandsOf(designs).map((b) => <option key={b} value={b} />)}</datalist>
           </Field>
           <Field label="Design number">
             <input className={inputClass} value={designNo} onChange={(e) => setDesignNo(e.target.value)} />

@@ -1,6 +1,5 @@
 import { lotsFor, type AdjustInput } from '../../data/adjust';
 import type { LotQty } from '../../data/lots';
-import { brandOf } from '../../data/brand';
 import type { PartyRow } from '../../data/partyImport';
 import type { PreviewRow } from '../../data/priceChange';
 import type { ReceiveInput } from '../../data/purchase';
@@ -51,7 +50,7 @@ export function importStock(typed: object, input: ReceiveInput, designs: readonl
     p: {
       id, business_id: s.business.id, location_id: place, kind: input.kind, vendor_id: input.vendorId ?? null, vendor_bill_no: input.vendorBillNo ?? null,
       received_on: input.receivedOn, freight: input.freight, packing: input.packing, other_charges: input.otherCharges, gst: input.gst ?? 0,
-      designs: designs.map((d) => ({ id: d.id, design_no: d.designNo, name: d.name, brand: brandOf(d), category: d.category, style: d.style, colour_hex: d.colourHex, hsn: d.hsn, tax_class: d.taxClass })),
+      designs: designs.map((d) => ({ id: d.id, design_no: d.designNo, name: d.name, brand: d.brand ?? null, category: d.category, style: d.style, colour_hex: d.colourHex, hsn: d.hsn, tax_class: d.taxClass })),
       lines: input.lines.map((l) => ({
         design_id: l.designId, size: l.size, colour: l.colour, qty: l.qty, unit_cost: l.unitCost, list_price: l.listPrice, mrp: l.mrp, floor_price: l.floorPrice,
       })),

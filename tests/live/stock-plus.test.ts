@@ -294,6 +294,7 @@ it('saves nothing of a file with one wrong row, and no vendor bill twice', async
   const rows = TEMPLATE.map((r, i) => (i ? ['NEW-2', ...r.slice(1, 11), ' Desi Walk '] : r));
   const no = await bring(rows, { kind: 'purchase', vendorId, vendorBillNo: 'JM/7', gst: 27_000 });
   expect(await shop.sql(`select sum(amount)::int as v from public.book_lines where account = 'creditors'`)).toBe(-(9 * 60_000 + 27_000));
+  expect(d().designs.find((x) => x.designNo === 'NEW-2')!.brand).toBe('Desi Walk');
   expect(await shop.sql(`select jsonb_object_agg(design_no, brand) as v from public.designs where design_no in ('NEW-2', 'BIG-0')`)).toEqual({ 'NEW-2': 'Desi Walk', 'BIG-0': null });
   await expect(bring(rows, { kind: 'purchase', vendorId, vendorBillNo: 'jm/7' })).rejects.toThrow(/already entered/);
   expect(Math.max(...d().batches.map((b) => b.lotNo))).toBe(no);

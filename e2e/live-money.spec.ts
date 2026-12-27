@@ -203,6 +203,7 @@ test('live: the owner pays vendors, keeps the accounts, files GST and takes a co
 
   await test.step('reports', async () => {
     await page.goto('/#/reports');
+    await tab(page, 'Sales');
     await expect(page.getByText('Sales, less returns').locator('..')).toContainText('₹2,000');
     await tab(page, 'Profit');
     await said(page, 'Profit on pairs');

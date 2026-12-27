@@ -1,7 +1,6 @@
 import { rupees, type Paise } from '../domain/money';
 import { compareSizes } from '../domain/sizes';
 import { daysSince, nowIso, uid } from '../lib/util';
-import { brandOf } from './brand';
 import { variantLabel } from './lots';
 import { createModuleStore } from './moduleStore';
 import { isMadeToOrder } from './selectors';
@@ -63,12 +62,12 @@ export const NO_FILTER: PriceFilter = { category: '', brand: '', vendor: '', lot
 
 export function matchesFilter(i: PriceItem, f: PriceFilter): boolean {
   if (f.category && i.design.category !== f.category) return false;
-  if (f.brand && brandOf(i.design).toLowerCase() !== f.brand.toLowerCase()) return false;
+  if (f.brand && i.design.brand?.trim() !== f.brand) return false;
   if (f.inStock && i.pairs <= 0) return false;
   if (f.vendor && !i.lots.some((b) => b.vendor === f.vendor)) return false;
   if (f.lotNo && !i.lots.some((b) => String(b.lotNo) === f.lotNo)) return false;
   if (f.days && i.days < Number(f.days)) return false;
-  const text = `${i.design.name} ${i.design.designNo} ${i.design.category} ${i.design.searchTerms} ${brandOf(i.design)} ${i.variant.colour} size ${i.variant.size}`.toLowerCase();
+  const text = `${i.design.name} ${i.design.designNo} ${i.design.category} ${i.design.searchTerms} ${i.design.brand ?? ''} ${i.variant.colour} size ${i.variant.size}`.toLowerCase();
   return f.search.toLowerCase().split(/\s+/).filter(Boolean).every((w) => text.includes(w));
 }
 

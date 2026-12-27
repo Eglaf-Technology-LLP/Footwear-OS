@@ -3,7 +3,7 @@ import { Card, Tabs, useMe } from '../../components/kit';
 import { PeriodPicker } from '../../components/PeriodPicker';
 import { ReportTable, type ReportColumn } from '../../components/ReportTable';
 import { Stat } from '../../components/ui';
-import { brandsOf } from '../../data/brand';
+import { brandsOf } from '../../data/brands';
 import { allVouchers } from '../../data/books';
 import { demoWay, paperNames } from '../../data/demoPapers';
 import { LIVE } from '../../data/mode';
