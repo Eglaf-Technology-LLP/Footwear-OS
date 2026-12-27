@@ -1,3 +1,4 @@
+/** @jsxImportSource react */
 import { MessageCircle } from 'lucide-react';
 import { waLink } from '../../components/kit';
 import { cellClass as cell, PrintDialog } from '../../components/PrintDialog';

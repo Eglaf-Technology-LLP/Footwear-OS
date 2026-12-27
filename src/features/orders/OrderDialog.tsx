@@ -18,6 +18,7 @@ import { amountOf, rupeeText } from '../payables/MoneyParts';
 import { Field, RupeeInput, inputClass } from '../stockin/Field';
 import { DeliverForm, ReceivePairsForm, SendForm } from './OrderSteps';
 import type { OrderView } from './OrdersPage';
+import { inEnglish } from '../../lang/say';
 
 type Step = 'advance' | 'send' | 'receive' | 'deliver' | 'cancel' | 'refund' | null;
 const IN: readonly Pay['how'][] = ['cash', 'upi', 'card', 'bank'];
@@ -210,7 +211,7 @@ function CancelStep({ left, busy, notify, onSave }: { left: number; busy: boolea
 function OrderSlip({ view }: { view: OrderView }) {
   const { order, money } = view;
   const { settings, designs } = useData();
-  return (
+  return inEnglish(() => (
     <div className="mx-auto w-[72mm] bg-white font-mono text-[11px] leading-snug text-black">
       <div className="text-center">
         <div className="text-[14px] font-bold">{settings.businessName}</div>
@@ -239,5 +240,5 @@ function OrderSlip({ view }: { view: OrderView }) {
       <div className="mt-6 flex justify-between"><span>Customer</span><span>For the shop</span></div>
       <div className="mt-1 text-center text-[10px]">Bring this slip when you collect the pairs.</div>
     </div>
-  );
+  ));
 }

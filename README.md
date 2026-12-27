@@ -25,12 +25,13 @@ Every module below works in the demo, with all data in one browser, and live on 
 - **Stock**: every pair's history, sizes across all places, and stock with its value on any past day beside the books. Damaged, lost or gifted pairs are adjusted without a count. Vendor orders show what is pending or late.
 
 - **Look**: a side menu, a bar at the bottom on phones, and four sets of colours (Mor pankh, Jamun, Neel, Mehendi) chosen with the palette button for each device.
+- **Language**: English, हिन्दी and ગુજરાતી for every screen, chosen on each device from the top bar, the PIN screen or the login. Bills, invoices, tags, slips and messages to customers stay in English.
 
 The app opens and makes bills with no internet once it has been opened online (production build only).
 
 Not done:
 
-- **Supabase**: the live app is tested on a stand-in for Supabase with the real migrations. On the real project, billing and stock have been used; all migrations up to 001900 are installed there; 002000 (missed sizes, repairs) is not yet. The parts of 001500 and later have not been used there yet. The camera was tested with a film in place of a camera, not yet with a real phone and a printed tag.
+- **Supabase**: the live app is tested on a stand-in for Supabase with the real migrations. On the real project, billing and stock have been used; all migrations up to 002000 are installed there. The parts of 001500 and later have not been used there yet. The camera was tested with a film in place of a camera, not yet with a real phone and a printed tag.
 - **Outside accounts**: WhatsApp messages open in WhatsApp for a person to send; e-way bill numbers are typed in; there is no payment gateway.
 - **Government and Tally files**: the GSTR-1 JSON, e-invoice JSON and Tally XML are built from the published field lists but have not been tried in the GST offline tool, the e-invoice portal or Tally. GSTR-2B matching has not been tried with a real file from the portal. The CA must check every file.
 - **Smaller gaps**: a saved wholesale order cannot be edited (close it and make a new one); a wedding order is delivered in one go; an import from Excel brings no opening balances; vendor orders carry no rate; there are no gift vouchers and no wholesale challan; TDS is not handled; the backup file is not encrypted.
@@ -100,6 +101,7 @@ Every screen is connected:
 | Manager's own login | Approvals, stock in, count, transfers, reorder, wholesale, wedding orders, karigar, online orders, customers, staff, returns, udhaar, vendor payments, dashboard, collections, day end, stock adjustments, reports without cost or profit |
 | Owner's own login | All of the manager's, and lot correction, offers, price change, settings, salary terms, accounts, GST, backup |
 
+- New texts: write them in English in the screen, then `node scripts/words.mjs` lists what has no Hindi or Gujarati yet (`src/lang/*.json`). Until then they show in English.
 - New modules need migrations `20261227001000` to `20261227002000`. Until they are run, billing goes on and the new screens say what is missing.
 - Manager's login: Settings, Staff, "Give a login", then send the code. The manager opens the app, presses "I have a code from the owner", and chooses an e-mail and password. In Supabase, allow e-mail sign-ups and set the Site URL to the app's address.
 - Catalog link for customers: Online orders, "Catalog and link".

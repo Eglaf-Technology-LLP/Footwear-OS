@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Footprints, LayoutDashboard, RefreshCw, RotateCcw, Wifi, WifiOff } from 'lucide-react';
+import { LanguagePicker } from './components/LanguagePicker';
 import { LookPicker } from './components/LookPicker';
 import { PinPad } from './components/PinPad';
 import { StaffBadge, Toast } from './components/ui';
@@ -171,7 +172,7 @@ export function App() {
         </button>
       </nav>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <header className="flex h-14 shrink-0 items-center gap-3 border-b border-slate-200 bg-white px-4">
+      <header className="flex h-14 shrink-0 items-center gap-3 border-b border-slate-200 bg-white px-4 max-sm:gap-1.5 max-sm:px-3">
         <div className="flex min-w-0 flex-1 items-center gap-2 pr-2">
           <div className="min-w-16 leading-tight">
             <div className="truncate text-base font-bold">{settings.businessName}</div>
@@ -180,6 +181,7 @@ export function App() {
             </div>
           </div>
         </div>
+        <LanguagePicker small />
         <LookPicker />
         {LIVE ? <SyncBadge /> : null}
         {CAN_LEAVE_DEMO ? <button type="button" onClick={() => openMode('live')} className="shrink-0 rounded-lg px-2 py-1.5 text-xs font-medium text-brand-700 hover:bg-brand-50">Leave demo</button> : null}

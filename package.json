@@ -14,6 +14,10 @@
     "e2e": "playwright test",
     "check": "scripts/check.sh"
   },
+  "imports": {
+    "#lang/jsx-runtime": "./src/lang/jsx-runtime.ts",
+    "#lang/jsx-dev-runtime": "./src/lang/jsx-dev-runtime.ts"
+  },
   "dependencies": {
     "@supabase/supabase-js": "^2.121.0",
     "jsbarcode": "^3.12.3",

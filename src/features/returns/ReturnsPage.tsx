@@ -15,6 +15,7 @@ import { theEngine } from '../../live/account';
 import { CounterSelect, OldDatabaseNote, useOfficeCounters } from '../../live/OfficeCounter';
 import { isCounter, useLive } from '../../live/engine';
 import { Field, inputClass } from '../stockin/Field';
+import { inEnglish } from '../../lang/say';
 
 const REASONS = ['Size does not fit', 'Did not like it', 'Defect', 'Wrong pair given'];
 const SETTLE = { credit_note: 'Credit note (exchange)', cash: 'Cash back', upi: 'UPI back', credit: 'Reduce udhaar' } as const;
@@ -268,7 +269,7 @@ function DoneDialog({ ret, note, onClose }: { ret: SalesReturn; note?: CreditNot
   const setNoteNo = useCounter((s) => s.setCreditNoteNo);
   const setMobile = useCounter((s) => s.setCustomerMobile);
   const counter = useLive(isCounter);
-  const paper = (
+  const paper = inEnglish(() => (
     <div className="mx-auto w-[72mm] bg-white font-mono text-[11px] leading-snug text-black">
       <div className="text-center">
         <div className="text-[14px] font-bold">{settings.businessName}</div>
@@ -292,7 +293,7 @@ function DoneDialog({ ret, note, onClose }: { ret: SalesReturn; note?: CreditNot
       <div>{SETTLE[ret.settle]}</div>
       {note ? <div className="mt-1 text-center">Use it before {formatDate(note.expiresAt)} by showing this number.</div> : null}
     </div>
-  );
+  ));
   return (
     <Modal
       title={`Return ${ret.returnNo}`}

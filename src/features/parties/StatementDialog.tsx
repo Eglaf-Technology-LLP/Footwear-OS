@@ -1,3 +1,4 @@
+/** @jsxImportSource react */
 import { useEffect, useState } from 'react';
 import { MessageCircle, Printer } from 'lucide-react';
 import { cellClass as cell } from '../../components/PrintDialog';

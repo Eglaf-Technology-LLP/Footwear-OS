@@ -336,3 +336,9 @@ A running offer needs no approval at the counter. It is refused on a bill where 
 **Decision.** `src/domain/code128.ts` reads our tags from the camera picture, because the iPhone browser has no barcode reader. Where the browser has one, both are used. A code counts only if its own check digit is right, and the same tag counts again only after it was out of sight for 1.5 seconds.
 
 **Cost.** Only our own tags are read, not the barcodes of other makers. The camera needs https or this computer itself.
+
+## 37. The language is put in when a screen is drawn (28 Dec 2026)
+
+**Decision.** The screens are written in English. `src/lang/jsx-runtime.ts` stands between them and React, and replaces each text from `src/lang/hi.json` or `gu.json`. In English it does nothing. `{0}` stands for what is filled in, so a number or a name can move in the sentence. The choice belongs to the device, so the owner's phone and the counter can differ. What is saved stays English, also when it is picked from a list. Papers and messages for customers, vendors and the tax office stay English: their files start with `@jsxImportSource react`, and ready messages stand in `<pre>`.
+
+**Cost.** A new text shows in English until it has a translation; a test asks for one for the counter screens. A name that is exactly the same as a word of the app (a design called "Cash") is shown translated. The translations are ours, not checked by a native Gujarati speaker.

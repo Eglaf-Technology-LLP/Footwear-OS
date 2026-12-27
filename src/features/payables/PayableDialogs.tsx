@@ -19,6 +19,7 @@ import { wholeNumber } from '../karigar/JobDialogs';
 import { Field, RupeeInput, inputClass } from '../stockin/Field';
 import { PayPicker, StatementTable, amountOf, balanceText, countOf, rupeeText } from './MoneyParts';
 import { useVendorBooks } from './useVendorBooks';
+import { inEnglish } from '../../lang/say';
 
 export interface DueBill extends OpenBill, BillDue {}
 export interface VendorRow {
@@ -257,7 +258,7 @@ export function NoteDialog({ note, onClose }: { note: DebitNote; onClose: () => 
 function NoteSheet({ note }: { note: DebitNote }) {
   const { parties, settings, batches, variants, designs } = useData();
   const vendor = parties.find((p) => p.id === note.vendorId);
-  return (
+  return inEnglish(() => (
     <div className="space-y-2 bg-white text-sm text-black">
       <div className="flex justify-between gap-4">
         <div><b>{settings.businessName}</b><div>{settings.address}</div>{settings.composition ? null : <div>GSTIN {settings.gstin}</div>}</div>
@@ -273,5 +274,5 @@ function NoteSheet({ note }: { note: DebitNote }) {
       <div className="num text-right">Goods {formatINR(note.goods)}{note.gst ? <> · GST {formatINR(note.gst)}</> : null} · <b>Total {formatINR(note.total)}</b></div>
       <div>Reason: {note.reason}</div>
     </div>
-  );
+  ));
 }

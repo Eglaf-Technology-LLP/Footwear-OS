@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Delete, Lock } from 'lucide-react';
 import type { Staff } from '../data/types';
+import { LanguagePicker } from './LanguagePicker';
 
 const TRIES = 5;
 const WAIT_MS = 30_000;
@@ -102,6 +103,7 @@ export function PinPad({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-brand-950/80 p-4">
       <div className="w-full max-w-xs rounded-3xl bg-white p-6 shadow-2xl">
+        <div className="-mt-3 -mr-3 flex justify-end"><LanguagePicker /></div>
         <div className="flex flex-col items-center text-center">
           <div className="mb-2 rounded-2xl bg-brand-800 p-3 text-accent">
             <Lock size={20} />

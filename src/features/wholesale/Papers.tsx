@@ -1,3 +1,4 @@
+/** @jsxImportSource react */
 import { cellClass as cell, PrintDialog } from '../../components/PrintDialog';
 import { designColours } from '../../data/lots';
 import { useData } from '../../data/store';

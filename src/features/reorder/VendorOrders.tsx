@@ -17,6 +17,7 @@ import { closeVendorOrder } from '../../live/actions/stock';
 import { saveVendorOrder } from '../../live/actions/stockPlus';
 import { Loaded, type View } from '../../live/period';
 import { Field, inputClass } from '../stockin/Field';
+import { inEnglish } from '../../lang/say';
 
 const day = (d: string) => formatDate(`${d}T12:00:00`);
 const poNo = (o: PlacedOrder) => `PO-${o.no ?? '?'}`;
@@ -124,7 +125,7 @@ function OrderDialog({ s, notify, onClose }: { s: OrderState; notify: Notify; on
   });
   if (printing) {
     return (
-      <PrintDialog title={`Order ${poNo(o)}`} onClose={() => setPrinting(false)}>
+      <PrintDialog title={`Order ${poNo(o)}`} onClose={() => setPrinting(false)}>{inEnglish(() => <>
         <h1 className="text-base font-bold">{settings.businessName}</h1>
         <p>{settings.address}{settings.gstin ? ` · GSTIN ${settings.gstin}` : ''}</p>
         <h2 className="mt-3 text-sm font-bold">Purchase order {poNo(o)}</h2>
@@ -142,7 +143,7 @@ function OrderDialog({ s, notify, onClose }: { s: OrderState; notify: Notify; on
         </table>
         {o.note ? <p className="mt-2">{o.note}</p> : null}
         <p className="mt-10">For {settings.businessName}</p>
-      </PrintDialog>
+      </>)}</PrintDialog>
     );
   }
   return (

@@ -16,6 +16,7 @@ import { formatDate, formatDateTime } from '../../lib/util';
 import { cancelTransfer, freeToSend, receiveTransfer, sendTransfer, writeOffTransfer } from '../../live/actions/stock';
 import { isCounter, useLive } from '../../live/engine';
 import { Field, inputClass } from '../stockin/Field';
+import { inEnglish } from '../../lang/say';
 
 export function TransferDetail({ transfer: t, notify, onBack }: { transfer: Transfer; notify: Notify; onBack: () => void }) {
   const me = useMe();
@@ -34,6 +35,7 @@ export function TransferDetail({ transfer: t, notify, onBack }: { transfer: Tran
   const [reason, setReason] = useState<ShortReason | ''>(t.shortage?.reason ?? '');
   const [why, setWhy] = useState('');
   const [printing, setPrinting] = useState(false);
+  const sent = t.dispatch;
 
   const status = transferStatus(t);
   const name = (id: string) => locations.find((l) => l.id === id)?.name ?? '?';
@@ -227,8 +229,8 @@ export function TransferDetail({ transfer: t, notify, onBack }: { transfer: Tran
         </Card>
       </div>
 
-      {printing && t.dispatch ? (
-        <PrintDialog title={`Delivery challan ${t.no}`} onClose={() => setPrinting(false)}>
+      {printing && sent ? (
+        <PrintDialog title={`Delivery challan ${t.no}`} onClose={() => setPrinting(false)}>{inEnglish(() => <>
           <div className="text-center">
             <div className="text-lg font-bold">{settings.businessName}</div>
             <div>GSTIN {settings.gstin}</div>
@@ -236,19 +238,19 @@ export function TransferDetail({ transfer: t, notify, onBack }: { transfer: Tran
           </div>
           <div className="my-3 flex justify-between gap-4">
             <div>From: {name(t.from)}<br />To: {name(t.to)}</div>
-            <div className="text-right">No. {t.no}<br />Date {formatDate(t.dispatch.at)}{t.dispatch.carrier ? <><br />With {t.dispatch.carrier}</> : null}</div>
+            <div className="text-right">No. {t.no}<br />Date {formatDate(sent.at)}{sent.carrier ? <><br />With {sent.carrier}</> : null}</div>
           </div>
           <table className="w-full border-collapse">
             <thead><tr>{['Design', 'HSN', 'Sizes', 'Pairs', 'Received'].map((h) => <th key={h} className={`${cellClass} text-left`}>{h}</th>)}</tr></thead>
             <tbody>
-              {words(t.dispatch.lots).map((w) => (
+              {words(sent.lots).map((w) => (
                 <tr key={w.key}><td className={cellClass}>{w.name}</td><td className={cellClass}>{w.hsn}</td><td className={cellClass}>{w.sizes}</td><td className={`${cellClass} num text-right`}>{w.pairs}</td><td className={cellClass} /></tr>
               ))}
-              <tr><td className={`${cellClass} font-bold`} colSpan={3}>Total</td><td className={`${cellClass} num text-right font-bold`}>{pairsOf(t.dispatch.lots)}</td><td className={cellClass} /></tr>
+              <tr><td className={`${cellClass} font-bold`} colSpan={3}>Total</td><td className={`${cellClass} num text-right font-bold`}>{pairsOf(sent.lots)}</td><td className={cellClass} /></tr>
             </tbody>
           </table>
           <div className="mt-12 flex justify-between"><span>Sent by</span><span>Received by</span></div>
-        </PrintDialog>
+        </>)}</PrintDialog>
       ) : null}
     </div>
   );

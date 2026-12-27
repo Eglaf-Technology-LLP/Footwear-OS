@@ -127,7 +127,7 @@ function Reminders({ queue, notify, onClose }: { queue: Row[]; notify: ModulePro
         </div>
       }
     >
-      <p className="rounded-xl bg-emerald-50 p-3 text-sm break-words whitespace-pre-line">{text}</p>
+      <pre className="rounded-xl bg-emerald-50 p-3 font-sans text-sm break-words whitespace-pre-line">{text}</pre>
     </Modal>
   );
 }
@@ -170,7 +170,7 @@ function PersonDialog({ row, notify, onClose }: { row: Row; notify: ModuleProps[
         </div>
         {party.mobile && !row.muted ? (
           <div className="rounded-xl bg-emerald-50 p-3 text-sm">
-            <p className="break-words whitespace-pre-line">{text}</p>
+            <pre className="font-sans break-words whitespace-pre-line">{text}</pre>
             <div className="mt-2 flex flex-wrap gap-2">
               <LanguageSelect value={language} onChange={setLanguage} />
               <a className={green} target="_blank" rel="noreferrer" href={waLink(party.mobile, text)} onClick={() => void save({ kind: 'reminded' }, 'Reminder written down')}><MessageCircle size={16} /> Remind on WhatsApp</a>

@@ -1,3 +1,4 @@
+/** @jsxImportSource react */
 import { useMemo } from 'react';
 import { formatINR } from '../../domain/money';
 import { buildLookups } from '../../data/cart';

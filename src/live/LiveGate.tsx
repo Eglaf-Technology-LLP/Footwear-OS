@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { CloudOff, Footprints, Lock, LogIn, Store } from 'lucide-react';
+import { LanguagePicker } from '../components/LanguagePicker';
 import { Button } from '../components/ui';
 import { openMode } from '../data/mode';
 import { STATES, gstinCheckOk, isGstin } from '../domain/gstin';
@@ -102,6 +103,7 @@ function Notice({ icon, title, children }: { icon: ReactNode; title: string; chi
   return (
     <div className="flex h-full items-center justify-center overflow-y-auto bg-brand-900 p-4">
       <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl">
+        <div className="-mt-2 -mr-2 flex justify-end"><LanguagePicker /></div>
         <h1 className="flex items-center gap-2 text-lg font-semibold">
           <span className="rounded-xl bg-brand-800 p-2 text-accent">{icon}</span> {title}
         </h1>
