@@ -16,3 +16,10 @@ Read entries 22 to 25 of [decisions.md](decisions.md) first.
 - After saving, a screen is drawn again with the new data before its dialog closes. It must not fail then.
 - Money is whole paise. SQL messages with an amount go through `inRupees()` in `src/live/api.ts`.
 - A database without the newest file must keep the counter working.
+
+## Reports and lists
+
+- Use `ReportTable` (`src/components/ReportTable.tsx`) for every new list of figures: search, sort, totals, Excel, CSV and print come with it. Money is in paise.
+- `src/lib/xlsx.ts` writes and reads Excel files; `readDay()` reads a typed day.
+- Figures of a period: `usePapers` and `useBooks` (`src/live/period.tsx`). A new question to the server follows the same way: no figure before the answer, and `OLD_DATABASE` when its SQL is missing.
+- A manager never gets cost or profit from the server.

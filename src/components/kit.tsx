@@ -176,9 +176,9 @@ export function waLink(mobile: string, text: string): string {
   return `https://wa.me/91${mobile}?text=${encodeURIComponent(text)}`;
 }
 
-export function downloadFile(name: string, content: string, type = 'text/csv;charset=utf-8'): void {
+export function downloadFile(name: string, content: string | Uint8Array<ArrayBuffer>, type = 'text/csv;charset=utf-8'): void {
   // The byte-order mark makes Excel read ₹ and Hindi correctly.
-  const url = URL.createObjectURL(new Blob([type.startsWith('text/csv') ? '\uFEFF' + content : content], { type }));
+  const url = URL.createObjectURL(new Blob([typeof content === 'string' && type.startsWith('text/csv') ? '\uFEFF' + content : content], { type }));
   const a = document.createElement('a');
   a.href = url;
   a.download = name;
