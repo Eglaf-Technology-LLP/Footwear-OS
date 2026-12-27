@@ -10,6 +10,7 @@ import { MODULES, PINNED } from './modules';
 import { isCounter, onSay, useLive } from './live/engine';
 import { findByPin } from './live/pin';
 import { homeRoute, liveRoutes } from './live/routes';
+import { ModuleGate } from './live/ModuleGate';
 import { SyncBadge } from './live/SyncBadge';
 import { LiveSettingsPage } from './live/LiveSettingsPage';
 import { MenuPage } from './features/menu/MenuPage';
@@ -229,11 +230,11 @@ export function App() {
           />
         ) : null}
         {route === 'stock' ? <StockPage notify={notify} /> : null}
-        {connected && route === 'count' ? <CountPage notify={notify} /> : null}
+        {connected && route === 'count' ? (LIVE ? <ModuleGate route="count"><CountPage notify={notify} /></ModuleGate> : <CountPage notify={notify} />) : null}
         {route === 'menu' && active ? <MenuPage /> : null}
         {connected ? null : <NotConnected label={current?.label ?? 'This screen'} counter={counter} />}
         {LIVE && route === 'settings' && active ? <LiveSettingsPage notify={notify} /> : null}
-        {Module && active && allowed && connected && !(LIVE && route === 'settings') ? <Module key={route} notify={notify} /> : null}
+        {Module && active && allowed && connected && !(LIVE && route === 'settings') ? (LIVE ? <ModuleGate key={route} route={route}><Module notify={notify} /></ModuleGate> : <Module key={route} notify={notify} />) : null}
         {Module && active && !allowed && connected ? (
           <p className="p-10 text-center text-slate-600">{active.name} cannot open this page. Ask the owner.</p>
         ) : null}

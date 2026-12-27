@@ -24,7 +24,7 @@ export const useOnline = createModuleStore<OnlineState>('online', () => ({
 }));
 
 /** What the customer's own phone remembers. */
-export const useWebCart = createModuleStore<{ cart: WebCartLine[]; last: { no: string; mobile: string } | null }>('webcart', () => ({ cart: [], last: null }));
+export const useWebCart = createModuleStore<{ cart: WebCartLine[]; last: { no: string; mobile: string } | null }>('webcart', () => ({ cart: [], last: null }), true);
 
 function staffMember(staffId: string): Staff {
   const s = useData.getState().staff.find((x) => x.id === staffId && !x.inactive);

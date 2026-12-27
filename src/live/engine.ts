@@ -8,6 +8,7 @@ import type { StatementRow } from '../domain/ageing';
 import { formatINR } from '../domain/money';
 import { uid } from '../lib/util';
 import { ServerError, type Api } from './api';
+import { LIVE_MODULES, modulesOf } from './modules';
 import { blockedBy, enqueue, useOutbox, waiting, type Queued } from './outbox';
 import { buildState, offersOf, readFound, toApproval, type FoundBills, type Photos, type SnapApproval, type Snapshot, type SnapshotAnswer } from './snapshot';
 
@@ -34,13 +35,15 @@ interface LiveState {
   heardAt: number | null;
   /** Place chosen on an owner's or manager's login. A counter has its own. */
   place: string | null;
+  /** Modules asked for so far. old: the database lacks a migration. failed: no answer yet. */
+  modules: Record<string, 'loading' | 'ready' | 'old' | 'failed'>;
 }
 
 const PLACE = 'foslive-place';
 const stored = (key: string) => (typeof localStorage === 'undefined' ? null : localStorage.getItem(key));
 
 export const useLive = create<LiveState>()(() => ({
-  phase: 'starting', note: '', snapshot: null, online: true, heardAt: null, place: stored(PLACE),
+  phase: 'starting', note: '', snapshot: null, online: true, heardAt: null, place: stored(PLACE), modules: {},
 }));
 
 export const isCounter = (s: LiveState): boolean => Boolean(s.snapshot?.device);
@@ -57,6 +60,8 @@ export interface Saved {
   user: string;
   snapshot: Snapshot;
   photos: Photos;
+  /** Answers of the modules that also work without internet. */
+  modules?: Record<string, unknown>;
 }
 /** The last answer of the server, kept on the device. */
 export interface Cache {
@@ -103,7 +108,11 @@ export class Engine {
   private again: { force: boolean } | null = null;
   private retriedAt = 0;
   private fullAt = 0;
-  private readonly tries = new Map<'lot' | 'return' | 'money', { input: string; id: string; at: number }>();
+  private readonly tries = new Map<string, { input: string; id: string; at: number }>();
+
+  private readonly wanted = new Set<string>(LIVE_MODULES.filter((m) => m.always).map((m) => m.name));
+  /** stamp: of the shop when the answer was asked. */
+  private readonly answers = new Map<string, { stamp: string; data: unknown }>();
 
   private readonly api: Api;
   private readonly cache: Cache;
@@ -126,6 +135,8 @@ export class Engine {
     const saved = await this.cache.load().catch(() => undefined);
     if (saved?.user === user) {
       this.photos = saved.photos;
+      this.answers.clear();
+      for (const [name, data] of Object.entries(saved.modules ?? {})) this.answers.set(name, { stamp: '', data });
       this.adopt(saved.snapshot);
       void this.sync({ force: true });
       return;
@@ -152,8 +163,44 @@ export class Engine {
   show(): void {
     const { items, seq } = useOutbox.getState();
     const mine = this.outboxIsMine();
-    useData.setState(buildState(this.snap, this.photos, mine ? items : [], mine ? seq : {}, useLive.getState().place));
+    let state = buildState(this.snap, this.photos, mine ? items : [], mine ? seq : {}, useLive.getState().place);
     useOffers.setState({ offers: offersOf(this.snap) });
+    for (const m of LIVE_MODULES) {
+      const answer = this.answers.get(m.name);
+      if (answer) state = { ...state, ...m.fill(answer.data as never, this.snap, state) };
+    }
+    useData.setState(state);
+  }
+
+  /** Called when a screen opens: its modules are loaded, and from then on kept up to date. */
+  async want(route: string): Promise<void> {
+    const names = modulesOf(route, this.snap.device !== null).map((m) => m.name);
+    for (const n of names) this.wanted.add(n);
+    if (names.some((n) => !this.answers.has(n) || useLive.getState().modules[n] !== 'ready')) await this.sync();
+  }
+
+  private async loadModules(): Promise<void> {
+    const { stamp } = this.snap;
+    const due = LIVE_MODULES.filter((m) => this.wanted.has(m.name) && this.answers.get(m.name)?.stamp !== stamp);
+    if (due.length === 0) return;
+    const mark = (name: string, how: LiveState['modules'][string]) => useLive.setState((s) => ({ modules: { ...s.modules, [name]: how } }));
+    let lost: unknown = null;
+    await Promise.all(due.map(async (m) => {
+      if (!this.answers.has(m.name)) mark(m.name, 'loading');
+      try {
+        this.answers.set(m.name, { stamp, data: await this.api.call(m.fn) });
+        mark(m.name, 'ready');
+      } catch (e) {
+        const old = e instanceof ServerError && e.code === 'PGRST202';
+        // An answer from before stays on the screen.
+        if (!this.answers.has(m.name) || old) mark(m.name, old ? 'old' : 'failed');
+        if (e instanceof ServerError && !e.refused) lost = e;
+        else if (!old) say(text(e), 'error');
+      }
+    }));
+    this.show();
+    if (due.some((m) => m.always)) await this.keep(this.snap);
+    if (lost) throw lost;
   }
 
   outboxIsMine(): boolean {
@@ -308,7 +355,7 @@ export class Engine {
     // Only a counter has an anonymous login; without a shop it was turned off.
     if (answer.role === null) return useLive.setState(this.anonymous ? { phase: 'blocked', note: 'counter' } : { phase: 'no_shop', snapshot: null });
     if ('blocked' in answer) return useLive.setState({ phase: 'blocked', note: answer.role === 'device' ? 'counter' : answer.role });
-    if ('same' in answer) return;
+    if ('same' in answer) return this.loadModules();
     const snapshot = answer as Snapshot;
     this.fullAt = asked;
     // First kept on the device, and only then the sent papers leave the outbox. Otherwise losing power
@@ -316,12 +363,14 @@ export class Engine {
     const saved = await this.keep(snapshot);
     if (saved) useOutbox.setState((s) => ({ items: s.items.filter((i) => i.sentAt === undefined || i.sentAt >= asked) }));
     this.adopt(snapshot);
+    await this.loadModules();
     await this.fetchPhotos(snapshot);
   }
 
   private async keep(snapshot: Snapshot): Promise<boolean> {
     try {
-      await this.cache.save({ user: this.user, snapshot, photos: this.photos });
+      const modules = Object.fromEntries(LIVE_MODULES.filter((m) => m.always && this.answers.has(m.name)).map((m) => [m.name, this.answers.get(m.name)!.data]));
+      await this.cache.save({ user: this.user, snapshot, photos: this.photos, modules });
       return true;
     } catch {
       return false;
@@ -405,11 +454,12 @@ export class Engine {
   /**
    * A paper that is saved on the server at once or not at all. When the answer is lost and the person
    * saves the same thing again, it goes with the same id, so the server keeps it once.
+   * what: one word for the kind of paper. Use "money..." when the same amount can honestly come twice.
    */
-  private async direct<T>(what: 'lot' | 'return' | 'money', typed: object, send: (id: string) => Promise<T>): Promise<{ id: string; answer: T }> {
+  private async direct<T>(what: string, typed: object, send: (id: string) => Promise<T>): Promise<{ id: string; answer: T }> {
     const input = JSON.stringify(typed);
     const before = this.tries.get(what);
-    const again = before?.input === input && (what !== 'money' || Date.now() - before.at < SAME_PAPER_MS);
+    const again = before?.input === input && (!what.startsWith('money') || Date.now() - before.at < SAME_PAPER_MS);
     const { id } = again ? before : { id: uid() };
     this.tries.set(what, { input, id, at: Date.now() });
     let answer: T;
@@ -434,8 +484,24 @@ export class Engine {
     if (this.snap.accounts === undefined) throw new Error(OLD_DATABASE);
   }
 
+  /**
+   * For src/live/actions: calls one server function that saves a paper, then refreshes. The id is made
+   * here and is the same when the person tries again after a lost answer.
+   */
+  async post<T>(what: string, typed: object, send: (api: Api, id: string, snapshot: Snapshot) => Promise<T>): Promise<{ id: string; answer: T }> {
+    await this.needInternet('No internet. This is saved only on the server; try again when it is back.');
+    const stuck = waiting(useOutbox.getState().items).find((i) => i.error && (i.kind === 'party' || i.kind === 'design'));
+    if (stuck) throw new Error(`First correct this: ${stuck.error}`);
+    return this.direct(what, typed, (id) => send(this.api, id, this.snap));
+  }
+
+  /** For src/live/actions: a question to the server that changes nothing. */
+  query<T>(fn: string, args: Record<string, unknown> = {}): Promise<T> {
+    return this.api.call<T>(fn, args);
+  }
+
   /** The open shift the cash goes through: this counter's own, or that of the counter chosen in the office. */
-  private openShift(deviceId: string | undefined): string | undefined {
+  openShift(deviceId: string | undefined): string | undefined {
     if (this.snap.device) return useData.getState().shifts.find((s) => !s.closedAt)?.id;
     return this.snap.shifts.find((s) => s.device_id === deviceId && !s.closed_at)?.id;
   }

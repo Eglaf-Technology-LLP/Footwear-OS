@@ -85,10 +85,10 @@ export class FakeSupabase {
 // Over HTTP
 // ---------------------------------------------------------------------------------------------------
 
-/** One password login exists: owner@example.com / test-password. Counters sign up without an e-mail. */
+/** Every e-mail at example.com is a login of its own, all with the password test-password. Counters sign up without an e-mail. */
 async function serve(port: number): Promise<void> {
   const shop = await FakeSupabase.open();
-  const owner = await shop.addLogin();
+  const people = new Map<string, Login>();
   const logins = new Map<string, Login>();
   const session = (login: Login) => {
     const exp = Math.floor(Date.now() / 1000) + 3600;
@@ -122,8 +122,12 @@ async function serve(port: number): Promise<void> {
           const old = logins.get(String(input.refresh_token));
           return old ? send(200, session(old)) : send(400, { error_code: 'refresh_token_not_found', msg: 'Invalid Refresh Token' });
         }
-        const ok = input.email === 'owner@example.com' && input.password === 'test-password';
-        return ok ? send(200, session(owner)) : send(400, { error_code: 'invalid_credentials', msg: 'Invalid login credentials' });
+        const email = String(input.email);
+        if (email.endsWith('@example.com') && input.password === 'test-password') {
+          if (!people.has(email)) people.set(email, await shop.addLogin());
+          return send(200, session(people.get(email)!));
+        }
+        return send(400, { error_code: 'invalid_credentials', msg: 'Invalid login credentials' });
       }
       if (url.pathname === '/auth/v1/signup') return send(200, session(await shop.addLogin(true)));
       if (url.pathname === '/auth/v1/user') return login ? send(200, person(login)) : send(401, { message: 'no login' });
