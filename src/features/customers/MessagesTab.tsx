@@ -1,13 +1,16 @@
 import { useMemo, useState } from 'react';
 import { Download, MessageCircle } from 'lucide-react';
-import { Card, attempt, downloadFile, toCsv, useMe, waLink, type Notify } from '../../components/kit';
+import { Card, attempt, downloadFile, toCsv, useChange, useMe, waLink, type Notify } from '../../components/kit';
 import { Button } from '../../components/ui';
 import type { Segment } from '../../data/customers';
-import { customerListRows, matchSegment, messageCustomer, startCampaign, useCustomers } from '../../data/customersStore';
+import { customerListRows, listRows, matchSegment, messageCustomer, startCampaign, useCustomers } from '../../data/customersStore';
+import { LIVE } from '../../data/mode';
 import { useOnline } from '../../data/onlineStore';
 import { parseRupees } from '../../data/purchase';
 import { useData } from '../../data/store';
 import { formatDate, formatDateTime } from '../../lib/util';
+import { customerListLive, matchSegmentLive, messageCustomerLive, startCampaignLive } from '../../live/actions/customers';
+import { useKnown } from '../../live/modules/customers';
 import { CATEGORIES } from '../counter/ProductGrid';
 import { Field, RupeeInput, inputClass } from '../stockin/Field';
 
@@ -16,6 +19,8 @@ export function MessagesTab({ notify }: { notify: Notify }) {
   const data = useData();
   const store = useCustomers();
   const webOrders = useOnline((s) => s.orders);
+  const known = useKnown((s) => s.known);
+  const { busy, run } = useChange(notify);
   const [days, setDays] = useState('');
   const [category, setCategory] = useState('');
   const [size, setSize] = useState('');
@@ -34,9 +39,54 @@ export function MessagesTab({ notify }: { notify: Notify }) {
     [days, category, size, spentAbove, birthday],
   );
   // The stores are read inside matchSegment; naming them here keeps the numbers fresh.
-  const group = useMemo(() => matchSegment(segment, me.id), [segment, me.id, data, store, webOrders]);
+  const group = useMemo(() => (LIVE ? matchSegmentLive(segment) : matchSegment(segment, me.id)), [segment, me.id, data, store, webOrders, known]);
   const campaign = store.campaigns.find((c) => c.id === openId);
   const sentAt = (campaignId: string, customerId: string) => store.messages.find((m) => m.campaignId === campaignId && m.customerId === customerId)?.at;
+
+  const started = (id: string, count: number) => {
+    setOpenId(id);
+    setName('');
+    setText('');
+    return `Ready: ${count} message(s) to send one by one`;
+  };
+  const start = () => {
+    if (LIVE) {
+      void run(async () => {
+        const c = await startCampaignLive({ name, text, segment });
+        return started(c.id, c.count);
+      });
+    } else {
+      attempt(notify, () => {
+        const c = startCampaign({ name, text, segment }, me.id);
+        return started(c.id, c.audience.length);
+      });
+    }
+  };
+  const send = (campaignId: string, customerId: string) => {
+    if (!LIVE) {
+      attempt(notify, () => {
+        const m = messageCustomer(campaignId, customerId, me.id);
+        window.open(waLink(m.mobile, m.text), '_blank', 'noopener');
+      });
+      return;
+    }
+    // The browser opens a window only at the press itself, so it is opened first and filled after the server said yes.
+    const page = window.open('', '_blank');
+    if (page) page.opener = null;
+    void run(async () => {
+      const m = await messageCustomerLive(campaignId, customerId);
+      if (!page) throw new Error('The browser did not open WhatsApp. Allow pop-ups for this page. The message is marked as opened.');
+      page.location.replace(waLink(m.mobile, m.text));
+      return 'WhatsApp opened';
+    }).then((ok) => {
+      if (!ok) page?.close();
+    });
+  };
+  const download = () => {
+    const save = (rows: ReturnType<typeof listRows>) => downloadFile('customers.csv', toCsv(rows));
+    if (LIVE) void run(async () => (save(listRows(await customerListLive())), 'File downloaded'));
+    else attempt(notify, () => save(customerListRows(me.id)));
+  };
 
   return (
     <div className="grid gap-4 lg:grid-cols-2">
@@ -80,23 +130,15 @@ export function MessagesTab({ notify }: { notify: Notify }) {
             </Field>
             <Button
               tone="primary"
-              disabled={spentAbove === null}
-              onClick={() =>
-                attempt(notify, () => {
-                  const c = startCampaign({ name, text, segment }, me.id);
-                  setOpenId(c.id);
-                  setName('');
-                  setText('');
-                  return `Ready: ${c.audience.length} message(s) to send one by one`;
-                })
-              }
+              disabled={spentAbove === null || busy}
+              onClick={start}
             >
               Start for {group.allowed.length} customer(s)
             </Button>
           </div>
         </Card>
         <Card title="Whole list">
-          <Button onClick={() => attempt(notify, () => downloadFile('customers.csv', toCsv(customerListRows(me.id))))}>
+          <Button disabled={busy} onClick={download}>
             <Download size={15} /> Download all customers
           </Button>
           <p className="mt-2 text-xs text-slate-500">Each download is written in the activity log.</p>
@@ -147,12 +189,8 @@ export function MessagesTab({ notify }: { notify: Notify }) {
                       <Button
                         tone="success"
                         aria-label={`WhatsApp ${c.name}`}
-                        onClick={() =>
-                          attempt(notify, () => {
-                            const m = messageCustomer(campaign.id, id, me.id);
-                            window.open(waLink(m.mobile, m.text), '_blank', 'noopener');
-                          })
-                        }
+                        disabled={busy}
+                        onClick={() => send(campaign.id, id)}
                       >
                         <MessageCircle size={15} /> WhatsApp
                       </Button>

@@ -119,12 +119,16 @@ export function customerListRows(staffId: string): (string | number)[][] {
   requireSenior(staffId, 'export the customer list');
   const list = matchSegment({}, staffId).all;
   useData.getState().log('module', `Customer list exported (${list.length})`, staffId);
+  return listRows(list.map((f) => ({ ...f, count: f.bills.length })));
+}
+
+export function listRows(list: readonly (CustomerFacts & { count: number })[]): (string | number)[][] {
   return [
     ['Name', 'Mobile', 'Birthday', 'Family sizes', 'Bills', 'Spent (₹)', 'Last visit', 'Points', 'Messages allowed'],
     ...list.map((f) => [
       f.customer.name, f.customer.mobile ?? '', f.customer.birthday ?? '',
       Object.entries(f.customer.sizes ?? {}).map(([who, size]) => `${who} ${size}`).join('; '),
-      f.bills.length, (f.spent / 100).toFixed(2), f.lastSeen?.slice(0, 10) ?? '', f.points.balance, f.customer.marketingConsent ? 'yes' : 'no',
+      f.count, (f.spent / 100).toFixed(2), f.lastSeen?.slice(0, 10) ?? '', f.points.balance, f.customer.marketingConsent ? 'yes' : 'no',
     ]),
   ];
 }

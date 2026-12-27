@@ -4,7 +4,7 @@ import { Button } from '../components/ui';
 import { openMode } from '../data/mode';
 import { STATES, gstinCheckOk, isGstin } from '../domain/gstin';
 import { Field, inputClass } from '../features/stockin/Field';
-import { boot, createShop, leave, login, logout, theEngine, unsent } from './account';
+import { boot, createShop, enterCode, leave, login, logout, signUpWithCode, theEngine, unsent } from './account';
 import { useLive } from './engine';
 import { useApprovals } from '../data/store';
 import { supabase } from './api';
@@ -25,7 +25,7 @@ export function LiveGate({ children }: { children: ReactNode }) {
 
   if (phase === 'ready') return children;
   if (phase === 'login') return <Login note={note} />;
-  if (phase === 'no_shop') return <FirstShop />;
+  if (phase === 'no_shop') return <FirstShop note={note} />;
   if (phase === 'other_tab') {
     return (
       <Notice icon={<Lock size={22} />} title="Already open in another tab">
@@ -129,26 +129,87 @@ function useSend() {
 
 const Failed = ({ children }: { children: string }) => (children ? <p role="alert" className="text-sm font-medium text-rose-700">{children}</p> : null);
 
-function Login({ note }: { note: string }) {
+const Note = ({ children }: { children: string }) => (children ? <p className="rounded-xl bg-amber-50 p-3 text-amber-900">{children}</p> : null);
+
+function CodeField({ value, onChange }: { value: string; onChange: (code: string) => void }) {
+  return (
+    <Field label="Code from the owner" hint="16 letters and digits. It works once, for 3 days.">
+      <input className={`num ${inputClass} uppercase`} autoComplete="off" required autoFocus maxLength={24} value={value} onChange={(e) => onChange(e.target.value)} />
+    </Field>
+  );
+}
+
+function SignUp({ onBack }: { onBack: (note: string) => void }) {
+  const [code, setCode] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const { busy, error, send } = useSend();
+  const make = async () => {
+    const how = await signUpWithCode(email, password, code);
+    if (how === 'confirm') onBack('Open the e-mail we sent you and press the link in it. Then log in here and enter the code. If this e-mail had a login before, just log in.');
+  };
+  return (
+    <Notice icon={<Footprints size={22} />} title="Make your own login">
+      <form className="space-y-3" onSubmit={send(make)}>
+        <CodeField value={code} onChange={setCode} />
+        <Field label="Your e-mail"><input className={inputClass} type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
+        <Field label="New password" hint="At least 8 letters or digits"><input className={inputClass} type="password" autoComplete="new-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
+        <Failed>{error}</Failed>
+        <Button type="submit" tone="primary" className="w-full py-3" disabled={busy}>{busy ? 'Making the login…' : 'Make my login'}</Button>
+      </form>
+      <Button tone="ghost" onClick={() => onBack('')}>Back</Button>
+    </Notice>
+  );
+}
+
+function Login({ note: first }: { note: string }) {
+  const [signUp, setSignUp] = useState(false);
+  const [told, setTold] = useState('');
+  const note = told || first;
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const { busy, error, send } = useSend();
+  if (signUp) return <SignUp onBack={(text) => { setTold(text); setSignUp(false); }} />;
   return (
     <Notice icon={<Footprints size={22} />} title="Footwear OS">
-      {note ? <p className="rounded-xl bg-amber-50 p-3 text-amber-900">{note}</p> : null}
+      <Note>{note}</Note>
       <form className="space-y-3" onSubmit={send(() => login(email, password))}>
         <Field label="E-mail"><input className={inputClass} type="email" autoComplete="username" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
         <Field label="Password"><input className={inputClass} type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
         <Failed>{error}</Failed>
         <Button type="submit" tone="primary" className="w-full py-3" disabled={busy}><LogIn size={16} /> {busy ? 'Logging in…' : 'Log in'}</Button>
       </form>
+      <Button className="w-full" onClick={() => setSignUp(true)}>I have a code from the owner</Button>
       <p>To make this device a counter, log in as the owner, then open Settings.</p>
       <Button tone="ghost" className="w-full" onClick={() => openMode('demo')}>Try the demo without a login</Button>
     </Notice>
   );
 }
 
-function FirstShop() {
+/** A login without a shop: a manager who has a code, or an owner who starts. */
+function FirstShop({ note }: { note: string }) {
+  const [join, setJoin] = useState<boolean | null>(null);
+  return join ?? note !== '' ? <JoinShop note={note} onBack={() => setJoin(false)} /> : <StartShop onCode={() => setJoin(true)} />;
+}
+
+function JoinShop({ note, onBack }: { note: string; onBack: () => void }) {
+  const [code, setCode] = useState('');
+  const { busy, error, send } = useSend();
+  return (
+    <Notice icon={<Store size={22} />} title="Join the shop">
+      {error ? null : <Note>{note}</Note>}
+      <form className="space-y-3" onSubmit={send(() => enterCode(code))}>
+        <CodeField value={code} onChange={setCode} />
+        <Failed>{error}</Failed>
+        <Button type="submit" tone="primary" className="w-full py-3" disabled={busy}>{busy ? 'Opening…' : 'Open the shop'}</Button>
+      </form>
+      <Button tone="ghost" onClick={onBack}>I want to start my own shop</Button>
+      <Button tone="ghost" onClick={() => void logout()}>Log out</Button>
+    </Notice>
+  );
+}
+
+function StartShop({ onCode }: { onCode: () => void }) {
   const [f, setF] = useState({ name: '', legalName: '', state: '', gst: 'regular', gstin: '', ownerName: '' });
   const { busy, error, send } = useSend();
   const text = (key: keyof typeof f) => ({ className: inputClass, value: f[key], onChange: (e: { target: { value: string } }) => setF({ ...f, [key]: e.target.value }) });
@@ -162,6 +223,7 @@ function FirstShop() {
   };
   return (
     <Notice icon={<Store size={22} />} title="Start your shop">
+      <Button className="w-full" onClick={onCode}>I have a code from the owner</Button>
       <p>The shop starts empty. You can change these details later in Settings, but not the state.</p>
       <form className="space-y-3" onSubmit={send(save)}>
         <Field label="Shop name"><input {...text('name')} required autoFocus /></Field>

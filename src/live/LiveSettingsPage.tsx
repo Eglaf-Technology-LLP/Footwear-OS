@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { CircleCheck, Circle, MonitorSmartphone, Plus, Settings as Cog } from 'lucide-react';
-import { Card, Page, Table, useChange, useMe, type ModuleProps, type Notify } from '../components/kit';
+import { Card, Page, Table, useChange, useMe, waLink, type ModuleProps, type Notify } from '../components/kit';
 import { Button, Modal } from '../components/ui';
 import { useData } from '../data/store';
 import { gstinCheckOk, isGstin } from '../domain/gstin';
@@ -8,8 +8,9 @@ import { validateCodeWord } from '../domain/priceCode';
 import { rupees } from '../domain/money';
 import { Field, RupeeInput, inputClass } from '../features/stockin/Field';
 import { go } from '../lib/router';
-import { isValidMobile } from '../lib/util';
+import { formatDateTime, isValidMobile } from '../lib/util';
 import { becomeCounter, theEngine } from './account';
+import { cancelInvite, openInvites, inviteStaff, removeLogin, type Invite } from './actions/login';
 import { placeOf, type SnapDevice, type Snapshot, type SnapStaff } from './snapshot';
 import { useLive } from './engine';
 
@@ -108,7 +109,46 @@ function Shop({ s, notify }: { s: Snapshot; notify: Notify }) {
   );
 }
 
+/** Not there while the database has no newest file: then no login can be given. */
+function useInvites(s: Snapshot): Map<string, string> | null {
+  const [open, setOpen] = useState<Map<string, string> | null>(null);
+  useEffect(() => {
+    let gone = false;
+    openInvites().then((x) => !gone && setOpen(x), () => undefined);
+    return () => void (gone = true);
+  }, [s.stamp]);
+  return open;
+}
+
 function People({ s, notify }: { s: Snapshot; notify: Notify }) {
+  const invites = useInvites(s);
+  const [made, setMade] = useState<{ person: SnapStaff; invite: Invite } | null>(null);
+  const { busy, run } = useChange(notify);
+  const give = (x: SnapStaff) =>
+    void run(async () => {
+      setMade({ person: x, invite: await inviteStaff(x.id) });
+      return `Code for ${x.name} is ready`;
+    });
+  const takeBack = (x: SnapStaff) => void run(async () => (await cancelInvite(x.id), 'The code no longer works'));
+  const remove = (x: SnapStaff) => {
+    if (!window.confirm(`Take the login of ${x.name} away? It stops at once. ${x.name} can still use a counter with the PIN.`)) return;
+    void run(async () => (await removeLogin(x.id), `The login of ${x.name} is taken away`));
+  };
+  const small = 'py-1';
+  const ownLogin = (x: SnapStaff) => {
+    if (x.role === 'owner') return x.has_login ? 'Yes' : 'No';
+    if (x.has_login) return <span className="whitespace-nowrap">Yes {invites ? <Button tone="ghost" className={`${small} text-rose-700`} aria-label={`Take the login of ${x.name} away`} disabled={busy} onClick={() => remove(x)}>Take away</Button> : null}</span>;
+    if (x.role !== 'manager' || !x.active || !invites) return 'No';
+    const until = invites.get(x.id);
+    if (!until) return <Button className={small} aria-label={`Give ${x.name} a login`} disabled={busy} onClick={() => give(x)}>Give a login</Button>;
+    return (
+      <span className="block min-w-40">
+        Code works till {formatDateTime(until)}
+        <Button tone="ghost" className={small} aria-label={`New code for ${x.name}`} disabled={busy} onClick={() => give(x)}>New code</Button>
+        <Button tone="ghost" className={small} aria-label={`Take back the code of ${x.name}`} disabled={busy} onClick={() => takeBack(x)}>Take back</Button>
+      </span>
+    );
+  };
   const [person, setPerson] = useState<SnapStaff | 'new' | null>(null);
   return (
     <Card title="Staff">
@@ -121,14 +161,38 @@ function People({ s, notify }: { s: Snapshot; notify: Notify }) {
           { head: 'Work', cell: (x) => x.role },
           { head: 'Discount limit', right: true, cell: (x) => `${x.limit}%` },
           { head: 'PIN', cell: (x) => (x.has_pin ? 'Set' : <span className="text-amber-700">Not set</span>) },
+          { head: 'Own login', cell: ownLogin },
           { head: 'Status', cell: (x) => (x.active ? 'Working' : 'Left') },
         ]}
       />
+      <p className="mt-2 text-xs text-slate-500">Managers can have their own login on a phone. Cashiers and salespeople use a counter with their PIN.</p>
+      {made ? <CodeDialog shop={s.business.name} person={made.person} invite={made.invite} notify={notify} onClose={() => setMade(null)} /> : null}
       <Button className="mt-2" onClick={() => setPerson('new')}><Plus size={16} /> Add a person</Button>
       {person ? <PersonDialog s={s} person={person === 'new' ? null : person} notify={notify} onClose={() => setPerson(null)} /> : null}
     </Card>
   );
 }
+
+function CodeDialog({ shop, person, invite, notify, onClose }: { shop: string; person: SnapStaff; invite: Invite; notify: Notify; onClose: () => void }) {
+  const text = `Namaste ${person.name}, this is your code for ${shop}: ${invite.code}\nOpen ${window.location.origin}, press "I have a code from the owner", and choose your e-mail and password. The code works once, till ${formatDateTime(invite.expiresAt)}.`;
+  return (
+    <Modal title={`Login for ${person.name}`} size="sm" onClose={onClose}>
+      <div className="space-y-3 text-sm">
+        <p aria-label="Code" className="num rounded-xl bg-slate-100 p-3 text-center text-lg font-semibold tracking-wide">{invite.code}</p>
+        <p>Give this code only to {person.name}: whoever has it can open the shop as a manager. It works once, till {formatDateTime(invite.expiresAt)}. It is not shown again.</p>
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={() => void navigator.clipboard?.writeText(text).then(() => notify('Copied'), () => notify('Could not copy. Write the code down.', 'warn'))}>Copy</Button>
+          {person.mobile && isValidMobile(person.mobile) ? (
+            <a className="inline-flex items-center rounded-xl px-3.5 py-2 text-sm font-medium text-emerald-700 ring-1 ring-emerald-300" href={waLink(person.mobile, text)} target="_blank" rel="noreferrer">Send on WhatsApp</a>
+          ) : null}
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+/** The bill series of the office has no browser of its own. */
+const isOffice = (d: SnapDevice) => /^OF\d$/.test(d.series_prefix) && d.approved && !d.linked;
 
 function PersonDialog({ s, person, notify, onClose }: { s: Snapshot; person: SnapStaff | null; notify: Notify; onClose: () => void }) {
   /** Set after the person is saved, so a refused PIN can be tried again without adding the person twice. */
@@ -195,7 +259,7 @@ function Counters({ s, notify }: { s: Snapshot; notify: Notify }) {
           { head: 'Counter', cell: (d) => d.name },
           { head: 'Bill series', cell: (d) => d.series_prefix },
           { head: 'Place', cell: (d) => s.locations.find((l) => l.id === d.location_id)?.name },
-          { head: 'Status', cell: (d) => (d.approved && d.linked ? 'Working' : 'Off') },
+          { head: 'Status', cell: (d) => (isOffice(d) ? 'Online bills made on your own login' : d.approved && d.linked ? 'Working' : 'Off') },
           { head: '', right: true, cell: (d) => (d.approved && d.linked ? <Button tone="ghost" className="py-1 text-rose-700" disabled={busy} onClick={() => turnOff(d)}>Turn off</Button> : null) },
         ]}
       />
@@ -230,11 +294,11 @@ function CounterDialog({ s, notify, onClose }: { s: Snapshot; notify: Notify; on
     <Modal title="Make this device a counter" onClose={onClose} footer={<div className="flex justify-end"><Button tone="primary" disabled={busy} onClick={start}>{busy ? 'Setting up…' : 'Make it a counter'}</Button></div>}>
       <div className="space-y-3">
         <p className="text-sm text-slate-600">Your own login ends on this device. After that it opens with staff PINs only. Use your phone for approvals and settings.</p>
-        {s.devices.length > 0 ? (
+        {s.devices.some((d) => !isOffice(d)) ? (
           <Field label="Which counter" hint="Choose an old one if its browser was cleared or the computer was changed. Its bill numbers go on.">
             <select className={inputClass} value={replace} onChange={(e) => setReplace(e.target.value)}>
               <option value="">A new counter</option>
-              {s.devices.map((d) => <option key={d.id} value={d.id}>{d.name} ({d.series_prefix})</option>)}
+              {s.devices.filter((d) => !isOffice(d)).map((d) => <option key={d.id} value={d.id}>{d.name} ({d.series_prefix})</option>)}
             </select>
           </Field>
         ) : null}

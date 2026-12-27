@@ -1,12 +1,14 @@
 import { useState } from 'react';
-import { Card, attempt, useMe, type Notify } from '../../components/kit';
+import { Card, attempt, useChange, useMe, type Notify } from '../../components/kit';
 import { Button, Modal } from '../../components/ui';
+import { LIVE } from '../../data/mode';
 import { localDay } from '../../data/purchase';
 import { useData } from '../../data/store';
 import { dayRecord, daysOfMonth, monthName, sumAttendance, termsFor, type DayRecord, type DayStatus } from '../../data/team';
 import { correctDay, markRestPresent, useTeam } from '../../data/teamStore';
 import type { Staff } from '../../data/types';
 import { formatDate, formatTime } from '../../lib/util';
+import { correctDayLive, markRestPresentLive, type PersonMonth } from '../../live/actions/team';
 import { Field, inputClass } from '../stockin/Field';
 
 const LOOK: Record<DayRecord['status'], { letter: string; cls: string; word: string }> = {
@@ -16,7 +18,8 @@ const LOOK: Record<DayRecord['status'], { letter: string; cls: string; word: str
   none: { letter: '·', cls: 'bg-slate-100 text-slate-500', word: 'not marked' },
 };
 
-export function AttendanceTab({ month, notify }: { month: string; notify: Notify }) {
+/** people: the month as the server counted it, on the live shop. */
+export function AttendanceTab({ month, people, notify }: { month: string; people: ReadonlyMap<string, PersonMonth> | null; notify: Notify }) {
   const me = useMe();
   const team = useTeam();
   const staff = useData((s) => s.staff).filter((s) => !s.inactive && s.role !== 'owner');
@@ -26,14 +29,28 @@ export function AttendanceTab({ month, notify }: { month: string; notify: Notify
   const [status, setStatus] = useState<DayStatus>('present');
   const [late, setLate] = useState(false);
   const [reason, setReason] = useState('');
+  const { busy, run } = useChange(notify);
+
+  const saveDay = async (staffId: string, day: string) => {
+    const input = { staffId, day, status, late, reason };
+    const ok = LIVE ? await run(async () => (await correctDayLive(input), 'Attendance corrected')) : attempt(notify, () => (correctDay(input, me.id), 'Attendance corrected'));
+    if (ok) setEdit(null);
+  };
+  const saveRest = async (staffId: string) => {
+    const text = (n: number) => `${n} days set to present`;
+    const ok = LIVE ? await run(async () => text(await markRestPresentLive(staffId, month, reason))) : attempt(notify, () => text(markRestPresent(staffId, month, reason, me.id)));
+    if (ok) setFill(null);
+  };
 
   return (
     <div className="space-y-3">
       <p className="text-xs text-slate-600">P present, ½ half day, A absent, · not marked (counts as a day off). A red dot is a late mark. Press a day to correct it.</p>
       {staff.length === 0 ? <p className="rounded-2xl bg-white p-8 text-center text-sm text-slate-500 ring-1 ring-slate-200">Add your staff in Settings first</p> : null}
       {staff.map((s) => {
-        const days = daysOfMonth(month).map((d) => dayRecord(s.id, d, team.punches, team.corrections, team.rules));
-        const sum = sumAttendance(month, days, today, termsFor(team.terms, s.id, month)?.joinedOn);
+        const p = people?.get(s.id);
+        if (LIVE && !p) return null;
+        const days = daysOfMonth(month).map((d) => dayRecord(s.id, d, p?.punches ?? team.punches, p?.corrections ?? team.corrections, team.rules));
+        const sum = p?.attendance ?? sumAttendance(month, days, today, termsFor(team.terms, s.id, month)?.joinedOn);
         const now = days.find((d) => d.day === today);
         const locked = me.role === 'manager' && s.id === me.id;
         return (
@@ -70,7 +87,7 @@ export function AttendanceTab({ month, notify }: { month: string; notify: Notify
           title={`${edit.staff.name}, ${formatDate(`${edit.rec.day}T12:00:00`)}`}
           size="sm"
           onClose={() => setEdit(null)}
-          footer={<div className="flex justify-end"><Button tone="primary" onClick={() => { if (attempt(notify, () => (correctDay({ staffId: edit.staff.id, day: edit.rec.day, status, late, reason }, me.id), 'Attendance corrected'))) setEdit(null); }}>Save correction</Button></div>}
+          footer={<div className="flex justify-end"><Button tone="primary" disabled={busy} onClick={() => void saveDay(edit.staff.id, edit.rec.day)}>Save correction</Button></div>}
         >
           <div className="space-y-3">
             <p className="text-sm text-slate-600">
@@ -94,7 +111,7 @@ export function AttendanceTab({ month, notify }: { month: string; notify: Notify
           title={`${fill.name}, ${monthName(month)}`}
           size="sm"
           onClose={() => setFill(null)}
-          footer={<div className="flex justify-end"><Button tone="primary" onClick={() => { if (attempt(notify, () => `${markRestPresent(fill.id, month, reason, me.id)} days set to present`)) setFill(null); }}>Set to present</Button></div>}
+          footer={<div className="flex justify-end"><Button tone="primary" disabled={busy} onClick={() => void saveRest(fill.id)}>Set to present</Button></div>}
         >
           <p className="mb-3 text-sm text-slate-700">Every day with no mark, up to today, becomes present. Correct the days off after that.</p>
           <Field label="Reason"><input className={inputClass} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Register was on paper" /></Field>

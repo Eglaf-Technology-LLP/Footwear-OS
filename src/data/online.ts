@@ -37,6 +37,8 @@ export interface OnlineOrder {
   hold?: { locationId: string; until: string; lots: { batchId: string; qty: number }[] };
   billId?: string;
   billNo?: string;
+  /** Live: this device may not hold the bill itself. */
+  billCancelled?: boolean;
 }
 
 export interface OnlineConfig {
@@ -259,6 +261,18 @@ export function buildOrderBill(d: ShopData, orders: readonly OnlineOrder[], orde
     };
   });
   return { result, lines };
+}
+
+/** What an accepted order comes to with the very pairs kept for it. bill_online_order() works it out the same way. */
+export function heldTotal(d: ShopData, order: OnlineOrder, staffId: string): Paise {
+  const cart = (order.hold?.lots ?? []).map((l): CartLine => {
+    const batch = d.batches.find((b) => b.id === l.batchId);
+    const variant = d.variants.find((v) => v.id === batch?.variantId);
+    const line = order.lines.find((x) => x.variantId === variant?.id);
+    if (!batch || !variant || !line) throw new Error('An ordered size no longer exists');
+    return { ...newLine(batch, variant, staffId, false), qty: l.qty, unitPrice: Math.min(line.price, listPriceOf(variant, batch)) };
+  });
+  return computeCart(cart, buildLookups(d), d.settings, 0).total;
 }
 
 export interface TrackedOrder {

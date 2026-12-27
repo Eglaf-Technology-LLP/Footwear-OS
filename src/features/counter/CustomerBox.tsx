@@ -7,9 +7,10 @@ import { LIVE } from '../../data/mode';
 import { useCounter, useData } from '../../data/store';
 import type { CreditNote, Party } from '../../data/types';
 import { partyBalance } from '../../domain/ledger';
-import { loyaltyPoints } from '../../domain/loyalty';
+import { hasServerPoints, loyaltyPoints } from '../../domain/loyalty';
 import { formatINR, type Paise } from '../../domain/money';
 import { isValidMobile } from '../../lib/util';
+import { useLive } from '../../live/engine';
 import { inputClass } from '../stockin/Field';
 
 export function findCustomer(parties: readonly Party[], mobile: string): Party | undefined {
@@ -31,8 +32,8 @@ export function useCustomerAccount(mobile: string): CustomerAccount {
     return {
       party,
       owes: partyBalance(allVouchers(data), party.id),
-      // Live, this device holds only recent bills, so it cannot count points yet.
-      points: LIVE ? 0 : loyaltyPoints(data.bills, data.salesReturns, party.id).balance,
+      // Live, this device holds only recent bills, so points need the count of the server.
+      points: LIVE && !hasServerPoints() ? 0 : loyaltyPoints(data.bills, data.salesReturns, party.id).balance,
     };
   }, [data, mobile]);
 }
@@ -68,6 +69,7 @@ export function CustomerBox({
   const { typed, found, usable } = useCreditNote();
 
   const { party } = account;
+  const offline = useLive((s) => LIVE && !s.online);
   return (
     <div className="space-y-2 text-sm">
       {party ? (
@@ -75,7 +77,8 @@ export function CustomerBox({
           <span className="font-semibold">{party.name}</span>
           {account.owes > 0 ? <span className="num text-rose-700">Owes {formatINR(account.owes)}</span> : null}
           {party.sizes ? <span className="text-slate-500">Sizes: {Object.entries(party.sizes).map(([n, s]) => `${n} ${s}`).join(', ')}</span> : null}
-          {account.points > 0 ? (
+          {account.points > 0 && offline ? <span className="text-slate-500">{account.points} points, usable when the internet is back</span> : null}
+          {account.points > 0 && (!offline || points > 0) ? (
             <button type="button" className="font-semibold text-indigo-700 hover:underline" onClick={() => onPoints(points ? 0 : account.points)}>
               {points ? 'Do not use points' : `Use ${account.points} points (₹${account.points})`}
             </button>
