@@ -1,0 +1,48 @@
+@font-face { font-family: Kalam; src: url(/fonts/kalam-latin-400-normal.woff2); font-weight: 400; }
+@font-face { font-family: Kalam; src: url(/fonts/kalam-latin-700-normal.woff2); font-weight: 700; }
+@font-face { font-family: Brico; src: url(/fonts/bricolage-grotesque-latin-wght-normal.woff2); font-weight: 200 800; }
+@font-face { font-family: Brico; src: url(/fonts/bricolage-grotesque-latin-ext-wght-normal.woff2); font-weight: 200 800; unicode-range: U+0100-02BA, U+20A0-20C0; }
+@font-face { font-family: Fig; src: url(/fonts/figtree-latin-wght-normal.woff2); font-weight: 300 900; }
+@font-face { font-family: Fig; src: url(/fonts/figtree-latin-ext-wght-normal.woff2); font-weight: 300 900; unicode-range: U+0100-02BA, U+20A0-20C0; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: #222; }
+#stage { position: relative; overflow: hidden; width: 1080px; font-family: Fig, sans-serif; color: var(--ink); background: var(--bg); }
+.mor { --bg: #063b40; --bg2: #0b565c; --ink: #fff7e8; --acc: #f5b041; --card: #fff; --cink: #062f33; }
+.cream { --bg: #fdf0d8; --bg2: #f7dfb4; --ink: #06343a; --acc: #cf4a1f; --card: #fff; --cink: #062f33; }
+.gold { --bg: #f5b041; --bg2: #fbc768; --ink: #06282c; --acc: #7c1d12; --card: #fff; --cink: #062f33; }
+.jamun { --bg: #411540; --bg2: #6b2468; --ink: #fff5fb; --acc: #d6ec7c; --card: #fff; --cink: #2b0c2a; }
+.neel { --bg: #0f2462; --bg2: #1f3f98; --ink: #f6f8ff; --acc: #ffb288; --card: #fff; --cink: #0b1a48; }
+.mehendi { --bg: #20401a; --bg2: #3a672f; --ink: #f8ffef; --acc: #ffb9c4; --card: #fff; --cink: #12260d; }
+.rani { --bg: #b3134f; --bg2: #d83572; --ink: #fff4f8; --acc: #ffd65a; --card: #fff; --cink: #3c0419; }
+.mitti { --bg: #a63c17; --bg2: #cb5a2b; --ink: #fff5e9; --acc: #ffd36b; --card: #fff; --cink: #3b1306; }
+.bg { position: absolute; inset: 0; background: radial-gradient(120% 80% at 78% 62%, var(--bg2), transparent 70%); }
+.grain { position: absolute; inset: 0; opacity: .13; mix-blend-mode: overlay; background: url(/grain.png); pointer-events: none; z-index: 60; }
+/* The mark of the campaign: the punched holes and the stitch of a Kolhapuri. */
+.stitch { position: absolute; border: 5px dashed var(--acc); opacity: .55; border-radius: 9999px; }
+.holes { position: absolute; height: 16px; background: radial-gradient(circle, var(--acc) 0 6px, transparent 7px) 0 0/30px 16px repeat-x; opacity: .75; }
+.abs { position: absolute; }
+.logo { position: absolute; display: flex; align-items: center; gap: 16px; font: 750 33px Fig; letter-spacing: -.02em; z-index: 40; }
+.logo i { display: grid; place-items: center; width: 62px; height: 62px; border-radius: 19px; background: #f5b041; color: #06282c; }
+.gold .logo i { background: #06282c; color: #f5b041; }
+h1 { position: absolute; font: 800 122px/.97 Brico; letter-spacing: -.038em; z-index: 20; text-wrap: balance; }
+h1 b, .hl { color: var(--acc); font-weight: 800; }
+.sub { font: 500 39px/1.3 Fig; letter-spacing: -.01em; opacity: .93; text-wrap: pretty; }
+.foot { position: absolute; font: 500 21px Fig; opacity: .72; z-index: 50; }
+.cta { display: inline-block; color: var(--acc); font: 800 50px Brico; letter-spacing: -.02em; padding-bottom: 14px; border-bottom: 6px dashed var(--acc); white-space: nowrap; }
+.phone { position: absolute; background: #0b0d0f; box-shadow: 0 0 0 3px #3a4044, 0 60px 100px -20px rgba(0,0,0,.55), 0 20px 40px rgba(0,0,0,.3); }
+.phone > div { overflow: hidden; background: #fff; position: relative; width: 100%; height: 100%; }
+.phone img, .lap img { width: 100%; display: block; }
+.lap { position: absolute; }
+.lap .scr { background: #0c0e10; box-shadow: 0 0 0 3px #454b50, 0 50px 90px -20px rgba(0,0,0,.55); }
+.lap .scr div { overflow: hidden; }
+.lap .base { position: relative; height: 30px; margin: 0 -7%; border-radius: 5px 5px 26px 26px; background: linear-gradient(#dfe4e6, #9fa7ab); box-shadow: 0 34px 50px -10px rgba(0,0,0,.5); }
+.lap .base::before { content: ''; position: absolute; left: 42%; right: 42%; top: 0; height: 12px; border-radius: 0 0 12px 12px; background: #8a9296; }
+.crop { position: absolute; overflow: hidden; background-color: #fff; background-repeat: no-repeat; box-shadow: 0 40px 70px -16px rgba(0,0,0,.5), 0 10px 24px rgba(0,0,0,.2); }
+.shoe { position: absolute; filter: drop-shadow(0 50px 34px rgba(0,0,0,.45)); }
+.card { position: absolute; background: var(--card); color: var(--cink); border-radius: 34px; box-shadow: 0 40px 70px -16px rgba(0,0,0,.42), 0 8px 20px rgba(0,0,0,.14); }
+.pill { position: absolute; background: var(--acc); color: var(--bg); font: 750 32px Fig; padding: 16px 28px; border-radius: 999px; box-shadow: 0 18px 34px -8px rgba(0,0,0,.4); white-space: nowrap; }
+.paper { position: absolute; background: #fffdf4 repeating-linear-gradient(transparent 0 61px, #b9d3e8 61px 63px); color: #1c3f94; box-shadow: 0 40px 60px -16px rgba(0,0,0,.45); font: 400 42px/63px Kalam; }
+.torn { filter: drop-shadow(0 40px 40px rgba(0,0,0,.4)); }
+.big { font: 800 300px/.8 Brico; letter-spacing: -.06em; }
+.tapdot { width: 92px; height: 92px; border-radius: 50%; background: rgba(255,255,255,.55); border: 6px solid #f5b041; box-shadow: 0 6px 20px rgba(0,0,0,.35); z-index: 30; }
+.tapwave { width: 92px; height: 92px; border-radius: 50%; border: 10px solid #f5b041; z-index: 30; }
